@@ -68,6 +68,10 @@ namespace Greenshot.Base.Core
         [Description("Was the welcome window shown? Greenshot shows it once, at its first start")]
         bool WelcomeShown { get; set; }
 
+        [Description("Image search engines (Bing, Yandex) the user doesn't want to be asked about any more before a capture is sent to them")]
+        [NotAdministrable]
+        List<string> ImageSearchConfirmedEngines { get; set; }
+
         [DataMember(Name = "Destinations")]
         [Description("Which destinations? Possible options (more might be added by plugins) are: Editor, FileDefault, FileWithDialog, Clipboard, Printer, EMail, Picker, DestinationWindow")]
         [DefaultValue("Picker")]
@@ -363,8 +367,8 @@ namespace Greenshot.Base.Core
         [DefaultValue(false)]
         bool MinimizeWorkingSetSize { get; set; }
 
-        [Description("Draw Greenshot's windows with the graphics card (WPF hardware rendering). False saves the memory of the graphics driver (about 45 MB) but costs CPU, e.g. in the capture window. Takes effect after a restart.")]
-        [DefaultValue(true)]
+        [Description("Draw Greenshot's windows with the graphics card (WPF hardware rendering). Off by default: WPF keeps its graphics device until Greenshot exits (about 45 MB of driver memory, after a capture window several hundred MB), and in software the capture window draws as many frames with less CPU. Takes effect after a restart.")]
+        [DefaultValue(false)]
         bool HardwareRendering { get; set; }
 
         [Description("Take screenshots with Windows Graphics Capture (DirectX, needed for HDR screens). False uses the GDI capture only, without a DirectX device. Video recording always uses Windows Graphics Capture.")]

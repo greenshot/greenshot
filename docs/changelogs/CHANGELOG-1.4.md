@@ -98,6 +98,9 @@ Continuous builds are automatically created for every commit to the `main` branc
 
 #### 📸 Capture Improvements
 
+**Capture from clipboard**
+- The image from the clipboard goes to your destinations of the settings, like any other capture; 1.3 always opened it in the editor
+
 **Capture a fixed size** (#152, #1525)
 - Press F while selecting a region to capture an area of a fixed size, e.g. 1280 × 720 or 32 × 32
 - The area follows the mouse and lines up with the edges of windows and the screen; hold Alt to place it freely
@@ -381,6 +384,10 @@ Continuous builds are automatically created for every commit to the `main` branc
 - The window menus always show a preview of the window under the mouse, the setting "Show window thumbnails in context menu" is gone
 - The magnifier is switched on and off with Z while capturing, the setting "Show magnifier" is gone
 
+**Hotkeys in the settings**
+- A hotkey which two recipes use is shown in red with the name of the other one, OK only closes the window once each hotkey is used once
+- Changing a setting no longer registers all hotkeys again, only the ones which changed
+
 **MAPI Client Detection** (#861)
 - Fixed MAPI Client detection on HKCU registry
 - By @htcfreek
@@ -395,6 +402,11 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Folder browser now gracefully falls back to My Documents when the configured path is unavailable, too long, or doesn't exist
 - Prevents `System.InvalidOperationException: Unable to retrieve the root folder` error
 - By @Copilot
+
+**File and folder dialogs** (#988)
+- All open, save and folder dialogs (settings, recipes, recipe editor, editor templates, stamps, imports and exports) are the current Windows dialogs, also for long paths; the old folder browser is gone
+- The Save as dialog for a capture says in its title which capture it saves, e.g. "Save as: Inbox - Outlook (08:41:12)"
+- Opening an image file offers each format on its own (e.g. only PNG), next to all formats Greenshot can open
 
 **External Commands**
 - An external command whose program isn't found when Greenshot starts (e.g. on a USB stick or a network drive) is no longer deleted from the settings, it is only left out of the menu until Greenshot starts with the program available again
@@ -412,6 +424,22 @@ Continuous builds are automatically created for every commit to the `main` branc
 - By @Christian-Schulz
 
 #### 🎨 UI/UX Improvements
+
+**Editor opens faster** (#1792)
+- A new editor window opens about three times faster, on slower PCs this saves seconds
+
+**Less memory after captures** (#1796)
+- Greenshot's windows are drawn without the graphics card by default: the graphics driver no longer keeps up to several hundred MB after a region capture, and the capture window needs less CPU. The setting Hardware rendering brings the old behaviour back
+- A few seconds after a capture or when a window closes, Greenshot gives the memory of the closed captures back
+- A closed editor window no longer stays in memory until Greenshot exits
+- The QR code scan of a capture needs much less memory
+- The icons of the destination picker are loaded once, not every time it opens
+
+**Large captures fit in the editor** (#1791)
+- A capture which is bigger than the screen the editor opens on is zoomed to fit, so it is shown completely
+
+**Editor keeps its size when restored**
+- An editor which is minimized and brought back with the task bar keeps its window size
 
 **Context Menu** (#670)
 - Fixed delay in context menu
