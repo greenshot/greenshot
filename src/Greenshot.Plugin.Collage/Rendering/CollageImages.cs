@@ -49,6 +49,28 @@ internal sealed class CollageImageData
     public string Name { get; }
 
     /// <summary>
+    /// The file the image was read from or saved to, null for an image which only is in the window (a capture, a pasted or dropped image)
+    /// </summary>
+    public string FilePath { get; set; }
+
+    /// <summary>
+    /// The file in which the image is kept with the collage (a saved or opened collage), null when there is none
+    /// </summary>
+    public string CollageFilePath { get; set; }
+
+    /// <summary>
+    /// The image is in a file: closing the window doesn't lose it
+    /// </summary>
+    public bool IsKept => FilePath != null || CollageFilePath != null;
+
+    /// <summary>
+    /// The file as it was read from a collage, with its extension (e.g. ".png"): saved again as it is; null when it wasn't read from one
+    /// </summary>
+    public byte[] Encoded { get; set; }
+
+    public string EncodedExtension { get; set; }
+
+    /// <summary>
     /// The image in its own size, frozen
     /// </summary>
     public BitmapSource Image { get; }
@@ -136,7 +158,46 @@ internal static class CollageImages
     public static CollageImageData FromFile(string path)
     {
         using var image = ImageIO.LoadImage(path);
-        return image == null ? null : FromImage(image, Path.GetFileNameWithoutExtension(path));
+        var result = image == null ? null : FromImage(image, Path.GetFileNameWithoutExtension(path));
+        if (result != null)
+        {
+            result.FilePath = path;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Read an image from the bytes of a file, e.g. from a saved collage
+    /// </summary>
+    /// <param name="bytes">the file</param>
+    /// <param name="extension">the extension of the file, e.g. ".png", it helps to find the format</param>
+    /// <param name="name">the name of the image</param>
+    /// <returns>the image, null when the bytes have no image Greenshot can read</returns>
+    public static CollageImageData FromBytes(byte[] bytes, string extension, string name)
+    {
+        // FromStream disposes the stream
+        using var image = ImageIO.FromStream(new MemoryStream(bytes, writable: false), extension);
+        var result = image == null ? null : FromImage(image, name);
+        if (result != null)
+        {
+            result.Encoded = bytes;
+            result.EncodedExtension = extension;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The image as PNG file, e.g. for a capture which has no file
+    /// </summary>
+    public static byte[] EncodePng(BitmapSource image)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
     }
 
     /// <summary>

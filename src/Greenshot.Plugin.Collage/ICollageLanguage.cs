@@ -233,7 +233,7 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string FillEmpty { get; }
 
     /// <summary>
-    /// Place the images which aren't used yet into the empty placeholders
+    /// Put an image into every empty placeholder: first the images which aren't used yet, then the others again
     /// </summary>
     string FillEmptyTooltip { get; }
 
@@ -503,19 +503,19 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string ChooseBackgroundImage { get; }
 
     /// <summary>
-    /// Choose an image which covers the collage behind the images
+    /// Choose an image file which covers the collage behind the images, it is added to the images; or right click an image in the list
     /// </summary>
     string ChooseBackgroundImageTooltip { get; }
 
     /// <summary>
-    /// Remove
+    /// No background image
     /// </summary>
-    string RemoveBackgroundImage { get; }
+    string NoBackgroundImage { get; }
 
     /// <summary>
-    /// Remove the background image, the background color shows again
+    /// The background image is a normal image of the list again, the background color shows
     /// </summary>
-    string RemoveBackgroundImageTooltip { get; }
+    string NoBackgroundImageTooltip { get; }
 
     /// <summary>
     /// {0} px
@@ -591,4 +591,134 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// The collage could not be made: {0}
     /// </summary>
     string ExportFailed { get; }
+
+    /// <summary>
+    /// Background
+    /// </summary>
+    string BackgroundBadge { get; }
+
+    /// <summary>
+    /// Use as background
+    /// </summary>
+    string UseAsBackground { get; }
+
+    /// <summary>
+    /// Not saved
+    /// </summary>
+    string NotSaved { get; }
+
+    /// <summary>
+    /// Only in this window (a capture, a pasted or dropped image): save it so it isn't lost when the window is closed
+    /// </summary>
+    string NotSavedTooltip { get; }
+
+    /// <summary>
+    /// Remove this image
+    /// </summary>
+    string RemoveThisImage { get; }
+
+    /// <summary>
+    /// Save image as...
+    /// </summary>
+    string SaveImageAs { get; }
+
+    /// <summary>
+    /// Save images...
+    /// </summary>
+    string SaveImages { get; }
+
+    /// <summary>
+    /// Save the images which are only in this window (captures, pasted or dropped images) into a folder
+    /// </summary>
+    string SaveImagesTooltip { get; }
+
+    /// <summary>
+    /// Choose the folder for the images
+    /// </summary>
+    string SaveImagesTitle { get; }
+
+    /// <summary>
+    /// Saved {0} image(s) to {1}.
+    /// </summary>
+    string SavedImages { get; }
+
+    /// <summary>
+    /// Save the collage as an image, its layout as JSON, or the whole collage with its images as a zip which can be opened again
+    /// </summary>
+    string SaveTooltip { get; }
+
+    /// <summary>
+    /// Collage layout
+    /// </summary>
+    string LayoutFile { get; }
+
+    /// <summary>
+    /// Collage with images
+    /// </summary>
+    string CollageFile { get; }
+
+    /// <summary>
+    /// Saved {0}.
+    /// </summary>
+    string Saved { get; }
+
+    /// <summary>
+    /// Could not save "{0}": {1}
+    /// </summary>
+    string SaveFailed { get; }
+
+    /// <summary>
+    /// Open...
+    /// </summary>
+    string Open { get; }
+
+    /// <summary>
+    /// Open a saved collage (zip) or layout (JSON)
+    /// </summary>
+    string OpenTooltip { get; }
+
+    /// <summary>
+    /// Open a collage or layout
+    /// </summary>
+    string OpenTitle { get; }
+
+    /// <summary>
+    /// Opened {0}.
+    /// </summary>
+    string Opened { get; }
+
+    /// <summary>
+    /// Could not open "{0}": {1}
+    /// </summary>
+    string OpenFailed { get; }
+
+    /// <summary>
+    /// {0} image(s) of the collage could not be read.
+    /// </summary>
+    string OpenMissingImages { get; }
+
+    /// <summary>
+    /// {0} image(s) are only in this window (captures, pasted or dropped images) and are lost when it is closed. Save them first?
+    /// </summary>
+    string CloseQuestion { get; }
+
+    /// <summary>
+    /// Save images...
+    /// </summary>
+    string CloseSave { get; }
+
+    /// <summary>
+    /// Save collage...
+    /// </summary>
+    string CloseSaveCollage { get; }
+
+    /// <summary>
+    /// Close without saving
+    /// </summary>
+    string CloseDiscard { get; }
+
+    /// <summary>
+    /// Cancel
+    /// </summary>
+    string CloseCancel { get; }
 }

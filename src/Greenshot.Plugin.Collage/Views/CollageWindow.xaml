@@ -18,6 +18,32 @@
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
         </ResourceDictionary>
+        <!-- The x on an image: removes it (from the list, or from its placeholder); the keyboard has Delete, so it is no tab stop -->
+        <Style x:Key="RemoveImageButtonStyle" TargetType="Button">
+            <Setter Property="Tag" Value="RemoveButton"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,2,2,0"/>
+            <Setter Property="Width" Value="20"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse x:Name="Circle" Fill="#B0000000" Stroke="White" StrokeThickness="1"/>
+                            <Path Data="M 6.5,6.5 L 13.5,13.5 M 13.5,6.5 L 6.5,13.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Circle" Property="Fill" Value="#E0C42B1C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Border BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
@@ -51,6 +77,8 @@
                                 Margin="14,0,0,0" IsEnabled="{Binding CanUndo}" Click="Undo_Click"/>
                         <Button DockPanel.Dock="Left" Content="{wpf:Text Collage.Redo}" ToolTip="{wpf:Text Collage.RedoTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" IsEnabled="{Binding CanRedo}" Click="Redo_Click"/>
+                        <Button DockPanel.Dock="Left" Content="{wpf:Text Collage.Open}" ToolTip="{wpf:Text Collage.OpenTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="14,0,0,0" Click="Open_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.EmptyAll}" ToolTip="{wpf:Text Collage.EmptyAllTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" IsEnabled="{Binding HasPlacedImages}" Click="EmptyAll_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.RemoveImage}" ToolTip="{wpf:Text Collage.RemoveImageTooltip}" Style="{StaticResource SecondaryButtonStyle}"
@@ -61,6 +89,8 @@
                                 Margin="6,0,0,0" Click="Capture_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.Paste}" ToolTip="{wpf:Text Collage.PasteTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" Click="Paste_Click"/>
+                        <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.SaveImages}" ToolTip="{wpf:Text Collage.SaveImagesTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="6,0,0,0" Click="SaveImages_Click" Visibility="{Binding HasImagesNotKept, Converter={StaticResource BooleanToVisibility}}"/>
                         <Button x:Name="AddFilesButton" DockPanel.Dock="Right" Content="{wpf:Text Collage.AddFiles}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" Click="AddFiles_Click"/>
                     </DockPanel>
@@ -79,8 +109,13 @@
                                  PreviewMouseLeftButtonDown="ImageList_PreviewMouseLeftButtonDown"
                                  PreviewMouseMove="ImageList_PreviewMouseMove"
                                  KeyDown="ImageList_KeyDown"
+                                 ContextMenuOpening="ImageList_ContextMenuOpening"
                                  DragOver="ImageList_DragOver"
                                  Drop="ImageList_Drop">
+                            <ListBox.ContextMenu>
+                                <!-- Replaced with the themed menu when it opens, see ImageList_ContextMenuOpening -->
+                                <ContextMenu/>
+                            </ListBox.ContextMenu>
                             <ListBox.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <VirtualizingStackPanel Orientation="Horizontal"/>
@@ -88,17 +123,32 @@
                             </ListBox.ItemsPanel>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Width="112" ToolTip="{Binding SizeText}">
+                                    <Grid Width="112" ToolTip="{Binding ToolTipText}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="80"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <Image Grid.Row="0" Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                         <!-- The image is in a placeholder -->
-                                        <Ellipse Grid.Row="0" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0"
+                                        <Ellipse Grid.Row="0" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0"
                                                  Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
                                                  Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}" StrokeThickness="2"
                                                  Visibility="{Binding IsUsed, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <!-- The background of the collage -->
+                                        <Border Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Padding="5,1" CornerRadius="3"
+                                                Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
+                                                Visibility="{Binding IsBackground, Converter={StaticResource BooleanToVisibility}}">
+                                            <TextBlock Text="{wpf:Text Collage.BackgroundBadge}" Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentForegroundBrush}" FontSize="{wpf:FontSize 10}" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <!-- Only in this window: a capture, a pasted or dropped image -->
+                                        <Border Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Padding="5,1" CornerRadius="3"
+                                                Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=WarningBrush}" ToolTip="{wpf:Text Collage.NotSavedTooltip}"
+                                                Visibility="{Binding IsNotKept, Converter={StaticResource BooleanToVisibility}}">
+                                            <TextBlock Text="{wpf:Text Collage.NotSaved}" Foreground="White" FontSize="{wpf:FontSize 10}" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <!-- Remove the image, Delete does the same -->
+                                        <Button Grid.Row="0" Style="{StaticResource RemoveImageButtonStyle}" Click="RemoveTile_Click"
+                                                ToolTip="{wpf:Text Collage.RemoveThisImage}" AutomationProperties.Name="{wpf:Text Collage.RemoveThisImage}"/>
                                         <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,4,0,0"
                                                    FontSize="{wpf:FontSize 11}"/>
                                     </Grid>
@@ -231,6 +281,10 @@
                                                             <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" FontSize="{wpf:FontSize 11}"
                                                                        Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ForegroundBrush}"/>
                                                         </Border>
+                                                        <!-- Empties the placeholder, the image stays in the list -->
+                                                        <Button Style="{StaticResource RemoveImageButtonStyle}" Margin="0,4,4,0" Click="EmptyCell_Click"
+                                                                ToolTip="{wpf:Text Collage.EmptyPlaceholder}" AutomationProperties.Name="{wpf:Text Collage.EmptyPlaceholder}"
+                                                                Visibility="{Binding HasImage, Converter={StaticResource BooleanToVisibility}}"/>
                                                         <!-- Selected, or a drag is over it -->
                                                         <Rectangle x:Name="SelectionFrame" StrokeThickness="3" Visibility="Collapsed" IsHitTestVisible="False"
                                                                    Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"/>
@@ -396,7 +450,7 @@
                                     <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
                                         <Button x:Name="BackgroundImageButton" Content="{wpf:Text Collage.ChooseBackgroundImage}" ToolTip="{wpf:Text Collage.ChooseBackgroundImageTooltip}"
                                                 Style="{StaticResource SecondaryButtonStyle}" Click="BackgroundImage_Click"/>
-                                        <Button Content="{wpf:Text Collage.RemoveBackgroundImage}" ToolTip="{wpf:Text Collage.RemoveBackgroundImageTooltip}" Margin="6,0,0,0"
+                                        <Button Content="{wpf:Text Collage.NoBackgroundImage}" ToolTip="{wpf:Text Collage.NoBackgroundImageTooltip}" Margin="6,0,0,0"
                                                 Style="{StaticResource SecondaryButtonStyle}" IsEnabled="{Binding HasBackgroundImage}" Click="RemoveBackgroundImage_Click"/>
                                     </StackPanel>
                                     <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.Background}" Target="{Binding ElementName=BackgroundButton}" Margin="0,8,8,0"/>
@@ -470,8 +524,8 @@
                         <Button Content="{wpf:Text Collage.OpenInEditor}" ToolTip="{wpf:Text Collage.OpenInEditorTooltip}" Style="{StaticResource PrimaryButtonStyle}"
                                 IsEnabled="{Binding HasPlacedImages}" Click="OpenInEditor_Click"/>
                         <UniformGrid Columns="2" Margin="0,6,0,0">
-                            <Button Content="{wpf:Text Collage.Save}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,3,0"
-                                    IsEnabled="{Binding HasPlacedImages}" Click="Save_Click"/>
+                            <Button Content="{wpf:Text Collage.Save}" ToolTip="{wpf:Text Collage.SaveTooltip}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,3,0"
+                                    Click="Save_Click"/>
                             <Button Content="{wpf:Text Collage.Copy}" Style="{StaticResource SecondaryButtonStyle}" Margin="3,0,0,0"
                                     IsEnabled="{Binding HasPlacedImages}" Click="Copy_Click"/>
                         </UniformGrid>

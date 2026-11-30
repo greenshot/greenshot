@@ -23,7 +23,9 @@ The collage is only there for beta testers: in the settings, *Expert*, check *En
 - Send a capture to the destination **Add to collage**: from the destination picker, from the export menu of the editor, or
   as one of the destinations in the settings. The window opens when it isn't shown and the capture is added to it.
 
-There is one collage window. Closing it discards the collage: save or open it in the editor first.
+There is one collage window. Closing it discards the collage: save it (see *Save as...*) or open it in the editor first. When it has
+images which are only in the window (captures, pasted or dropped images), closing it asks first: *Save images...* into a folder,
+*Save collage...* as zip, *Close without saving* or *Cancel*.
 
 ### Collect the images
 
@@ -36,15 +38,24 @@ The images are in the row at the top. Add them with
 - the destination *Add to collage*, see above.
 
 Several files are read one after another: every file shows a placeholder with a spinner at the end of the row, replaced by its image
-as soon as it is read; a progress bar under the collage shows how far it is, and all of them are one undo step. A new image goes into the first empty placeholder. A dot at the top right of an image shows that it is in a placeholder.
-*Remove* (**Delete**) takes the selected image out of the collage. *Empty all* takes all images out of the placeholders; they stay in
-the row of images (*Fill empty placeholders* puts them back).
+as soon as it is read; a progress bar under the collage shows how far it is, and all of them are one undo step. A new image goes into the first empty placeholder.
+On an image in the row:
+
+- a dot at the top left: it is in a placeholder,
+- the **x** at the top right (or *Remove*, **Delete**) takes it out of the collage,
+- *Background*: it is the background image,
+- *Not saved*: it is only in this window (a capture, a pasted or dropped image). Its right click menu has *Save image as...*;
+  *Save images...* (next to *Add files...*, only shown then) saves all of them as PNG into a folder. Saving the collage as zip keeps
+  them too.
+
+The right click menu of an image (or **Shift+F10**) has *Use as background*, *Save image as...* and *Remove this image*.
+*Empty all* takes all images out of the placeholders; they stay in the row of images (*Fill empty placeholders* puts them back).
 
 ### Place the images
 
 - **Drag an image into a placeholder**, or select it and press **Enter** on a placeholder. The image that was there stays in the row at the top.
 - **Swap two placeholders**: drag the number in the corner of one onto another, or **Ctrl+arrow** to swap with the placeholder before or after.
-- **Empty a placeholder**: drag its number back to the row of images, or **Delete**.
+- **Empty a placeholder**: the **x** at its top right, drag its number back to the row of images, or **Delete**.
 - *Fill empty placeholders* puts an image into every empty placeholder: first the images which aren't used yet, then the images used
   least, again (e.g. after switching to a layout with more placeholders than images). It is only enabled when a placeholder is empty.
 - The right click menu of a placeholder (or **Shift+F10**) has all of this too.
@@ -90,15 +101,23 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 10000 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
-- **Background image**: *Choose...* an image which covers the whole collage behind the images (keeping its aspect ratio, cut at two
-  sides), *Remove* shows the background color again. It belongs to this collage only and isn't kept in greenshot.ini.
+- **Background image**: one of the images of the row covers the whole collage behind the placeholders (keeping its aspect ratio, cut at two
+  sides). *Use as background* in the right click menu of an image (or **B**) chooses it, *Choose...* adds an image file to the row as
+  background; the image is marked *Background*. *Smart* and *A placeholder for every image* make no placeholder for it.
+  *No background image* (or *Use as background* again) makes it a normal image again, removing the image removes the background.
+  It belongs to this collage only and isn't kept in greenshot.ini.
 
 The layout, size and look are kept in greenshot.ini for the next collage.
 
 ### What to do with it
 
 - **Open in editor**: the background is the capture, every image an element of its own, so you can still move, resize or annotate them.
-- **Save as...**: the file dialog of Greenshot with its formats.
+- **Save as...**: the file dialog of Greenshot with its image formats (the Greenshot format keeps every image as an element), plus
+  - *Collage layout* (`.json`): layout, size, look, and the shape, effect and border of every placeholder, without images,
+  - *Collage with images* (`.zip`): the same JSON with the images, which image is in which placeholder with its zoom, position and
+    rotation, and the background image, plus the image files (as they were read, captures as PNG).
+- **Open...** (at the top) or dropping a `.zip` or `.json` onto the window: a collage brings back everything as it was saved, a
+  layout keeps the images and their placeholders and takes the rest. Both can be undone.
 - **Copy**: to the clipboard.
 - A large collage takes a moment: the status line says that the collage is being made, with a running progress bar.
 - **Export to...**: the destination window with a preview, a search and all destinations (also of plugins). Choosing the editor there
@@ -110,6 +129,38 @@ The layout, size and look are kept in greenshot.ini for the next collage.
 effect, layout, size and look. **Redo** (**Ctrl+Y** or **Ctrl+Shift+Z**) does it again. Moving a slider, turning the mouse wheel or
 dragging an image is one step; the next click or key starts a new one. The last 100 changes can be undone. In a text field these keys
 change the text.
+
+### The collage file
+
+`collage.json` in the zip (a layout file has the same JSON without `images`, `background` and the image of the placeholders):
+
+```json
+{
+  "format": "greenshot-collage",
+  "version": 1,
+  "kind": "collage",
+  "layout": "grid_2x2",
+  "width": 1920,
+  "height": 1080,
+  "originalSize": false,
+  "spacing": 16,
+  "margin": 16,
+  "cornerRadius": 0,
+  "backgroundColor": "#FFFFFFFF",
+  "placeholders": [
+    { "shape": "Rectangle", "image": 0, "zoom": 1.5, "offsetX": -20, "offsetY": 0, "rotation": 90, "effect": "None", "borderWidth": 0, "borderColor": "#FFFFFFFF" },
+    { "shape": "Heart" }
+  ],
+  "images": [
+    { "name": "Capture", "file": "images/01-Capture.png" },
+    { "name": "photo", "file": "images/02-photo.jpg", "source": "C:\\Pictures\\photo.jpg" }
+  ],
+  "background": 1
+}
+```
+
+Images are counted from 0, `source` is only for information (the image in the zip is used). Only the files the JSON names are read,
+into memory; nothing is extracted.
 
 ### greenshot.ini
 
@@ -135,6 +186,8 @@ OriginalSize=False
 | `Layouts/CollageLayout`, `CollageCell` | A layout is a grid of equal columns and rows, a placeholder covers one or more cells (like a WPF `Grid` with spans). |
 | `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
 | `Layouts/CollageSmartLayout` | The smart layout: a slicing tree over the images in their order (as in "Blocked Recursive Image Composition", HP Labs). For every part height = width × P + Q (spacing included), so a tree gives exact placeholders in the shape of the images. Dynamic programming over runs of images keeps 12 trees of different shapes per run; the best whole tree fills the most area with images of similar size. |
+| `Files/CollageFile` | The layout (JSON) and collage (zip) files: writes a `CollageState` with System.Text.Json, reads it back into one (`ToState`), applied by `CollageViewModel.ApplyFile` as an undo step. |
+| `Destinations/CollageIconProvider` | The icon of the destination and the tray entry, drawn in every size (`collage:icon`). |
 | `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder; with "1:1" zoom 1 is the image in its own size and `SizeForOriginal` gives the collage size. Used by the preview and the result, so both are the same. |
 | `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |

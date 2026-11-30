@@ -37,7 +37,7 @@ internal sealed class CollageState
 {
     public CollageState(IReadOnlyList<CollageImageViewModel> images, IReadOnlyList<PlacementState> placements, string layout, int width, int height,
         int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes,
-        CollageImageData backgroundImage)
+        CollageImageViewModel backgroundImage)
     {
         BackgroundImage = backgroundImage;
         Shapes = shapes;
@@ -81,7 +81,7 @@ internal sealed class CollageState
     /// </summary>
     public IReadOnlyList<CollageShape> Shapes { get; }
 
-    public CollageImageData BackgroundImage { get; }
+    public CollageImageViewModel BackgroundImage { get; }
 }
 
 /// <summary>

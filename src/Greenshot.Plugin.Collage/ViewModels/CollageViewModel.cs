@@ -78,6 +78,7 @@ public sealed class CollageViewModel : ObservableObject
         Images.CollectionChanged += (s, e) =>
         {
             OnPropertyChanged(nameof(HasImages));
+            OnPropertyChanged(nameof(HasImagesNotKept));
             OnPropertyChanged(nameof(HasNoImages));
             OnPropertyChanged(nameof(ShowNoImagesHint));
         };
@@ -339,35 +340,104 @@ public sealed class CollageViewModel : ObservableObject
         }
     }
 
-    private CollageImageData _backgroundImage;
+    private CollageImageViewModel _backgroundImage;
 
     /// <summary>
-    /// The image which covers the collage behind the images, null for none; only for this collage, it isn't kept in greenshot.ini
+    /// The image of the list which covers the collage behind the placeholders, null for none; only for this collage, it isn't kept in
+    /// greenshot.ini. With the automatic and the smart layout it gets no placeholder of its own.
     /// </summary>
-    internal CollageImageData BackgroundImage
+    public CollageImageViewModel BackgroundImage
     {
         get => _backgroundImage;
         set
         {
-            if (ReferenceEquals(_backgroundImage, value))
+            if (ReferenceEquals(_backgroundImage, value) || (value != null && !Images.Contains(value)))
             {
                 return;
             }
 
             RecordUndo();
-            _backgroundImage = value;
-            NotifyBackgroundImage();
+            ApplyBackground(value);
         }
+    }
+
+    /// <summary>
+    /// Add an image to the list as the background
+    /// </summary>
+    internal CollageImageViewModel AddBackgroundImage(CollageImageData data)
+    {
+        if (data == null)
+        {
+            return null;
+        }
+
+        var image = new CollageImageViewModel(data);
+        RecordUndo();
+        Images.Add(image);
+        ApplyBackground(image);
+        SelectedImage = image;
+        return image;
+    }
+
+    private void ApplyBackground(CollageImageViewModel image)
+    {
+        var previous = _backgroundImage;
+        _backgroundImage = image;
+        if (_selectedLayout.GrowsWithImages)
+        {
+            // The background has no placeholder, the image which was the background gets one again
+            if (image != null)
+            {
+                _placements.RemoveAll(placement => placement?.Image == image);
+            }
+
+            UpdateLayoutTiles();
+            RebuildCells();
+            if (previous != null && Images.Contains(previous) && Cells.All(cell => cell.Image != previous) && Cells.FirstOrDefault(cell => cell.IsEmpty) is { } empty)
+            {
+                PlaceCore(previous, empty);
+            }
+        }
+
+        NotifyBackgroundImage();
     }
 
     private void NotifyBackgroundImage()
     {
+        foreach (var image in Images)
+        {
+            image.IsBackground = ReferenceEquals(image, _backgroundImage);
+        }
+
         OnPropertyChanged(nameof(BackgroundImage));
         OnPropertyChanged(nameof(BackgroundPreview));
         OnPropertyChanged(nameof(HasBackgroundImage));
     }
 
     public BitmapSource BackgroundPreview => _backgroundImage?.Preview;
+
+    /// <summary>
+    /// The number of images the automatic and the smart layout make placeholders for: all but the background
+    /// </summary>
+    private int LayoutImageCount => Images.Count(image => !ReferenceEquals(image, _backgroundImage));
+
+    /// <summary>
+    /// There are images which are only in this window (captures, pasted images): closing it loses them
+    /// </summary>
+    public bool HasImagesNotKept => Images.Any(image => image.IsNotKept);
+
+    /// <summary>
+    /// After images were saved to files
+    /// </summary>
+    internal void NotifyKept()
+    {
+        foreach (var image in Images)
+        {
+            image.NotifyKept();
+        }
+
+        OnPropertyChanged(nameof(HasImagesNotKept));
+    }
 
     public bool HasBackgroundImage => _backgroundImage != null;
 
@@ -582,7 +652,7 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     public void FillEmpty()
     {
-        if (Images.Count > 0 && HasEmptyPlaceholders)
+        if (Images.Any(image => !ReferenceEquals(image, _backgroundImage)) && HasEmptyPlaceholders)
         {
             RecordUndo();
             FillUnused();
@@ -596,11 +666,17 @@ public sealed class CollageViewModel : ObservableObject
 
     private void FillUnused()
     {
-        var useCount = Images.ToDictionary(image => image, image => Cells.Count(cell => cell.Image == image));
+        // Not the background, it is behind all placeholders already
+        var useCount = Images.Where(image => !ReferenceEquals(image, _backgroundImage)).ToDictionary(image => image, image => Cells.Count(cell => cell.Image == image));
+        if (useCount.Count == 0)
+        {
+            return;
+        }
+
         foreach (var cell in Cells.Where(cell => cell.IsEmpty).ToList())
         {
             // The least used image, in the order of the list
-            var image = Images.OrderBy(candidate => useCount[candidate]).First();
+            var image = useCount.Keys.OrderBy(candidate => useCount[candidate]).First();
             useCount[image]++;
             SetPlacement(cell.Index, new CollagePlacement(image));
         }
@@ -621,6 +697,12 @@ public sealed class CollageViewModel : ObservableObject
         RecordUndo();
         int index = Images.IndexOf(image);
         Images.Remove(image);
+        if (ReferenceEquals(image, _backgroundImage))
+        {
+            _backgroundImage = null;
+            NotifyBackgroundImage();
+        }
+
         if (_selectedLayout.GrowsWithImages)
         {
             // Every image has a placeholder: the others move up
@@ -721,7 +803,7 @@ public sealed class CollageViewModel : ObservableObject
             .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
                 cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape))
             .ToList();
-        return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Image);
+        return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image);
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
@@ -868,6 +950,22 @@ public sealed class CollageViewModel : ObservableObject
         _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage);
 
     /// <summary>
+    /// What was read from a collage (everything) or layout (the images stay) file, can be undone
+    /// </summary>
+    internal void ApplyFile(Files.CollageFileContent content)
+    {
+        if (content == null)
+        {
+            return;
+        }
+
+        var state = Files.CollageFile.ToState(content, CaptureState(), id => Layouts.Any(layout => layout.Id == id));
+        RecordUndo();
+        RestoreState(state);
+        StatusText = null;
+    }
+
+    /// <summary>
     /// Bring back the collage as it was, see <see cref="CollageMemento"/>
     /// </summary>
     internal void RestoreState(CollageState state)
@@ -942,7 +1040,7 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private void RebuildCells()
     {
-        var layout = CollageLayouts.Get(_selectedLayout.Id, Images.Count);
+        var layout = CollageLayouts.Get(_selectedLayout.Id, LayoutImageCount);
         int count = layout.Cells.Count;
         if (Cells.Count != count)
         {
@@ -972,7 +1070,7 @@ public sealed class CollageViewModel : ObservableObject
         UpdateUse();
     }
 
-    private void ArrangeCells() => ArrangeCells(CollageLayouts.Get(_selectedLayout.Id, Images.Count));
+    private void ArrangeCells() => ArrangeCells(CollageLayouts.Get(_selectedLayout.Id, LayoutImageCount));
 
     private void ArrangeCells(CollageLayout layout)
     {
@@ -1028,7 +1126,7 @@ public sealed class CollageViewModel : ObservableObject
         var ratios = ImageRatios();
         foreach (var layout in Layouts)
         {
-            layout.UpdateTiles(Images.Count, CollageWidth / (double)CollageHeight, ratios);
+            layout.UpdateTiles(LayoutImageCount, CollageWidth / (double)CollageHeight, ratios);
         }
     }
 

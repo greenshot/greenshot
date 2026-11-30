@@ -148,6 +148,7 @@ public sealed class CollageCellViewModel : ObservableObject
             ClampOffset();
             OnPropertyChanged(nameof(Image));
             OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(HasImage));
             OnPropertyChanged(nameof(Preview));
             OnPropertyChanged(nameof(AccessibleName));
             OnPropertyChanged(nameof(Rotation));
@@ -244,6 +245,8 @@ public sealed class CollageCellViewModel : ObservableObject
     public CollageImageViewModel Image => _placement?.Image;
 
     public bool IsEmpty => _placement == null;
+
+    public bool HasImage => _placement != null;
 
     public BitmapSource Preview => _placement?.Source(preview: true);
 

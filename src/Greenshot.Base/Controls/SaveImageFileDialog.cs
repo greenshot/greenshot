@@ -227,6 +227,35 @@ namespace Greenshot.Base.Controls
         }
 
         /// <summary>
+        /// Offer another file type after the image formats, e.g. a file of a plugin which isn't an image
+        /// </summary>
+        /// <param name="label">the name of the file type in the dialog</param>
+        /// <param name="extension">the extension, e.g. "zip"</param>
+        public void AddFileType(string label, string extension)
+        {
+            string normalized = extension?.Trim().TrimStart('.');
+            if (string.IsNullOrEmpty(normalized))
+            {
+                throw new ArgumentException("The file type needs an extension", nameof(extension));
+            }
+
+            _filterOptions = _filterOptions.Concat(new[]
+            {
+                new FilterOption
+                {
+                    Label = label,
+                    PreferredExtension = normalized,
+                    Extensions = new[] { normalized }
+                }
+            }).ToArray();
+        }
+
+        /// <summary>
+        /// The image format of the chosen file type, null for a file type added with <see cref="AddFileType"/>
+        /// </summary>
+        public string FormatId => _filterOptions.Length == 0 ? null : _filterOptions[_filterIndex].FormatId;
+
+        /// <summary>
         /// gets or sets selected extension
         /// </summary>
         public string Extension

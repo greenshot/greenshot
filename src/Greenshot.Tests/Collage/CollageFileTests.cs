@@ -1,0 +1,140 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System.IO;
+using System.Linq;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Greenshot.Plugin.Collage;
+using Greenshot.Plugin.Collage.Files;
+using Greenshot.Plugin.Collage.Rendering;
+using Greenshot.Plugin.Collage.ViewModels;
+using Xunit;
+
+namespace Greenshot.Tests.Collage
+{
+    /// <summary>
+    /// The layout (JSON) and the collage (zip with the images) files: opening one brings back what was saved
+    /// </summary>
+    public sealed class CollageFileTests
+    {
+        public CollageFileTests()
+        {
+            TestEnvironment.EnsureInitialized();
+        }
+
+        private static CollageViewModel CreateViewModel(string layout)
+        {
+            var configuration = new CollageConfigurationImpl();
+            configuration.ResetToDefaults();
+            configuration.Layout = layout;
+            return new CollageViewModel(configuration);
+        }
+
+        private static CollageImageData Image(string name, int width, int height, byte value)
+        {
+            var pixels = Enumerable.Repeat(value, width * height * 4).ToArray();
+            var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+            bitmap.Freeze();
+            return new CollageImageData(name, bitmap, bitmap);
+        }
+
+        [Fact]
+        public void Collage_SavedAsZip_OpensAsItWas()
+        {
+            var original = CreateViewModel("grid_2x2");
+            original.AddImages(new[] { Image("a", 40, 30, 10), Image("b", 30, 40, 200) });
+            original.AddBackgroundImage(Image("background", 20, 20, 90));
+            original.Spacing = 7;
+            original.Cells[0].ZoomBy(2);
+            original.Cells[0].Rotate(90);
+            original.Cells[1].Effect = CollageEffect.Sepia;
+            original.Cells[1].BorderWidth = 5;
+            original.Cells[1].BorderColor = Colors.Red;
+            original.Cells[1].Shape = CollageShape.Heart;
+
+            using var stream = new MemoryStream();
+            CollageFile.WriteCollage(stream, original.CaptureState());
+            stream.Position = 0;
+            var content = CollageFile.ReadCollage(stream, "test.zip");
+            Assert.Equal(0, content.MissingImages);
+
+            var opened = CreateViewModel("two_rows");
+            opened.ApplyFile(content);
+            Assert.Equal("grid_2x2", opened.SelectedLayout.Id);
+            Assert.Equal(7, opened.Spacing);
+            Assert.Equal(new[] { "a", "b", "background" }, opened.Images.Select(image => image.Name));
+            Assert.Equal("background", opened.BackgroundImage?.Name);
+            Assert.Equal("a", opened.Cells[0].Image.Name);
+            Assert.Equal(original.Cells[0].Placement.Zoom, opened.Cells[0].Placement.Zoom, 3);
+            Assert.Equal(90, opened.Cells[0].Rotation);
+            Assert.Equal(CollageEffect.Sepia, opened.Cells[1].Effect);
+            Assert.Equal(5, opened.Cells[1].BorderWidth);
+            Assert.Equal(Colors.Red, opened.Cells[1].BorderColor);
+            Assert.Equal(CollageShape.Heart, opened.Cells[1].Shape);
+            Assert.Equal(30, opened.Images[1].Data.Image.PixelWidth);
+            // The images are kept in the zip now
+            Assert.False(opened.HasImagesNotKept);
+
+            opened.Undo();
+            Assert.Empty(opened.Images);
+        }
+
+        [Fact]
+        public void Layout_KeepsTheImages_AndTakesLayoutLookAndShapes()
+        {
+            var designed = CreateViewModel("grid_2x2");
+            designed.AddImages(new[] { Image("x", 40, 30, 10) });
+            designed.Margin = 21;
+            designed.Cells[2].Shape = CollageShape.Star;
+            string json = CollageFile.LayoutJson(designed.CaptureState());
+            Assert.DoesNotContain("\"images\"", json);
+
+            var viewModel = CreateViewModel("two_rows");
+            viewModel.AddImages(new[] { Image("a", 40, 30, 10), Image("b", 40, 30, 50) });
+            viewModel.ApplyFile(new CollageFileContent(CollageFile.Parse(json), new CollageImageData[0]));
+            Assert.Equal("grid_2x2", viewModel.SelectedLayout.Id);
+            Assert.Equal(21, viewModel.Margin);
+            Assert.Equal(CollageShape.Star, viewModel.Cells[2].Shape);
+            Assert.Equal(new[] { "a", "b" }, viewModel.Images.Select(image => image.Name));
+            Assert.Equal("a", viewModel.Cells[0].Image.Name);
+        }
+
+        [Theory]
+        [InlineData("{}")]
+        [InlineData("{\"format\":\"something else\",\"version\":1}")]
+        [InlineData("{\"format\":\"greenshot-collage\",\"version\":99}")]
+        [InlineData("not json")]
+        public void Parse_RejectsOtherFiles(string json)
+        {
+            Assert.Throws<InvalidDataException>(() => CollageFile.Parse(json));
+        }
+
+        [Theory]
+        [InlineData("capture 12:30:15", "capture 12_30_15")]
+        [InlineData("..\\..\\evil", "_.._evil")]
+        [InlineData("", "image")]
+        public void SafeName_IsAFileName(string name, string expected)
+        {
+            Assert.Equal(expected, CollageFile.SafeName(name));
+        }
+    }
+}

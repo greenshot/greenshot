@@ -184,19 +184,52 @@ namespace Greenshot.Tests.Collage
         }
     
         [Fact]
-        public void BackgroundImage_IsDrawn_AndCanBeRemovedAndUndone()
+        public void BackgroundImage_IsAnImageOfTheList_WithoutPlaceholder_AndCanBeUndone()
         {
-            var viewModel = CreateViewModel(out _);
-            var background = Image("background", 40, 30);
+            var viewModel = CreateViewModel(out var configuration);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsAuto);
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            Assert.Equal(2, viewModel.Cells.Count);
 
-            viewModel.BackgroundImage = background;
-            Assert.True(viewModel.HasBackgroundImage);
-            Assert.Same(background.Image, viewModel.CreateDefinition().BackgroundImage);
+            var background = viewModel.AddBackgroundImage(Image("background", 40, 30));
+            Assert.Equal(3, viewModel.Images.Count);
+            Assert.True(background.IsBackground);
+            Assert.Same(background.Data.Image, viewModel.CreateDefinition().BackgroundImage);
+            // The automatic layout makes no placeholder for the background
+            Assert.Equal(2, viewModel.Cells.Count);
 
-            viewModel.BackgroundImage = null;
+            // Another image as background: the old one gets a placeholder
+            var a = viewModel.Images[0];
+            viewModel.BackgroundImage = a;
+            Assert.True(a.IsBackground);
+            Assert.False(background.IsBackground);
+            Assert.Contains(viewModel.Cells, cell => cell.Image == background);
+            Assert.DoesNotContain(viewModel.Cells, cell => cell.Image == a);
+
+            // Removing the background image removes the background
+            viewModel.Remove(a);
+            Assert.Null(viewModel.BackgroundImage);
             Assert.Null(viewModel.CreateDefinition().BackgroundImage);
+
+            viewModel.Undo();
+            Assert.Same(a, viewModel.BackgroundImage);
+            Assert.True(a.IsBackground);
             viewModel.Undo();
             Assert.Same(background, viewModel.BackgroundImage);
+        }
+
+        [Fact]
+        public void ImagesNotKept_AreCapturesAndPastedImages_NotFiles()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.AddImages(new[] { Image("capture", 40, 30) });
+            Assert.True(viewModel.HasImagesNotKept);
+            Assert.True(viewModel.Images[0].IsNotKept);
+
+            viewModel.Images[0].Data.FilePath = @"C:\images\capture.png";
+            viewModel.NotifyKept();
+            Assert.False(viewModel.HasImagesNotKept);
+            Assert.True(viewModel.Images[0].IsKept);
         }
 
         [Fact]

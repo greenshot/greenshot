@@ -18,6 +18,7 @@
   <ItemGroup>
     <!-- Greenshot.Editor for its color picker -->
     <ProjectReference Include="..\Greenshot.Base\Greenshot.Base.csproj" />
+    <Reference Include="System.IO.Compression" />
     <ProjectReference Include="..\Greenshot.Editor\Greenshot.Editor.csproj" />
   </ItemGroup>
 

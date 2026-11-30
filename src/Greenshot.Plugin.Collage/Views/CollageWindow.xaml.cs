@@ -36,6 +36,7 @@ using Greenshot.Base.Controls;
 using Greenshot.Base.Core;
 using Greenshot.Base.Core.Export;
 using Greenshot.Base.Interfaces;
+using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Recipes;
 using Greenshot.Base.Recipes.Pipeline;
@@ -43,6 +44,7 @@ using Greenshot.Base.Threading;
 using Greenshot.Base.Wpf;
 using Greenshot.Editor.Views;
 using Greenshot.Plugin.Collage.Destinations;
+using Greenshot.Plugin.Collage.Files;
 using Greenshot.Plugin.Collage.Rendering;
 using Greenshot.Plugin.Collage.ViewModels;
 using log4net;
@@ -78,6 +80,8 @@ public partial class CollageWindow : Window
     private CollageCellViewModel _draggedCell;
     private CollageCellViewModel _movingCell;
     private Point _moveLast;
+    // The user answered the question about the images which are only in the window, or saved them
+    private bool _closeConfirmed;
 
     internal CollageWindow(CollageViewModel viewModel)
     {
@@ -99,6 +103,7 @@ public partial class CollageWindow : Window
         DragOver += OnDragOver;
         Drop += OnDrop;
         Loaded += (s, e) => AddFilesButton.Focus();
+        Closing += OnClosing;
         Closed += (s, e) => _viewModel.Detach();
     }
 
@@ -243,6 +248,10 @@ public partial class CollageWindow : Window
                 RemoveSelectedImage();
                 e.Handled = true;
                 break;
+            case Key.B when _viewModel.SelectedImage != null && Keyboard.Modifiers == ModifierKeys.None:
+                ToggleBackground(_viewModel.SelectedImage);
+                e.Handled = true;
+                break;
             case Key.Enter when _viewModel.SelectedImage != null:
                 // Into the selected placeholder, else the first empty one
                 var cell = _viewModel.SelectedCell ?? _viewModel.Cells.FirstOrDefault(c => c.IsEmpty);
@@ -300,6 +309,64 @@ public partial class CollageWindow : Window
         AddExternal(e.Data, null);
     }
 
+    /// <summary>
+    /// The x on the image of a placeholder: the placeholder is emptied
+    /// </summary>
+    private void EmptyCell_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if ((sender as FrameworkElement)?.DataContext is CollageCellViewModel cell)
+        {
+            _viewModel.Clear(cell);
+            FocusCell(cell);
+        }
+    }
+
+    /// <summary>
+    /// The x on an image
+    /// </summary>
+    private void RemoveTile_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if ((sender as FrameworkElement)?.DataContext is not CollageImageViewModel image)
+        {
+            return;
+        }
+
+        _viewModel.SelectedImage = image;
+        RemoveSelectedImage();
+    }
+
+    private void ToggleBackground(CollageImageViewModel image) => _viewModel.BackgroundImage = image.IsBackground ? null : image;
+
+    /// <summary>
+    /// The menu of an image (right click, Shift+F10 or the menu key), in the theme of Greenshot
+    /// </summary>
+    private void ImageList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        e.Handled = true;
+        var image = ItemAt<CollageImageViewModel>(ImageList, e.OriginalSource) ?? _viewModel.SelectedImage;
+        if (image == null)
+        {
+            return;
+        }
+
+        _viewModel.SelectedImage = image;
+        FocusSelectedImage();
+        var texts = CollageTexts;
+        var menu = ThemedMenu.CreateContextMenu();
+        AddMenuItem(menu, image.IsBackground ? texts.NoBackgroundImage : texts.UseAsBackground, true, () => ToggleBackground(image));
+        AddMenuItem(menu, texts.SaveImageAs, true, () => AsyncCommand.Run(() => SaveImageAsAsync(image), "Save an image of the collage"));
+        menu.Items.Add(ThemedMenu.CreateSeparator());
+        AddMenuItem(menu, texts.RemoveThisImage, true, () =>
+        {
+            _viewModel.SelectedImage = image;
+            RemoveSelectedImage();
+        });
+        menu.PlacementTarget = ImageList.ItemContainerGenerator.ContainerFromItem(image) as UIElement ?? ImageList;
+        menu.IsOpen = true;
+    }
+
     private void FocusSelectedImage()
     {
         var image = _viewModel.SelectedImage;
@@ -330,7 +397,8 @@ public partial class CollageWindow : Window
         _dragStart = e.GetPosition(null);
         var cell = ItemAt<CollageCellViewModel>(CellList, e.OriginalSource);
         _pressedCell = null;
-        if (cell == null)
+        // The x empties the placeholder: no move or drag
+        if (cell == null || IsOnTagged(e.OriginalSource, "RemoveButton"))
         {
             return;
         }
@@ -623,11 +691,16 @@ public partial class CollageWindow : Window
         (CellList.ItemContainerGenerator.ContainerFromItem(cell) as ListBoxItem)?.Focus();
     }
 
-    private static bool IsOnSwapGrip(object source)
+    private static bool IsOnSwapGrip(object source) => IsOnTagged(source, "SwapGrip");
+
+    /// <summary>
+    /// The source is (in) an element of the placeholder with the tag, e.g. the number to swap or the x
+    /// </summary>
+    private static bool IsOnTagged(object source, string tag)
     {
         for (var current = source as DependencyObject; current != null && current is not ListBoxItem; current = current is Visual ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
         {
-            if (current is FrameworkElement { Tag: "SwapGrip" })
+            if (current is FrameworkElement element && Equals(element.Tag, tag))
             {
                 return true;
             }
@@ -733,6 +806,18 @@ public partial class CollageWindow : Window
     {
         // The automatic layout makes new placeholders for the new images: keep the number of the target, not its view model
         int targetIndex = target?.Index ?? -1;
+        // A saved collage or layout is opened, not added
+        var collageFile = paths.FirstOrDefault(CollageFile.IsCollageFile);
+        if (collageFile != null)
+        {
+            await OpenCollageAsync(collageFile);
+            paths = paths.Where(path => !CollageFile.IsCollageFile(path)).ToList();
+            if (paths.Count == 0)
+            {
+                return;
+            }
+        }
+
         string undoKey = "add:" + Guid.NewGuid().ToString("N");
         var problems = new List<string>();
         bool first = true;
@@ -902,7 +987,8 @@ public partial class CollageWindow : Window
         var (image, problem) = await LoadFileAsync(path);
         if (image != null)
         {
-            _viewModel.BackgroundImage = image;
+            _viewModel.AddBackgroundImage(image);
+            FocusSelectedImage();
         }
         else if (problem != null)
         {
@@ -953,8 +1039,7 @@ public partial class CollageWindow : Window
     private void OpenInEditor_Click(object sender, RoutedEventArgs e) =>
         AsyncCommand.Run(() => ExportAsync(CollageExport.Editor, editable: true), "Open the collage in the editor");
 
-    private void Save_Click(object sender, RoutedEventArgs e) =>
-        AsyncCommand.Run(() => ExportAsync(nameof(WellKnownDestinations.FileDialog), editable: false), "Save the collage");
+    private void Save_Click(object sender, RoutedEventArgs e) => AsyncCommand.Run(() => SaveAsAsync(collage: false), "Save the collage");
 
     private void Copy_Click(object sender, RoutedEventArgs e) =>
         AsyncCommand.Run(() => ExportAsync(nameof(WellKnownDestinations.Clipboard), editable: false), "Copy the collage");
@@ -1009,6 +1094,305 @@ public partial class CollageWindow : Window
             string target = DestinationHelper.GetDestination(designation)?.Descriptor?.DisplayName ?? designation;
             _viewModel.StatusText = ExportResultHandler.GetMessage(result, result.Target ?? target) ?? _viewModel.StatusText;
         }
+    }
+
+    #endregion
+
+    #region saving and opening collages, saving images
+
+    /// <summary>
+    /// Save as: the image formats of Greenshot, the layout (JSON) or the collage with its images (zip)
+    /// </summary>
+    /// <param name="collage">the collage with images is chosen in the dialog</param>
+    /// <returns>true when it was saved</returns>
+    private async Task<bool> SaveAsAsync(bool collage)
+    {
+        var texts = CollageTexts;
+        var dialog = new SaveImageFileDialog(new CaptureDetails { Title = texts.Title, DateTime = DateTime.Now });
+        dialog.AddFileType(texts.LayoutFile, CollageFile.LayoutExtension);
+        dialog.AddFileType(texts.CollageFile, CollageFile.CollageExtension);
+        if (collage)
+        {
+            dialog.Extension = CollageFile.CollageExtension;
+        }
+
+        if (!dialog.ShowDialog())
+        {
+            return false;
+        }
+
+        string path = dialog.FileNameWithExtension;
+        string format = dialog.FormatId;
+        string name = System.IO.Path.GetFileName(path);
+        try
+        {
+            if (format == null && string.Equals(System.IO.Path.GetExtension(path), CollageFile.LayoutExtension, StringComparison.OrdinalIgnoreCase))
+            {
+                CollageFile.SaveLayout(path, _viewModel.CaptureState());
+            }
+            else if (format == null)
+            {
+                await SaveCollageAsync(path);
+            }
+            else if (!SaveImage(path, format))
+            {
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Could not save the collage to {path}", ex);
+            _viewModel.StatusText = string.Format(texts.SaveFailed, name, ex.Message);
+            return false;
+        }
+
+        _viewModel.StatusText = string.Format(texts.Saved, path);
+        return true;
+    }
+
+    /// <summary>
+    /// The collage as an image file; the Greenshot format keeps every image as an element
+    /// </summary>
+    private bool SaveImage(string path, string format)
+    {
+        if (!_viewModel.HasPlacedImages)
+        {
+            _viewModel.StatusText = CollageTexts.NothingPlaced;
+            return false;
+        }
+
+        bool editable = Greenshot.Base.Core.FileFormat.WellKnownFileFormats.IsEqualFormat(Greenshot.Base.Core.FileFormat.WellKnownFileFormats.Greenshot, format);
+        _viewModel.IsExporting = true;
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            var collage = _viewModel.CreateDefinition();
+            using var surface = editable ? CollageExport.CreateEditableSurface(collage) : CollageExport.CreateFlatSurface(collage);
+            ImageIO.Save(surface, path, true, new SurfaceOutputSettings(format), false);
+            return true;
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _viewModel.IsExporting = false;
+        }
+    }
+
+    /// <summary>
+    /// The zip with the images: written on the thread pool, the images in it are kept now
+    /// </summary>
+    private async Task SaveCollageAsync(string path)
+    {
+        var state = _viewModel.CaptureState();
+        _viewModel.IsExporting = true;
+        try
+        {
+            _viewModel.StatusText = string.Format(CollageTexts.Making, _viewModel.CollageWidth, _viewModel.CollageHeight);
+            await WriteCollageAsync(path, state);
+        }
+        finally
+        {
+            _viewModel.IsExporting = false;
+        }
+
+        foreach (var image in state.Images)
+        {
+            image.Data.CollageFilePath = path;
+        }
+
+        _viewModel.NotifyKept();
+    }
+
+    private static async Task WriteCollageAsync(string path, CollageState state)
+    {
+        await ThreadPoolSwitch.SwitchToThreadPoolAsync();
+        CollageFile.SaveCollage(path, state);
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        var texts = CollageTexts;
+        string patterns = $"*{CollageFile.CollageExtension};*{CollageFile.LayoutExtension}";
+        string filter = $"{texts.CollageFile} / {texts.LayoutFile} ({patterns})|{patterns}|{texts.CollageFile} (*{CollageFile.CollageExtension})|*{CollageFile.CollageExtension}|{texts.LayoutFile} (*{CollageFile.LayoutExtension})|*{CollageFile.LayoutExtension}";
+        string path = FileDialogs.PickFileToOpen(this, filter, texts.OpenTitle);
+        if (path != null)
+        {
+            AsyncCommand.Run(() => OpenCollageAsync(path), "Open a collage");
+        }
+    }
+
+    /// <summary>
+    /// A collage (zip) replaces what is in the window, a layout (JSON) keeps the images; both can be undone
+    /// </summary>
+    private async Task OpenCollageAsync(string path)
+    {
+        var texts = CollageTexts;
+        string name = System.IO.Path.GetFileName(path);
+        var pending = new PendingImage(name);
+        _viewModel.PendingImages.Add(pending);
+        CollageFileContent content;
+        try
+        {
+            content = await ReadCollageAsync(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Could not open the collage {path}", ex);
+            _viewModel.StatusText = string.Format(texts.OpenFailed, name, ex.Message);
+            return;
+        }
+        finally
+        {
+            _viewModel.PendingImages.Remove(pending);
+        }
+
+        _viewModel.ApplyFile(content);
+        _viewModel.StatusText = content.MissingImages > 0 ? string.Format(texts.OpenMissingImages, content.MissingImages) : string.Format(texts.Opened, name);
+        if (_viewModel.HasImages)
+        {
+            FocusSelectedImage();
+        }
+    }
+
+    private static async Task<CollageFileContent> ReadCollageAsync(string path)
+    {
+        await ThreadPoolSwitch.SwitchToThreadPoolAsync();
+        return CollageFile.Open(path);
+    }
+
+    /// <summary>
+    /// One image as a file of its own, e.g. a capture
+    /// </summary>
+    private async Task SaveImageAsAsync(CollageImageViewModel image)
+    {
+        var details = new CaptureDetails { Title = image.Name, DateTime = DateTime.Now };
+        var dialog = new SaveImageFileDialog(details) { Extension = "png" };
+        if (!dialog.ShowDialog() || dialog.FormatId == null)
+        {
+            return;
+        }
+
+        string path = dialog.FileNameWithExtension;
+        try
+        {
+            await WriteImageAsync(image.Data, path, dialog.FormatId);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Could not save the image {image.Name} to {path}", ex);
+            _viewModel.StatusText = string.Format(CollageTexts.SaveFailed, System.IO.Path.GetFileName(path), ex.Message);
+            return;
+        }
+
+        image.Data.FilePath = path;
+        _viewModel.NotifyKept();
+        _viewModel.StatusText = string.Format(CollageTexts.Saved, path);
+    }
+
+    private static async Task WriteImageAsync(CollageImageData data, string path, string format)
+    {
+        await ThreadPoolSwitch.SwitchToThreadPoolAsync();
+        using var bitmap = data.Image.ToBitmap();
+        ImageIO.SaveRenderedImage(bitmap, path, true, new SurfaceOutputSettings(format), false);
+    }
+
+    private void SaveImages_Click(object sender, RoutedEventArgs e) => AsyncCommand.Run(() => SaveImagesAsync(), "Save the images of the collage");
+
+    /// <summary>
+    /// The images which are only in the window as PNG files into a folder, existing files stay
+    /// </summary>
+    /// <returns>true when every such image is saved now</returns>
+    private async Task<bool> SaveImagesAsync()
+    {
+        var images = _viewModel.Images.Where(image => image.IsNotKept).ToList();
+        if (images.Count == 0)
+        {
+            return true;
+        }
+
+        string folder = FileDialogs.PickFolder(this, CollageTexts.SaveImagesTitle);
+        if (folder == null)
+        {
+            return false;
+        }
+
+        int saved = 0;
+        foreach (var image in images)
+        {
+            try
+            {
+                string path = await WritePngAsync(image.Data, folder);
+                image.Data.FilePath = path;
+                saved++;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Could not save the image {image.Name} into {folder}", ex);
+                _viewModel.NotifyKept();
+                _viewModel.StatusText = string.Format(CollageTexts.SaveFailed, image.Name, ex.Message);
+                return false;
+            }
+        }
+
+        _viewModel.NotifyKept();
+        _viewModel.StatusText = string.Format(CollageTexts.SavedImages, saved, folder);
+        return true;
+    }
+
+    private static async Task<string> WritePngAsync(CollageImageData data, string folder)
+    {
+        await ThreadPoolSwitch.SwitchToThreadPoolAsync();
+        string name = CollageFile.SafeName(data.Name);
+        string path = System.IO.Path.Combine(folder, name + ".png");
+        for (int i = 2; System.IO.File.Exists(path); i++)
+        {
+            path = System.IO.Path.Combine(folder, $"{name} ({i}).png");
+        }
+
+        var bytes = CollageImages.EncodePng(data.Image);
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write))
+        {
+            await stream.WriteAsync(bytes, 0, bytes.Length);
+        }
+
+        return path;
+    }
+
+    /// <summary>
+    /// Captures and pasted images are only in the window: ask before they are lost
+    /// </summary>
+    private void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closeConfirmed || !_viewModel.HasImagesNotKept)
+        {
+            return;
+        }
+
+        var texts = CollageTexts;
+        int count = _viewModel.Images.Count(image => image.IsNotKept);
+        int choice = ThemedMessageBox.ShowChoice(this, texts.Title, string.Format(texts.CloseQuestion, count), MessageBoxImage.Question,
+            new[] { texts.CloseSave, texts.CloseSaveCollage, texts.CloseDiscard, texts.CloseCancel }, defaultIndex: 0, cancelIndex: 3);
+        if (choice == 2)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (choice == 3)
+        {
+            return;
+        }
+
+        // After saving the window closes, unless the user cancelled the dialog or something couldn't be saved
+        AsyncCommand.Run(async () =>
+        {
+            bool saved = choice == 0 ? await SaveImagesAsync() : await SaveAsAsync(collage: true);
+            if (saved && !_viewModel.HasImagesNotKept)
+            {
+                _closeConfirmed = true;
+                Close();
+            }
+        }, "Save the images before the collage window closes");
     }
 
     #endregion

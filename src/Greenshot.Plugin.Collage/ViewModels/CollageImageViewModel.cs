@@ -30,6 +30,7 @@ namespace Greenshot.Plugin.Collage.ViewModels;
 public sealed class CollageImageViewModel : ObservableObject
 {
     private int _useCount;
+    private bool _isBackground;
 
     internal CollageImageViewModel(CollageImageData data)
     {
@@ -62,7 +63,63 @@ public sealed class CollageImageViewModel : ObservableObject
     public bool IsUsed => _useCount > 0;
 
     /// <summary>
+    /// The image covers the collage behind the placeholders
+    /// </summary>
+    public bool IsBackground
+    {
+        get => _isBackground;
+        internal set
+        {
+            if (SetField(ref _isBackground, value))
+            {
+                OnPropertyChanged(nameof(AccessibleName));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The image is in a file (it was read from one, saved, or is in a saved collage): closing the window doesn't lose it
+    /// </summary>
+    public bool IsKept => Data.IsKept;
+
+    public bool IsNotKept => !Data.IsKept;
+
+    /// <summary>
+    /// After the image was saved
+    /// </summary>
+    internal void NotifyKept()
+    {
+        OnPropertyChanged(nameof(IsKept));
+        OnPropertyChanged(nameof(IsNotKept));
+        OnPropertyChanged(nameof(ToolTipText));
+        OnPropertyChanged(nameof(AccessibleName));
+    }
+
+    private static ICollageLanguage CollageTexts => Greenshot.Base.Languages.Texts.Get<ICollageLanguage>();
+
+    /// <summary>
+    /// The size, and where the image is kept
+    /// </summary>
+    public string ToolTipText => Data.FilePath != null ? $"{SizeText}{System.Environment.NewLine}{Data.FilePath}"
+        : Data.CollageFilePath != null ? $"{SizeText}{System.Environment.NewLine}{Data.CollageFilePath}"
+        : $"{SizeText}{System.Environment.NewLine}{CollageTexts.NotSaved}";
+
+    /// <summary>
     /// What a screen reader reads for the image
     /// </summary>
-    public override string ToString() => $"{Name}, {SizeText}";
+    public string AccessibleName
+    {
+        get
+        {
+            string text = $"{Name}, {SizeText}";
+            if (_isBackground)
+            {
+                text += ", " + CollageTexts.BackgroundBadge;
+            }
+
+            return IsKept ? text : text + ", " + CollageTexts.NotSaved;
+        }
+    }
+
+    public override string ToString() => AccessibleName;
 }
