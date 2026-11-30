@@ -21,7 +21,9 @@
 
 using System;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Greenshot.Plugin.Collage.Rendering;
 using Greenshot.Base.Languages;
 using Greenshot.Plugin.Collage.Layouts;
 
@@ -72,15 +74,95 @@ public sealed class CollageCellViewModel : ObservableObject
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(Preview));
             OnPropertyChanged(nameof(AccessibleName));
+            NotifyLook();
             UpdateImageGeometry();
         }
+    }
+
+    /// <summary>
+    /// The effect on the image, None for an empty placeholder
+    /// </summary>
+    public CollageEffect Effect
+    {
+        get => _placement?.Effect ?? CollageEffect.None;
+        set
+        {
+            if (_placement == null || _placement.Effect == value)
+            {
+                return;
+            }
+
+            _placement.Effect = value;
+            NotifyLook();
+        }
+    }
+
+    /// <summary>
+    /// The border on the edge of the image, in pixels of the collage
+    /// </summary>
+    public int BorderWidth
+    {
+        get => _placement?.BorderWidth ?? 0;
+        set
+        {
+            if (_placement == null || _placement.BorderWidth == value)
+            {
+                return;
+            }
+
+            _placement.BorderWidth = Math.Max(0, value);
+            NotifyLook();
+        }
+    }
+
+    public Color BorderColor
+    {
+        get => _placement?.BorderColor ?? Colors.White;
+        set
+        {
+            if (_placement == null || _placement.BorderColor == value)
+            {
+                return;
+            }
+
+            _placement.BorderColor = value;
+            NotifyLook();
+        }
+    }
+
+    public Brush BorderBrush
+    {
+        get
+        {
+            var brush = new SolidColorBrush(BorderColor);
+            brush.Freeze();
+            return brush;
+        }
+    }
+
+    /// <summary>
+    /// The border in pixels of the preview
+    /// </summary>
+    public Thickness PreviewBorderThickness => new Thickness(BorderWidth * _scale);
+
+    /// <summary>
+    /// Effect or border changed, e.g. by "apply to all"
+    /// </summary>
+    internal void NotifyLook()
+    {
+        OnPropertyChanged(nameof(Effect));
+        OnPropertyChanged(nameof(BorderWidth));
+        OnPropertyChanged(nameof(BorderColor));
+        OnPropertyChanged(nameof(BorderBrush));
+        OnPropertyChanged(nameof(PreviewBorderThickness));
+        OnPropertyChanged(nameof(Preview));
     }
 
     public CollageImageViewModel Image => _placement?.Image;
 
     public bool IsEmpty => _placement == null;
 
-    public BitmapSource Preview => _placement?.Image.Preview;
+    public BitmapSource Preview => _placement?.Image.Data.WithEffect(_placement.Effect, preview: true);
 
     /// <summary>
     /// Where the placeholder is in the collage, in pixels of the collage
@@ -179,6 +261,7 @@ public sealed class CollageCellViewModel : ObservableObject
         OnPropertyChanged(nameof(Top));
         OnPropertyChanged(nameof(Width));
         OnPropertyChanged(nameof(Height));
+        OnPropertyChanged(nameof(PreviewBorderThickness));
         UpdateImageGeometry();
     }
 

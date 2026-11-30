@@ -21,6 +21,8 @@
 
 using System;
 using System.Windows;
+using System.Windows.Media;
+using Greenshot.Plugin.Collage.Rendering;
 
 namespace Greenshot.Plugin.Collage.ViewModels;
 
@@ -45,4 +47,23 @@ internal sealed class CollagePlacement
     /// Moved from the center of the placeholder, in pixels of the collage
     /// </summary>
     public Vector Offset { get; set; }
+
+    public CollageEffect Effect { get; set; }
+
+    /// <summary>
+    /// The width of the border on the edge of the image, in pixels of the collage; 0 for none
+    /// </summary>
+    public int BorderWidth { get; set; }
+
+    public Color BorderColor { get; set; } = Colors.White;
+
+    /// <summary>
+    /// Effect and border of another placement, e.g. "apply to all"
+    /// </summary>
+    public void CopyLookFrom(CollagePlacement other)
+    {
+        Effect = other.Effect;
+        BorderWidth = other.BorderWidth;
+        BorderColor = other.BorderColor;
+    }
 }

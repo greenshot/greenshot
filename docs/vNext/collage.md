@@ -57,6 +57,16 @@ An image fits into its placeholder, keeping its aspect ratio: the background sho
 
 Zoom and position move with the image when placeholders are swapped.
 
+### Border and effect of an image
+
+Select a placeholder with an image: *Selected placeholder* on the right gives it
+
+- an **effect**: *Black and white* or *Sepia*,
+- a **border** on the edge of the image, with its width and color (choosing a color gives a border of 4 pixels when it had none).
+
+*Apply to all placeholders* gives every image the effect and border of the selected one. Border and effect move with the image when
+placeholders are swapped; an image placed into a placeholder takes over the border and effect of the image it replaces.
+
 ### Layout, size and look
 
 - **Layout**: the first one, *A placeholder for every image*, grows with the images; the others have a fixed number of placeholders.
@@ -97,14 +107,16 @@ BackgroundColor=White
 | `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
 | `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder. Used by the preview and the result, so both are the same. |
 | `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |
+| `Rendering/CollageEffects` | Black and white and sepia, pixel by pixel; the result keeps transparency only when the image has it. Each image keeps its results (`CollageImageData.WithEffect`). |
 | `Rendering/CollageImages` | Reads files with the file format handlers of Greenshot, makes a preview of at most 640 pixels for the window. |
 | `CollageExport` | Makes a surface (flat, or the background with an image element per placeholder) and exports it to a destination; the surface is disposed unless the editor keeps it. |
 | `Destinations/CollageDestination` | *Add to collage*: renders the capture as PNG would (with its elements) and adds it to the window. |
 | `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
 
-Tests: `Greenshot.Tests/Collage/CollageGeometryTests`.
+Tests: `Greenshot.Tests/Collage/CollageGeometryTests`, `CollageEffectsTests`.
 
 ### Next steps (not built yet)
 
 - Own layouts, shared like the recipes in a catalog, defined in JSON with a schema.
+- Moving and resizing placeholders freely: the grid layouts only swap their images; free positions come with the own layouts.
 - Placeholders of other shapes (ellipse, polygon, ...), which the grid model can't describe; the JSON format will need free positions and shapes.

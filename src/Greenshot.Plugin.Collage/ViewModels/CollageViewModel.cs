@@ -82,6 +82,13 @@ public sealed class CollageViewModel : ObservableObject
         new SizePreset(1080, 1350), new SizePreset(1080, 1920), new SizePreset(1200, 628), new SizePreset(2480, 3508),
     };
 
+    public IReadOnlyList<EffectOption> Effects { get; } = new[]
+    {
+        new EffectOption(CollageEffect.None, texts => texts.EffectNone),
+        new EffectOption(CollageEffect.Grayscale, texts => texts.EffectGrayscale),
+        new EffectOption(CollageEffect.Sepia, texts => texts.EffectSepia),
+    };
+
     public bool HasImages => Images.Count > 0;
 
     public bool HasNoImages => Images.Count == 0;
@@ -114,7 +121,39 @@ public sealed class CollageViewModel : ObservableObject
     public CollageCellViewModel SelectedCell
     {
         get => _selectedCell;
-        set => SetField(ref _selectedCell, value);
+        set
+        {
+            if (SetField(ref _selectedCell, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedImage));
+                OnPropertyChanged(nameof(HasNoSelectedImage));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The selected placeholder has an image: its border and effect can be changed
+    /// </summary>
+    public bool HasSelectedImage => _selectedCell is { IsEmpty: false };
+
+    public bool HasNoSelectedImage => !HasSelectedImage;
+
+    /// <summary>
+    /// The effect and border of the selected placeholder for all other placeholders with an image
+    /// </summary>
+    public void ApplyLookToAll()
+    {
+        var source = _selectedCell?.Placement;
+        if (source == null)
+        {
+            return;
+        }
+
+        foreach (var cell in Cells.Where(cell => cell.Placement != null && cell.Placement != source))
+        {
+            cell.Placement.CopyLookFrom(source);
+            cell.NotifyLook();
+        }
     }
 
     /// <summary>
@@ -126,33 +165,34 @@ public sealed class CollageViewModel : ObservableObject
         set => SetField(ref _statusText, value);
     }
 
+    // greenshot.ini can have any value: the collage always has a size the renderer can make
     public int CollageWidth
     {
-        get => _configuration.Width;
+        get => ClampSide(_configuration.Width);
         set => SetSize(value, _configuration.Height);
     }
 
     public int CollageHeight
     {
-        get => _configuration.Height;
+        get => ClampSide(_configuration.Height);
         set => SetSize(_configuration.Width, value);
     }
 
     public int Spacing
     {
-        get => _configuration.Spacing;
+        get => Math.Max(0, _configuration.Spacing);
         set => SetLook(() => _configuration.Spacing = Math.Max(0, value));
     }
 
     public int Margin
     {
-        get => _configuration.Margin;
+        get => Math.Max(0, _configuration.Margin);
         set => SetLook(() => _configuration.Margin = Math.Max(0, value));
     }
 
     public int CornerRadius
     {
-        get => _configuration.CornerRadius;
+        get => Math.Max(0, _configuration.CornerRadius);
         set => SetLook(() => _configuration.CornerRadius = Math.Max(0, value));
     }
 
@@ -203,7 +243,18 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// Width and height change places
     /// </summary>
-    public void SwapSize() => SetSize(_configuration.Height, _configuration.Width);
+    public void SwapSize() => SetSize(CollageHeight, CollageWidth);
+
+    /// <summary>
+    /// The preset of the current size, null when it is none of them; choosing one sets the size
+    /// </summary>
+    public SizePreset SelectedPreset
+    {
+        get => SizePresets.FirstOrDefault(preset => preset.Width == CollageWidth && preset.Height == CollageHeight);
+        set => ApplyPreset(value);
+    }
+
+    private static int ClampSide(int value) => Math.Max(MinSide, Math.Min(CollageRenderer.MaxSide, value));
 
     public void ApplyPreset(SizePreset preset)
     {
@@ -215,10 +266,11 @@ public sealed class CollageViewModel : ObservableObject
 
     private void SetSize(int width, int height)
     {
-        _configuration.Width = Math.Max(MinSide, Math.Min(CollageRenderer.MaxSide, width));
-        _configuration.Height = Math.Max(MinSide, Math.Min(CollageRenderer.MaxSide, height));
+        _configuration.Width = ClampSide(width);
+        _configuration.Height = ClampSide(height);
         OnPropertyChanged(nameof(CollageWidth));
         OnPropertyChanged(nameof(CollageHeight));
+        OnPropertyChanged(nameof(SelectedPreset));
         UpdateLayoutTiles();
         ArrangeCells();
     }
@@ -272,7 +324,8 @@ public sealed class CollageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Put the image into the placeholder, it fits into it. The image which was there stays in the list.
+    /// Put the image into the placeholder, it fits into it. The image which was there stays in the list,
+    /// its border and effect stay with the placeholder.
     /// </summary>
     public void Place(CollageImageViewModel image, CollageCellViewModel cell)
     {
@@ -281,7 +334,13 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
-        SetPlacement(cell.Index, new CollagePlacement(image));
+        var placement = new CollagePlacement(image);
+        if (PlacementAt(cell.Index) is { } replaced)
+        {
+            placement.CopyLookFrom(replaced);
+        }
+
+        SetPlacement(cell.Index, placement);
         UpdateUse();
     }
 
@@ -389,7 +448,8 @@ public sealed class CollageViewModel : ObservableObject
     {
         var color = _configuration.BackgroundColor;
         var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
-            .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Image.Data.Image, cell.Placement.Zoom, cell.Placement.Offset))
+            .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Image.Data.WithEffect(cell.Placement.Effect, preview: false), cell.Placement.Zoom,
+                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor))
             .ToList();
         return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed);
     }
@@ -459,6 +519,8 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private void UpdateUse()
     {
+        OnPropertyChanged(nameof(HasSelectedImage));
+        OnPropertyChanged(nameof(HasNoSelectedImage));
         foreach (var image in Images)
         {
             image.UseCount = Cells.Count(cell => cell.Image == image);
@@ -486,6 +548,11 @@ public sealed class CollageViewModel : ObservableObject
         {
             cell.UpdateName();
         }
+
+        foreach (var effect in Effects)
+        {
+            effect.UpdateName();
+        }
     }
 
     /// <summary>
@@ -510,4 +577,26 @@ public sealed class SizePreset
     public int Height { get; }
 
     public override string ToString() => $"{Width} × {Height}";
+}
+
+/// <summary>
+/// An effect to choose, with its name in the language of the user
+/// </summary>
+public sealed class EffectOption : ObservableObject
+{
+    private readonly Func<ICollageLanguage, string> _name;
+
+    internal EffectOption(CollageEffect value, Func<ICollageLanguage, string> name)
+    {
+        Value = value;
+        _name = name;
+    }
+
+    public CollageEffect Value { get; }
+
+    public string Name => _name(Texts.Get<ICollageLanguage>());
+
+    internal void UpdateName() => OnPropertyChanged(nameof(Name));
+
+    public override string ToString() => Name;
 }

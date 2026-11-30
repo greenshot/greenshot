@@ -303,6 +303,61 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Look { get; }
 
     /// <summary>
+    /// Selected placeholder
+    /// </summary>
+    string SelectedPlaceholder { get; }
+
+    /// <summary>
+    /// Select a placeholder with an image to give it a border or an effect.
+    /// </summary>
+    string NoSelectedImage { get; }
+
+    /// <summary>
+    /// Effect:
+    /// </summary>
+    string Effect { get; }
+
+    /// <summary>
+    /// None
+    /// </summary>
+    string EffectNone { get; }
+
+    /// <summary>
+    /// Black and white
+    /// </summary>
+    string EffectGrayscale { get; }
+
+    /// <summary>
+    /// Sepia
+    /// </summary>
+    string EffectSepia { get; }
+
+    /// <summary>
+    /// Border:
+    /// </summary>
+    string BorderWidth { get; }
+
+    /// <summary>
+    /// Border color:
+    /// </summary>
+    string BorderColor { get; }
+
+    /// <summary>
+    /// Choose the border color
+    /// </summary>
+    string ChooseBorderColor { get; }
+
+    /// <summary>
+    /// Apply to all placeholders
+    /// </summary>
+    string ApplyToAll { get; }
+
+    /// <summary>
+    /// Give all images the effect and border of the selected placeholder
+    /// </summary>
+    string ApplyToAllTooltip { get; }
+
+    /// <summary>
     /// Spacing:
     /// </summary>
     string Spacing { get; }

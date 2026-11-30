@@ -107,7 +107,7 @@ internal static class CollageRenderer
         }
 
         // Fitted images are not always on whole pixels: the edge pixels are partly transparent then, also without rounded corners
-        bool opaque = collage.CornerRadius == 0 && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
+        bool opaque = !HasAlpha(placed.Image.Format) && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
         return ToBitmap(visual, bounds.Width, bounds.Height, opaque);
     }
 
@@ -127,7 +127,32 @@ internal static class CollageRenderer
         context.PushClip(new RectangleGeometry(visible, radius, radius));
         context.DrawImage(image, destination);
         context.Pop();
+        DrawBorder(context, placed, visible, radius);
     }
+
+    /// <summary>
+    /// The border lies inside the edge of the visible image, like the border of a WPF Border in the preview
+    /// </summary>
+    private static void DrawBorder(DrawingContext context, PlacedImage placed, Rect visible, double radius)
+    {
+        double width = Math.Min(placed.BorderWidth, Math.Min(visible.Width, visible.Height) / 2);
+        if (width <= 0)
+        {
+            return;
+        }
+
+        var inner = new Rect(visible.X + width / 2, visible.Y + width / 2, visible.Width - width, visible.Height - width);
+        double innerRadius = Math.Max(0, radius - width / 2);
+        var pen = new Pen(new SolidColorBrush(placed.BorderColor), width);
+        context.DrawRoundedRectangle(null, pen, inner, innerRadius, innerRadius);
+    }
+
+    /// <summary>
+    /// Can the image have transparent pixels: then its element keeps the transparency (an element has no background behind it)
+    /// </summary>
+    internal static bool HasAlpha(PixelFormat format) =>
+        format == PixelFormats.Bgra32 || format == PixelFormats.Pbgra32 || format == PixelFormats.Rgba64 || format == PixelFormats.Prgba64 ||
+        format == PixelFormats.Rgba128Float || format == PixelFormats.Prgba128Float || format.ToString().StartsWith("Indexed", StringComparison.Ordinal);
 
     private static BitmapSource ToBitmap(Visual visual, int width, int height, bool opaque)
     {
@@ -151,8 +176,12 @@ internal sealed class PlacedImage
     /// <param name="image">the image</param>
     /// <param name="zoom">1: fitted into the placeholder</param>
     /// <param name="offset">moved from the center of the placeholder, in pixels of the collage</param>
-    public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset)
+    /// <param name="borderWidth">the border on the edge of the image in pixels, 0 for none</param>
+    /// <param name="borderColor">the color of the border</param>
+    public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default)
     {
+        BorderWidth = Math.Max(0, borderWidth);
+        BorderColor = borderColor;
         Cell = cell;
         Image = image ?? throw new ArgumentNullException(nameof(image));
         Placed = CollageGeometry.PlaceImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y);
@@ -172,6 +201,10 @@ internal sealed class PlacedImage
     /// The part of the image in the placeholder, empty when it is outside
     /// </summary>
     public Rect Visible { get; }
+
+    public int BorderWidth { get; }
+
+    public Color BorderColor { get; }
 }
 
 /// <summary>

@@ -57,6 +57,28 @@ internal sealed class CollageImageData
     /// The image for the window, at most <see cref="CollageImages.PreviewSize"/> pixels on its longer side, frozen
     /// </summary>
     public BitmapSource Preview { get; }
+
+    private readonly Dictionary<(CollageEffect Effect, bool Preview), BitmapSource> _withEffect = new();
+
+    /// <summary>
+    /// The image or its preview with an effect, made once and kept. On the UI thread.
+    /// </summary>
+    public BitmapSource WithEffect(CollageEffect effect, bool preview)
+    {
+        var image = preview ? Preview : Image;
+        if (effect == CollageEffect.None)
+        {
+            return image;
+        }
+
+        if (!_withEffect.TryGetValue((effect, preview), out var result))
+        {
+            result = CollageEffects.Apply(image, effect);
+            _withEffect[(effect, preview)] = result;
+        }
+
+        return result;
+    }
 }
 
 /// <summary>

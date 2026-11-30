@@ -373,6 +373,11 @@ public partial class CollageWindow : Window
     }
 
     /// <summary>
+    /// E.g. Alt+Tab while moving an image: the move ends
+    /// </summary>
+    private void CellList_LostMouseCapture(object sender, MouseEventArgs e) => _movingCell = null;
+
+    /// <summary>
     /// The wheel zooms the image of the placeholder under the mouse, the point under the mouse stays there
     /// </summary>
     private void CellList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -692,21 +697,33 @@ public partial class CollageWindow : Window
 
     private void AddAndPlace(IReadOnlyList<CollageImageData> images, CollageCellViewModel target)
     {
+        // The automatic layout makes new placeholders for the new images: keep the number of the target, not its view model
+        int targetIndex = target?.Index ?? -1;
         var added = _viewModel.AddImages(images);
         if (added.Count == 0)
         {
             return;
         }
 
-        if (target != null && _viewModel.Cells.Contains(target) && target.Image != added[0])
-        {
-            _viewModel.Place(added[0], target);
-            FocusCell(target);
-        }
-        else
+        if (targetIndex < 0 || targetIndex >= _viewModel.Cells.Count)
         {
             FocusSelectedImage();
+            return;
         }
+
+        // The first new image goes where it was dropped; if it already went into an empty placeholder, the image of the target moves there
+        var dropTarget = _viewModel.Cells[targetIndex];
+        var placedIn = _viewModel.Cells.FirstOrDefault(cell => cell.Image == added[0]);
+        if (placedIn == null)
+        {
+            _viewModel.Place(added[0], dropTarget);
+        }
+        else if (placedIn != dropTarget)
+        {
+            _viewModel.Swap(placedIn, dropTarget);
+        }
+
+        FocusCell(dropTarget);
     }
 
     /// <summary>
@@ -750,18 +767,6 @@ public partial class CollageWindow : Window
         }
     }
 
-    private void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (PresetBox.SelectedItem is not SizePreset preset)
-        {
-            return;
-        }
-
-        _viewModel.ApplyPreset(preset);
-        // The box only chooses, the size is in the fields above it
-        Dispatcher.InvokeAsync(() => PresetBox.SelectedIndex = -1).Task.FireAndLog("Reset the size preset", Log);
-    }
-
     private void SwapSize_Click(object sender, RoutedEventArgs e) => _viewModel.SwapSize();
 
     private void Background_Click(object sender, RoutedEventArgs e)
@@ -776,6 +781,34 @@ public partial class CollageWindow : Window
             _viewModel.BackgroundColor = colorPicker.SelectedColor;
         }
     }
+
+    private void BorderColor_Click(object sender, RoutedEventArgs e)
+    {
+        var cell = _viewModel.SelectedCell;
+        if (cell == null || cell.IsEmpty)
+        {
+            return;
+        }
+
+        var color = cell.BorderColor;
+        var colorPicker = new ColorPickerWindow
+        {
+            SelectedColor = System.Drawing.Color.FromArgb(color.A, color.R, color.G, color.B),
+            Owner = this
+        };
+        if (colorPicker.ShowDialog() == true)
+        {
+            var chosen = colorPicker.SelectedColor;
+            cell.BorderColor = Color.FromArgb(chosen.A, chosen.R, chosen.G, chosen.B);
+            // A color without a border shows nothing: start with a visible one
+            if (cell.BorderWidth == 0)
+            {
+                cell.BorderWidth = 4;
+            }
+        }
+    }
+
+    private void ApplyToAll_Click(object sender, RoutedEventArgs e) => _viewModel.ApplyLookToAll();
 
     private void OpenInEditor_Click(object sender, RoutedEventArgs e) =>
         AsyncCommand.Run(() => ExportAsync(CollageExport.Editor, editable: true), "Open the collage in the editor");
