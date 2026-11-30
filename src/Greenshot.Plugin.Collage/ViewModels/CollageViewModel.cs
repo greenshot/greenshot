@@ -1424,6 +1424,27 @@ public sealed class CollageViewModel : ObservableObject
         return moved;
     }
 
+    /// <summary>
+    /// Free layout: arrange all images into the shape (one undo step); null puts them back on the starting grid
+    /// </summary>
+    internal void ArrangeInShape(CollageShape? shape)
+    {
+        if (!IsFreeform || Cells.Count == 0)
+        {
+            return;
+        }
+
+        RecordUndo();
+        _frames.Clear();
+        if (shape is { } arrangement)
+        {
+            var area = FreeformArea();
+            _frames.AddRange(CollageShapeArrangement.Arrange(arrangement, Cells.Count, area.Width, area.Height).Select(frame => (CollageFrame?)frame));
+        }
+
+        ArrangeCells();
+    }
+
     private static void MoveItem<T>(List<T> list, int from, int to)
     {
         int count = Math.Max(from, to) + 1;

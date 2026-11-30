@@ -22,6 +22,7 @@
 using System.Linq;
 using System.Windows;
 using Greenshot.Plugin.Collage.Layouts;
+using Greenshot.Plugin.Collage.Rendering;
 using Xunit;
 
 namespace Greenshot.Tests.Collage
@@ -270,6 +271,38 @@ namespace Greenshot.Tests.Collage
             var left = CollageFrame.Default(0, 2, 1200, 800).ToRect(1, area);
             var right = CollageFrame.Default(1, 2, 1200, 800).ToRect(1, area);
             Assert.True(left.X + left.Width > right.X, $"{left} and {right} don't overlap");
+        }
+            [Theory]
+        [InlineData(CollageShape.Heart, 30)]
+        [InlineData(CollageShape.Ellipse, 12)]
+        [InlineData(CollageShape.Star, 25)]
+        [InlineData(CollageShape.Rectangle, 7)]
+        [InlineData(CollageShape.Diamond, 1)]
+        public void ShapeArrangement_GivesEveryImageItsOwnPlace_InsideTheShape(CollageShape shape, int count)
+        {
+            var frames = CollageShapeArrangement.Arrange(shape, count, 1600, 1000);
+
+            Assert.Equal(count, frames.Count);
+            Assert.Equal(count, frames.Select(frame => (frame.CenterX, frame.CenterY)).Distinct().Count());
+            var inside = CollageShapeArrangement.Inside(shape);
+            foreach (var frame in frames)
+            {
+                Assert.Equal(0, frame.Angle);
+                // Back into the box of the shape: a square in the middle, the whole area for the rectangle
+                double boxWidth = shape == CollageShape.Rectangle ? 1600 : 1000;
+                double x = (frame.CenterX * 1600 - (1600 - boxWidth) / 2) / boxWidth;
+                Assert.True(inside(x, frame.CenterY), $"{frame} is outside the {shape}");
+            }
+        }
+
+        [Fact]
+        public void ShapeArrangement_MoreImages_AreSmaller()
+        {
+            double few = CollageShapeArrangement.Arrange(CollageShape.Heart, 10, 1000, 1000)[0].Size;
+            double many = CollageShapeArrangement.Arrange(CollageShape.Heart, 60, 1000, 1000)[0].Size;
+
+            Assert.True(many < few, $"{many} is not smaller than {few}");
+            Assert.Empty(CollageShapeArrangement.Arrange(CollageShape.Heart, 0, 1000, 1000));
         }
     }
 }

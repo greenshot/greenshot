@@ -382,5 +382,20 @@ namespace Greenshot.Tests.Collage
             Assert.False(viewModel.CanUseOriginalSize);
             Assert.Equal(configuration.Width, viewModel.CollageWidth);
         }
+            [Fact]
+        public void Freeform_ArrangeInAShape_IsOneUndoStep()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+            viewModel.AddImages(Enumerable.Range(0, 6).Select(i => Image($"image{i}", 40, 30)));
+            var scattered = viewModel.Cells.Select(cell => cell.Rect).ToList();
+
+            viewModel.ArrangeInShape(CollageShape.Heart);
+            Assert.All(viewModel.Cells, cell => Assert.Equal(0, cell.Angle));
+            Assert.NotEqual(scattered, viewModel.Cells.Select(cell => cell.Rect));
+
+            viewModel.Undo();
+            Assert.Equal(scattered, viewModel.Cells.Select(cell => cell.Rect));
+        }
     }
 }

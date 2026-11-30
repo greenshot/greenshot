@@ -685,6 +685,26 @@ public partial class CollageWindow : Window
         return false;
     }
 
+    /// <summary>
+    /// The shapes the images can be arranged into, in a menu under the button
+    /// </summary>
+    private void ArrangeInShape_Click(object sender, RoutedEventArgs e)
+    {
+        var texts = CollageTexts;
+        var menu = ThemedMenu.CreateContextMenu();
+        AddMenuItem(menu, texts.ArrangeGrid, true, () => _viewModel.ArrangeInShape(null));
+        menu.Items.Add(ThemedMenu.CreateSeparator());
+        foreach (var shape in _viewModel.Shapes)
+        {
+            var value = shape.Value;
+            AddMenuItem(menu, shape.Name, true, () => _viewModel.ArrangeInShape(value));
+        }
+
+        menu.PlacementTarget = (UIElement)sender;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
     private void BringToFront_Click(object sender, RoutedEventArgs e) => FocusCell(_viewModel.MoveToLayer(_viewModel.SelectedCell, toFront: true));
 
     private void SendToBack_Click(object sender, RoutedEventArgs e) => FocusCell(_viewModel.MoveToLayer(_viewModel.SelectedCell, toFront: false));

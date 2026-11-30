@@ -501,6 +501,9 @@
                                             Visibility="{Binding SelectedLayout.IsSmart, Converter={StaticResource BooleanToVisibility}}"/>
                                     <TextBlock Text="{wpf:Text Collage.FreeformHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
                                                Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
+                                    <Button Content="{wpf:Text Collage.ArrangeInShape}" ToolTip="{wpf:Text Collage.ArrangeInShapeTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                            HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="ArrangeInShape_Click"
+                                            Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
                                 </StackPanel>
                             </Border>
 

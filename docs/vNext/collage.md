@@ -103,6 +103,9 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   (tilt). *Bring to front* (**Page Up**) and *Send to back* (**Page Down**) put an image over or under the others. Where the images are
   is kept relative to the collage, so another size keeps the arrangement. No dividers and no 1:1 here; in the editor a tilted image is an
   element with its caption and step number on it.
+  *Arrange in a shape...* puts all images into a heart, a circle, a star, a diamond, a hexagon or tidy rows (*Rectangle*), upright and
+  as large as the shape allows; *Scattered, as at the start* brings back the starting grid. One undo step, the images can be moved
+  afterwards. The more images, the better the shape shows.
 - **Before and after**: two placeholders side by side, labeled *Before* and *After* (in the language of Greenshot). An own caption
   replaces the label; delete the caption to bring the label back.
 - **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
@@ -223,6 +226,7 @@ BlurredFill=False
 | `Rendering/CollageText` | Title band, caption band and step circle in pixels of the collage (sizes follow the collage and the image), used by the preview, the renderer and the text elements for the editor. |
 | `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageFrame` | Where an image of the free layout is: center, size and tilt relative to the area of the images, so it survives another collage size; `Default` gives the starting grid. |
+| `Layouts/CollageShapeArrangement` | Images in a shape: a honeycomb grid inside the shape (tested point by point), with the largest distance that still gives every image a point; extra points are left out in the middle. |
 | `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder; with "1:1" zoom 1 is the image in its own size and `SizeForOriginal` gives the collage size. Used by the preview and the result, so both are the same. |
 | `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |
 | `Rendering/CollageEffects` | Black and white and sepia, pixel by pixel; the result keeps transparency only when the image has it. Each image keeps its results (`CollageImageData.WithEffect`). |

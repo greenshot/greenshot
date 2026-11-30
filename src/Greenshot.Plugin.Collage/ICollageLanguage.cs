@@ -861,4 +861,19 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Drag to tilt the image
     /// </summary>
     string TiltHandle { get; }
+
+    /// <summary>
+    /// Arrange in a shape...
+    /// </summary>
+    string ArrangeInShape { get; }
+
+    /// <summary>
+    /// Put all images into a shape, e.g. a heart or a star; the images can be moved afterwards
+    /// </summary>
+    string ArrangeInShapeTooltip { get; }
+
+    /// <summary>
+    /// Scattered, as at the start
+    /// </summary>
+    string ArrangeGrid { get; }
 }
