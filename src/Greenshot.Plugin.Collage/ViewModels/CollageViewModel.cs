@@ -578,28 +578,31 @@ public sealed class CollageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The images which aren't in a placeholder go into the empty ones
+    /// The empty placeholders get an image: first the images which aren't in a placeholder yet, then the images used least, again
     /// </summary>
     public void FillEmpty()
     {
-        if (Images.Any(image => !image.IsUsed) && Cells.Any(cell => cell.IsEmpty))
+        if (Images.Count > 0 && HasEmptyPlaceholders)
         {
             RecordUndo();
             FillUnused();
         }
     }
 
+    /// <summary>
+    /// There is an empty placeholder which "Fill empty placeholders" can fill
+    /// </summary>
+    public bool HasEmptyPlaceholders => Cells.Any(cell => cell.IsEmpty);
+
     private void FillUnused()
     {
-        var unused = new Queue<CollageImageViewModel>(Images.Where(image => !image.IsUsed));
+        var useCount = Images.ToDictionary(image => image, image => Cells.Count(cell => cell.Image == image));
         foreach (var cell in Cells.Where(cell => cell.IsEmpty).ToList())
         {
-            if (unused.Count == 0)
-            {
-                break;
-            }
-
-            SetPlacement(cell.Index, new CollagePlacement(unused.Dequeue()));
+            // The least used image, in the order of the list
+            var image = Images.OrderBy(candidate => useCount[candidate]).First();
+            useCount[image]++;
+            SetPlacement(cell.Index, new CollagePlacement(image));
         }
 
         UpdateUse();
@@ -1017,6 +1020,7 @@ public sealed class CollageViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasPlacedImages));
+        OnPropertyChanged(nameof(HasEmptyPlaceholders));
     }
 
     private void UpdateLayoutTiles()

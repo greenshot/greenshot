@@ -79,6 +79,22 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
+        public void FillEmpty_UsesUnusedImagesFirst_ThenRepeatsTheImages_AndCanBeUndone()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            Assert.True(viewModel.HasEmptyPlaceholders);
+
+            viewModel.FillEmpty();
+            Assert.False(viewModel.HasEmptyPlaceholders);
+            Assert.Equal(new[] { "a", "b", "a", "b" }, viewModel.Cells.Select(cell => cell.Image.Name));
+
+            viewModel.Undo();
+            Assert.True(viewModel.Cells[2].IsEmpty);
+            Assert.True(viewModel.Cells[3].IsEmpty);
+        }
+
+        [Fact]
         public void MovingASlider_IsOneUndoStep_UntilItIsSealed()
         {
             var viewModel = CreateViewModel(out var configuration);

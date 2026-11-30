@@ -45,8 +45,8 @@ the row of images (*Fill empty placeholders* puts them back).
 - **Drag an image into a placeholder**, or select it and press **Enter** on a placeholder. The image that was there stays in the row at the top.
 - **Swap two placeholders**: drag the number in the corner of one onto another, or **Ctrl+arrow** to swap with the placeholder before or after.
 - **Empty a placeholder**: drag its number back to the row of images, or **Delete**.
-- *Fill empty placeholders* puts the images which aren't used yet into the empty placeholders, e.g. after emptying some or after
-  switching to a layout with more placeholders.
+- *Fill empty placeholders* puts an image into every empty placeholder: first the images which aren't used yet, then the images used
+  least, again (e.g. after switching to a layout with more placeholders than images). It is only enabled when a placeholder is empty.
 - The right click menu of a placeholder (or **Shift+F10**) has all of this too.
 
 ### Zoom and move an image

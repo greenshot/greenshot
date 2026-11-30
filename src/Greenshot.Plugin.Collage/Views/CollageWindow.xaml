@@ -56,7 +56,7 @@
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.RemoveImage}" ToolTip="{wpf:Text Collage.RemoveImageTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" IsEnabled="{Binding HasImages}" Click="RemoveImage_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.FillEmpty}" ToolTip="{wpf:Text Collage.FillEmptyTooltip}" Style="{StaticResource SecondaryButtonStyle}"
-                                Margin="6,0,0,0" IsEnabled="{Binding HasImages}" Click="FillEmpty_Click"/>
+                                Margin="6,0,0,0" IsEnabled="{Binding HasEmptyPlaceholders}" Click="FillEmpty_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.Capture}" ToolTip="{wpf:Text Collage.CaptureTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" Click="Capture_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.Paste}" ToolTip="{wpf:Text Collage.PasteTooltip}" Style="{StaticResource SecondaryButtonStyle}"
