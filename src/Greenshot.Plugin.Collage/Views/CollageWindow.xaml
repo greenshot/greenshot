@@ -47,6 +47,10 @@
 
                     <DockPanel Grid.Row="0" LastChildFill="False">
                         <TextBlock x:Name="ImagesHeading" DockPanel.Dock="Left" Text="{wpf:Text Collage.Images}" Style="{StaticResource HeadingTextStyle}" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Left" Content="{wpf:Text Collage.Undo}" ToolTip="{wpf:Text Collage.UndoTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="14,0,0,0" IsEnabled="{Binding CanUndo}" Click="Undo_Click"/>
+                        <Button DockPanel.Dock="Left" Content="{wpf:Text Collage.Redo}" ToolTip="{wpf:Text Collage.RedoTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="6,0,0,0" IsEnabled="{Binding CanRedo}" Click="Redo_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.RemoveAll}" ToolTip="{wpf:Text Collage.RemoveAllTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" IsEnabled="{Binding HasImages}" Click="RemoveAll_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.RemoveImage}" ToolTip="{wpf:Text Collage.RemoveImageTooltip}" Style="{StaticResource SecondaryButtonStyle}"
@@ -269,19 +273,22 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{wpf:Text Collage.Size}" Style="{StaticResource HeadingTextStyle}"/>
-                                    <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Width}" Target="{Binding ElementName=WidthBox}" Margin="0,6,8,0"/>
-                                    <TextBox x:Name="WidthBox" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
-                                             Text="{Binding CollageWidth, UpdateSourceTrigger=LostFocus}"/>
-                                    <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Height}" Target="{Binding ElementName=HeightBox}" Margin="0,6,8,0"/>
-                                    <TextBox x:Name="HeightBox" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
-                                             Text="{Binding CollageHeight, UpdateSourceTrigger=LostFocus}"/>
-                                    <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.SizePreset}" Target="{Binding ElementName=PresetBox}" Margin="0,6,8,0"/>
-                                    <ComboBox x:Name="PresetBox" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding SizePresets}"
-                                              SelectedItem="{Binding SelectedPreset}"/>
-                                    <Button Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{wpf:Text Collage.SwapSize}"
-                                            Style="{StaticResource SecondaryButtonStyle}" Click="SwapSize_Click"/>
+                                    <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.OriginalSize}"
+                                              ToolTip="{wpf:Text Collage.OriginalSizeTooltip}" IsChecked="{Binding OriginalSize}"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Width}" Target="{Binding ElementName=WidthBox}" Margin="0,6,8,0"/>
+                                    <TextBox x:Name="WidthBox" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
+                                             IsEnabled="{Binding IsSizeEditable}" Text="{Binding CollageWidth, UpdateSourceTrigger=LostFocus}"/>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.Height}" Target="{Binding ElementName=HeightBox}" Margin="0,6,8,0"/>
+                                    <TextBox x:Name="HeightBox" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
+                                             IsEnabled="{Binding IsSizeEditable}" Text="{Binding CollageHeight, UpdateSourceTrigger=LostFocus}"/>
+                                    <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.SizePreset}" Target="{Binding ElementName=PresetBox}" Margin="0,6,8,0"/>
+                                    <ComboBox x:Name="PresetBox" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding SizePresets}"
+                                              IsEnabled="{Binding IsSizeEditable}" SelectedItem="{Binding SelectedPreset}"/>
+                                    <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{wpf:Text Collage.SwapSize}"
+                                            IsEnabled="{Binding IsSizeEditable}" Style="{StaticResource SecondaryButtonStyle}" Click="SwapSize_Click"/>
                                 </Grid>
                             </Border>
 
@@ -376,6 +383,8 @@
                             <Button Content="{wpf:Text Collage.Copy}" Style="{StaticResource SecondaryButtonStyle}" Margin="3,0,0,0"
                                     IsEnabled="{Binding HasPlacedImages}" Click="Copy_Click"/>
                         </UniformGrid>
+                        <Button Content="{wpf:Text Collage.Export}" ToolTip="{wpf:Text Collage.ExportTooltip}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,0,0"
+                                IsEnabled="{Binding HasPlacedImages}" Click="Export_Click"/>
                     </StackPanel>
                 </Grid>
             </Grid>

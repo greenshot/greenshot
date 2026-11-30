@@ -26,6 +26,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using Greenshot.Base.Interfaces.Drawing;
 using Greenshot.Base.Languages;
 using Greenshot.Plugin.Collage.Layouts;
 using Greenshot.Plugin.Collage.Rendering;
@@ -44,6 +45,11 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     public const int MinSide = 16;
 
+    /// <summary>
+    /// The number of changes which can be undone
+    /// </summary>
+    public const int MaxUndoSteps = 100;
+
     private readonly ICollageConfiguration _configuration;
     // The image of every placeholder by its number, also of placeholders the current layout doesn't have: switching back brings them back
     private readonly List<CollagePlacement> _placements = new();
@@ -54,6 +60,12 @@ public sealed class CollageViewModel : ObservableObject
     private double _previewAreaHeight = 400;
     private double _previewScale = 1;
     private string _statusText;
+    private readonly List<CollageMemento> _undo = new();
+    private readonly List<IMemento> _redo = new();
+    private bool _restoring;
+    private int _stepDepth;
+    // The size of the collage in which every image is shown in its own size, null when that isn't used or no image is placed
+    private Size? _originalExtent;
 
     internal CollageViewModel(ICollageConfiguration configuration)
     {
@@ -100,15 +112,18 @@ public sealed class CollageViewModel : ObservableObject
         get => _selectedLayout;
         set
         {
-            if (value == null || !SetField(ref _selectedLayout, value))
+            if (value == null || value == _selectedLayout)
             {
                 return;
             }
 
+            RecordUndo();
+            _selectedLayout = value;
+            OnPropertyChanged();
             _configuration.Layout = value.Id;
             RebuildCells();
             // A layout with more placeholders: the images which aren't used yet go into them
-            FillEmpty();
+            FillUnused();
         }
     }
 
@@ -149,6 +164,8 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
+        RecordUndo();
+
         foreach (var cell in Cells.Where(cell => cell.Placement != null && cell.Placement != source))
         {
             cell.Placement.CopyLookFrom(source);
@@ -168,32 +185,59 @@ public sealed class CollageViewModel : ObservableObject
     // greenshot.ini can have any value: the collage always has a size the renderer can make
     public int CollageWidth
     {
-        get => ClampSide(_configuration.Width);
-        set => SetSize(value, _configuration.Height);
+        get => _originalExtent is { } extent ? (int)extent.Width : ClampSide(_configuration.Width);
+        set => SetSize(value, ClampSide(_configuration.Height));
     }
 
     public int CollageHeight
     {
-        get => ClampSide(_configuration.Height);
-        set => SetSize(_configuration.Width, value);
+        get => _originalExtent is { } extent ? (int)extent.Height : ClampSide(_configuration.Height);
+        set => SetSize(ClampSide(_configuration.Width), value);
     }
+
+    /// <summary>
+    /// The images are shown in their own size (1:1): the placeholders are made as large as the largest image needs, the size of the
+    /// collage follows from that and can't be entered
+    /// </summary>
+    public bool OriginalSize
+    {
+        get => _configuration.OriginalSize;
+        set
+        {
+            if (_configuration.OriginalSize == value)
+            {
+                return;
+            }
+
+            RecordUndo();
+            _configuration.OriginalSize = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSizeEditable));
+            ArrangeCells();
+        }
+    }
+
+    /// <summary>
+    /// Width, height and the preset can be changed: not when the images decide the size
+    /// </summary>
+    public bool IsSizeEditable => !_configuration.OriginalSize;
 
     public int Spacing
     {
         get => Math.Max(0, _configuration.Spacing);
-        set => SetLook(() => _configuration.Spacing = Math.Max(0, value));
+        set => SetLook(nameof(Spacing), Spacing, value, () => _configuration.Spacing = Math.Max(0, value));
     }
 
     public int Margin
     {
         get => Math.Max(0, _configuration.Margin);
-        set => SetLook(() => _configuration.Margin = Math.Max(0, value));
+        set => SetLook(nameof(Margin), Margin, value, () => _configuration.Margin = Math.Max(0, value));
     }
 
     public int CornerRadius
     {
         get => Math.Max(0, _configuration.CornerRadius);
-        set => SetLook(() => _configuration.CornerRadius = Math.Max(0, value));
+        set => SetLook(nameof(CornerRadius), CornerRadius, value, () => _configuration.CornerRadius = Math.Max(0, value));
     }
 
     public DrawingColor BackgroundColor
@@ -201,6 +245,12 @@ public sealed class CollageViewModel : ObservableObject
         get => _configuration.BackgroundColor;
         set
         {
+            if (_configuration.BackgroundColor.ToArgb() == value.ToArgb())
+            {
+                return;
+            }
+
+            RecordUndo();
             _configuration.BackgroundColor = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(BackgroundBrush));
@@ -266,17 +316,39 @@ public sealed class CollageViewModel : ObservableObject
 
     private void SetSize(int width, int height)
     {
-        _configuration.Width = ClampSide(width);
-        _configuration.Height = ClampSide(height);
+        width = ClampSide(width);
+        height = ClampSide(height);
+        if (width != ClampSide(_configuration.Width) || height != ClampSide(_configuration.Height))
+        {
+            RecordUndo();
+        }
+
+        _configuration.Width = width;
+        _configuration.Height = height;
+        NotifySize();
+        ArrangeCells();
+    }
+
+    private void NotifySize()
+    {
         OnPropertyChanged(nameof(CollageWidth));
         OnPropertyChanged(nameof(CollageHeight));
         OnPropertyChanged(nameof(SelectedPreset));
         UpdateLayoutTiles();
-        ArrangeCells();
     }
 
-    private void SetLook(Action change)
+    /// <param name="name">what is changed: changing it again directly after is the same undo step</param>
+    /// <param name="current">the value now</param>
+    /// <param name="value">the new value</param>
+    /// <param name="change">sets the new value</param>
+    private void SetLook(string name, int current, int value, Action change)
     {
+        if (current == Math.Max(0, value))
+        {
+            return;
+        }
+
+        RecordUndo(name);
         change();
         OnPropertyChanged(nameof(Spacing));
         OnPropertyChanged(nameof(Margin));
@@ -296,6 +368,7 @@ public sealed class CollageViewModel : ObservableObject
             return added;
         }
 
+        RecordUndo();
         foreach (var image in added)
         {
             Images.Add(image);
@@ -315,7 +388,7 @@ public sealed class CollageViewModel : ObservableObject
                 break;
             }
 
-            Place(image, empty);
+            PlaceCore(image, empty);
         }
 
         SelectedImage = added[added.Count - 1];
@@ -334,6 +407,12 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
+        RecordUndo();
+        PlaceCore(image, cell);
+    }
+
+    private void PlaceCore(CollageImageViewModel image, CollageCellViewModel cell)
+    {
         var placement = new CollagePlacement(image);
         if (PlacementAt(cell.Index) is { } replaced)
         {
@@ -354,6 +433,8 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
+        RecordUndo();
+
         var placement = PlacementAt(first.Index);
         SetPlacement(first.Index, PlacementAt(second.Index));
         SetPlacement(second.Index, placement);
@@ -371,10 +452,12 @@ public sealed class CollageViewModel : ObservableObject
 
     public void Clear(CollageCellViewModel cell)
     {
-        if (cell == null)
+        if (cell?.IsEmpty != false)
         {
             return;
         }
+
+        RecordUndo();
 
         SetPlacement(cell.Index, null);
         UpdateUse();
@@ -384,6 +467,15 @@ public sealed class CollageViewModel : ObservableObject
     /// The images which aren't in a placeholder go into the empty ones
     /// </summary>
     public void FillEmpty()
+    {
+        if (Images.Any(image => !image.IsUsed) && Cells.Any(cell => cell.IsEmpty))
+        {
+            RecordUndo();
+            FillUnused();
+        }
+    }
+
+    private void FillUnused()
     {
         var unused = new Queue<CollageImageViewModel>(Images.Where(image => !image.IsUsed));
         foreach (var cell in Cells.Where(cell => cell.IsEmpty).ToList())
@@ -409,6 +501,7 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
+        RecordUndo();
         int index = Images.IndexOf(image);
         Images.Remove(image);
         if (_selectedLayout.IsAuto)
@@ -434,6 +527,12 @@ public sealed class CollageViewModel : ObservableObject
 
     public void RemoveAll()
     {
+        if (Images.Count == 0)
+        {
+            return;
+        }
+
+        RecordUndo();
         Images.Clear();
         _placements.Clear();
         SelectedImage = null;
@@ -449,12 +548,192 @@ public sealed class CollageViewModel : ObservableObject
         var color = _configuration.BackgroundColor;
         var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
             .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Image.Data.WithEffect(cell.Placement.Effect, preview: false), cell.Placement.Zoom,
-                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor))
+                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, OriginalSize))
             .ToList();
         return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed);
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
+
+    private Size? ImageSizeAt(int index) => PlacementAt(index)?.Image.Data.Image is { } image ? new Size(image.PixelWidth, image.PixelHeight) : null;
+
+    public bool CanUndo => _undo.Count > 0;
+
+    public bool CanRedo => _redo.Count > 0;
+
+    /// <summary>
+    /// Remember the collage as it is now, before it is changed: the change can be undone
+    /// </summary>
+    /// <param name="mergeKey">changes with the same key directly after each other are one step, e.g. moving a slider; null for a step of its own</param>
+    internal void RecordUndo(string mergeKey = null)
+    {
+        if (_restoring || _stepDepth > 0)
+        {
+            return;
+        }
+
+        var memento = new CollageMemento(this, CaptureState(), mergeKey);
+        if (_undo.Count > 0 && _undo[_undo.Count - 1].Merge(memento))
+        {
+            memento.Dispose();
+            return;
+        }
+
+        _undo.Add(memento);
+        if (_undo.Count > MaxUndoSteps)
+        {
+            _undo[0].Dispose();
+            _undo.RemoveAt(0);
+        }
+
+        foreach (var redo in _redo)
+        {
+            redo.Dispose();
+        }
+
+        _redo.Clear();
+        NotifyUndo();
+    }
+
+    /// <summary>
+    /// The changes until the result is disposed are one undo step, e.g. adding an image and placing it where it was dropped
+    /// </summary>
+    internal IDisposable UndoStep()
+    {
+        RecordUndo();
+        _stepDepth++;
+        return new StepEnd(this);
+    }
+
+    private sealed class StepEnd : IDisposable
+    {
+        private CollageViewModel _viewModel;
+
+        public StepEnd(CollageViewModel viewModel) => _viewModel = viewModel;
+
+        public void Dispose()
+        {
+            if (_viewModel != null)
+            {
+                _viewModel._stepDepth--;
+                _viewModel = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The next change is an undo step of its own, also when it changes the same as the last one (e.g. a new drag of the same slider)
+    /// </summary>
+    internal void SealUndo()
+    {
+        if (_undo.Count > 0)
+        {
+            _undo[_undo.Count - 1].IsSealed = true;
+        }
+    }
+
+    public void Undo()
+    {
+        if (_undo.Count == 0)
+        {
+            return;
+        }
+
+        var memento = _undo[_undo.Count - 1];
+        _undo.RemoveAt(_undo.Count - 1);
+        _redo.Add(memento.Restore());
+        memento.Dispose();
+        // The step before is complete: the next change doesn't merge into it
+        SealUndo();
+        NotifyUndo();
+    }
+
+    public void Redo()
+    {
+        if (_redo.Count == 0)
+        {
+            return;
+        }
+
+        var memento = _redo[_redo.Count - 1];
+        _redo.RemoveAt(_redo.Count - 1);
+        if (memento.Restore() is CollageMemento undo)
+        {
+            _undo.Add(undo);
+        }
+
+        memento.Dispose();
+        NotifyUndo();
+    }
+
+    private void NotifyUndo()
+    {
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(CanRedo));
+    }
+
+    private void OnCellChanging(CollageCellViewModel cell, string what) => RecordUndo($"{what}:{cell.Index}");
+
+    /// <summary>
+    /// A copy of everything the user can change
+    /// </summary>
+    internal CollageState CaptureState() => new(
+        Images.ToList(),
+        _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
+        _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
+        _configuration.BackgroundColor, _configuration.OriginalSize);
+
+    /// <summary>
+    /// Bring back the collage as it was, see <see cref="CollageMemento"/>
+    /// </summary>
+    internal void RestoreState(CollageState state)
+    {
+        _restoring = true;
+        try
+        {
+            var selectedImage = _selectedImage;
+            Images.Clear();
+            foreach (var image in state.Images)
+            {
+                Images.Add(image);
+            }
+
+            _placements.Clear();
+            _placements.AddRange(state.Placements.Select(placement => placement?.ToPlacement()));
+            _selectedLayout = Layouts.FirstOrDefault(layout => layout.Id == state.Layout) ?? _selectedLayout;
+            _configuration.Layout = _selectedLayout.Id;
+            _configuration.Width = state.Width;
+            _configuration.Height = state.Height;
+            _configuration.Spacing = state.Spacing;
+            _configuration.Margin = state.Margin;
+            _configuration.CornerRadius = state.CornerRadius;
+            _configuration.BackgroundColor = state.BackgroundColor;
+            _configuration.OriginalSize = state.OriginalSize;
+            OnPropertyChanged(nameof(SelectedLayout));
+            OnPropertyChanged(nameof(Spacing));
+            OnPropertyChanged(nameof(Margin));
+            OnPropertyChanged(nameof(CornerRadius));
+            OnPropertyChanged(nameof(BackgroundColor));
+            OnPropertyChanged(nameof(BackgroundBrush));
+            OnPropertyChanged(nameof(OriginalSize));
+            OnPropertyChanged(nameof(IsSizeEditable));
+            NotifySize();
+            RebuildCells();
+            // Rebuilding keeps the placeholders when their number didn't change: they get the restored images
+            foreach (var cell in Cells)
+            {
+                cell.NotifyLook();
+            }
+
+            SelectedImage = selectedImage != null && Images.Contains(selectedImage) ? selectedImage : Images.LastOrDefault();
+            OnPropertyChanged(nameof(HasSelectedImage));
+            OnPropertyChanged(nameof(HasNoSelectedImage));
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
 
     private void SetPlacement(int index, CollagePlacement placement)
     {
@@ -483,7 +762,7 @@ public sealed class CollageViewModel : ObservableObject
             Cells.Clear();
             for (int i = 0; i < count; i++)
             {
-                Cells.Add(new CollageCellViewModel(i));
+                Cells.Add(new CollageCellViewModel(i) { Changing = OnCellChanging });
             }
 
             SelectedCell = Cells.Count == 0 ? null : Cells[Math.Min(selected, Cells.Count - 1)];
@@ -502,11 +781,20 @@ public sealed class CollageViewModel : ObservableObject
 
     private void ArrangeCells(CollageLayout layout)
     {
+        var extent = _configuration.OriginalSize
+            ? CollageGeometry.SizeForOriginal(layout, ImageSizeAt, Margin, Spacing, CollageRenderer.MaxSide)
+            : null;
+        if (extent != _originalExtent)
+        {
+            _originalExtent = extent;
+            NotifySize();
+        }
+
         _previewScale = Math.Min(_previewAreaWidth / CollageWidth, _previewAreaHeight / CollageHeight);
         var rects = CollageGeometry.Calculate(layout, CollageWidth, CollageHeight, Margin, Spacing);
         for (int i = 0; i < Cells.Count && i < rects.Count; i++)
         {
-            Cells[i].Arrange(rects[i], _previewScale, CornerRadius);
+            Cells[i].Arrange(rects[i], _previewScale, CornerRadius, _configuration.OriginalSize);
         }
 
         OnPropertyChanged(nameof(PreviewScale));
@@ -519,6 +807,12 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private void UpdateUse()
     {
+        if (_configuration.OriginalSize)
+        {
+            // Another image can need larger placeholders
+            ArrangeCells();
+        }
+
         OnPropertyChanged(nameof(HasSelectedImage));
         OnPropertyChanged(nameof(HasNoSelectedImage));
         foreach (var image in Images)

@@ -43,7 +43,8 @@ A new image goes into the first empty placeholder. A dot at the top right of an 
 - **Drag an image into a placeholder**, or select it and press **Enter** on a placeholder. The image that was there stays in the row at the top.
 - **Swap two placeholders**: drag the number in the corner of one onto another, or **Ctrl+arrow** to swap with the placeholder before or after.
 - **Empty a placeholder**: drag its number back to the row of images, or **Delete**.
-- *Fill empty placeholders* puts the images which aren't used yet into the empty placeholders.
+- *Fill empty placeholders* puts the images which aren't used yet into the empty placeholders, e.g. after emptying some or after
+  switching to a layout with more placeholders.
 - The right click menu of a placeholder (or **Shift+F10**) has all of this too.
 
 ### Zoom and move an image
@@ -72,6 +73,9 @@ placeholders are swapped; an image placed into a placeholder takes over the bord
 - **Layout**: the first one, *A placeholder for every image*, grows with the images; the others have a fixed number of placeholders.
   Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
 - **Size**: width and height in pixels (16 to 10000), a preset, or *Swap width and height*.
+- **Images in their own size (1:1)**: every image is shown in its own size. The columns and rows get as large as the largest image
+  needs, the other placeholders follow the layout, and that gives the size of the collage (width and height can't be entered then).
+  A smaller image isn't enlarged; zoom still works. Above 10000 pixels the images are made smaller to fit.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
 
@@ -82,6 +86,15 @@ The layout, size and look are kept in greenshot.ini for the next collage.
 - **Open in editor**: the background is the capture, every image an element of its own, so you can still move, resize or annotate them.
 - **Save as...**: the file dialog of Greenshot with its formats.
 - **Copy**: to the clipboard.
+- **Export to...**: the destination window with a preview, a search and all destinations (also of plugins). Choosing the editor there
+  gives the editable version, like *Open in editor*.
+
+### Undo
+
+**Undo** (**Ctrl+Z**) takes back the last change: adding or removing images, placing, swapping or emptying, zoom and move, border and
+effect, layout, size and look. **Redo** (**Ctrl+Y** or **Ctrl+Shift+Z**) does it again. Moving a slider, turning the mouse wheel or
+dragging an image is one step; the next click or key starts a new one. The last 100 changes can be undone. In a text field these keys
+change the text.
 
 ### greenshot.ini
 
@@ -94,6 +107,7 @@ Spacing=16
 Margin=16
 CornerRadius=0
 BackgroundColor=White
+OriginalSize=False
 ```
 
 ---
@@ -105,15 +119,16 @@ BackgroundColor=White
 | `CollagePlugin` | Registers the texts, the `[Collage]` section, the destination (only for beta testers) and the tray menu entry; owns the one window. |
 | `Layouts/CollageLayout`, `CollageCell` | A layout is a grid of equal columns and rows, a placeholder covers one or more cells (like a WPF `Grid` with spans). |
 | `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
-| `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder. Used by the preview and the result, so both are the same. |
+| `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder; with "1:1" zoom 1 is the image in its own size and `SizeForOriginal` gives the collage size. Used by the preview and the result, so both are the same. |
 | `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |
 | `Rendering/CollageEffects` | Black and white and sepia, pixel by pixel; the result keeps transparency only when the image has it. Each image keeps its results (`CollageImageData.WithEffect`). |
 | `Rendering/CollageImages` | Reads files with the file format handlers of Greenshot, makes a preview of at most 640 pixels for the window. |
 | `CollageExport` | Makes a surface (flat, or the background with an image element per placeholder) and exports it to a destination; the surface is disposed unless the editor keeps it. |
 | `Destinations/CollageDestination` | *Add to collage*: renders the capture as PNG would (with its elements) and adds it to the window. |
+| `ViewModels/CollageMemento` | Undo with the `IMemento` of Greenshot: a memento keeps a copy of everything the window can change (`CollageState`); restoring it returns the memento of the state before, which is the redo. Changes with the same key directly after each other merge (slider, wheel, drag) until the window seals the step on the next click or key. `CollageViewModel.UndoStep()` makes several changes one step. |
 | `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
 
-Tests: `Greenshot.Tests/Collage/CollageGeometryTests`, `CollageEffectsTests`.
+Tests: `Greenshot.Tests/Collage/CollageGeometryTests`, `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size).
 
 ### Next steps (not built yet)
 

@@ -178,14 +178,15 @@ internal sealed class PlacedImage
     /// <param name="offset">moved from the center of the placeholder, in pixels of the collage</param>
     /// <param name="borderWidth">the border on the edge of the image in pixels, 0 for none</param>
     /// <param name="borderColor">the color of the border</param>
-    public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default)
+    /// <param name="originalSize">true: zoom 1 is the image in its own size, see <see cref="CollageGeometry.BaseScale"/></param>
+    public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default, bool originalSize = false)
     {
         BorderWidth = Math.Max(0, borderWidth);
         BorderColor = borderColor;
         Cell = cell;
         Image = image ?? throw new ArgumentNullException(nameof(image));
-        Placed = CollageGeometry.PlaceImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y);
-        Visible = CollageGeometry.VisibleImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y);
+        Placed = CollageGeometry.PlaceImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y, originalSize);
+        Visible = CollageGeometry.VisibleImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y, originalSize);
     }
 
     public Int32Rect Cell { get; }

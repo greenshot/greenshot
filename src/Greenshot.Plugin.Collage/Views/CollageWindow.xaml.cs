@@ -93,6 +93,8 @@ public partial class CollageWindow : Window
         }
 
         PreviewKeyDown += OnPreviewKeyDown;
+        // A new click or key press starts a new undo step, holding a key or turning the wheel continues it
+        PreviewMouseDown += (s, e) => _viewModel.SealUndo();
         DragOver += OnDragOver;
         Drop += OnDrop;
         Loaded += (s, e) => AddFilesButton.Focus();
@@ -114,6 +116,27 @@ public partial class CollageWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (!e.IsRepeat)
+        {
+            _viewModel.SealUndo();
+        }
+
+        // In a text field Ctrl+Z and Ctrl+Y change the text
+        bool inTextBox = Keyboard.FocusedElement is TextBox;
+        if (!inTextBox && (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control))
+        {
+            _viewModel.Undo();
+            e.Handled = true;
+            return;
+        }
+
+        if (!inTextBox && ((e.Key == Key.Y && Keyboard.Modifiers == ModifierKeys.Control) || (e.Key == Key.Z && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))))
+        {
+            _viewModel.Redo();
+            e.Handled = true;
+            return;
+        }
+
         // In a text field Ctrl+V pastes text
         if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && Keyboard.FocusedElement is not TextBox)
         {
@@ -699,6 +722,12 @@ public partial class CollageWindow : Window
     {
         // The automatic layout makes new placeholders for the new images: keep the number of the target, not its view model
         int targetIndex = target?.Index ?? -1;
+        if (images.Count == 0)
+        {
+            return;
+        }
+
+        using var step = _viewModel.UndoStep();
         var added = _viewModel.AddImages(images);
         if (added.Count == 0)
         {
@@ -799,6 +828,8 @@ public partial class CollageWindow : Window
         if (colorPicker.ShowDialog() == true)
         {
             var chosen = colorPicker.SelectedColor;
+            // Color and width are one undo step
+            using var step = _viewModel.UndoStep();
             cell.BorderColor = Color.FromArgb(chosen.A, chosen.R, chosen.G, chosen.B);
             // A color without a border shows nothing: start with a visible one
             if (cell.BorderWidth == 0)
@@ -818,6 +849,14 @@ public partial class CollageWindow : Window
 
     private void Copy_Click(object sender, RoutedEventArgs e) =>
         AsyncCommand.Run(() => ExportAsync(nameof(WellKnownDestinations.Clipboard), editable: false), "Copy the collage");
+
+    // The destination window shows all destinations with a preview and a search; the editor gets the images as elements
+    private void Export_Click(object sender, RoutedEventArgs e) =>
+        AsyncCommand.Run(() => ExportAsync(nameof(WellKnownDestinations.DestinationWindow), editable: true), "Export the collage to a chosen destination");
+
+    private void Undo_Click(object sender, RoutedEventArgs e) => _viewModel.Undo();
+
+    private void Redo_Click(object sender, RoutedEventArgs e) => _viewModel.Redo();
 
     private async Task ExportAsync(string designation, bool editable)
     {

@@ -118,6 +118,26 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string RemoveAllTooltip { get; }
 
     /// <summary>
+    /// Undo
+    /// </summary>
+    string Undo { get; }
+
+    /// <summary>
+    /// Undo the last change (Ctrl+Z)
+    /// </summary>
+    string UndoTooltip { get; }
+
+    /// <summary>
+    /// Redo
+    /// </summary>
+    string Redo { get; }
+
+    /// <summary>
+    /// Redo the change which was undone (Ctrl+Y)
+    /// </summary>
+    string RedoTooltip { get; }
+
+    /// <summary>
     /// Placeholders
     /// </summary>
     string Placeholders { get; }
@@ -278,6 +298,16 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Size { get; }
 
     /// <summary>
+    /// Images in their own size (1:1)
+    /// </summary>
+    string OriginalSize { get; }
+
+    /// <summary>
+    /// Every image is shown in its own size: the placeholders get as large as the largest image needs, the others follow the layout. That decides the size of the collage.
+    /// </summary>
+    string OriginalSizeTooltip { get; }
+
+    /// <summary>
     /// Width:
     /// </summary>
     string Width { get; }
@@ -396,6 +426,16 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Open the collage in the editor, every image is an element of its own there
     /// </summary>
     string OpenInEditorTooltip { get; }
+
+    /// <summary>
+    /// Export to...
+    /// </summary>
+    string Export { get; }
+
+    /// <summary>
+    /// Choose a destination for the collage in a window with a preview, a search and all destinations
+    /// </summary>
+    string ExportTooltip { get; }
 
     /// <summary>
     /// Save as...

@@ -140,5 +140,58 @@ namespace Greenshot.Tests.Collage
 
             Assert.Equal(new Rect(10, 10, 100, 100), visible);
         }
+    
+        [Fact]
+        public void SizeForOriginal_GivesEveryImageItsOwnSize_TheLargestDecides()
+        {
+            var layout = CollageLayout.Grid("test", 2, 1);
+            var sizes = new Size?[] { new Size(800, 600), new Size(400, 300) };
+
+            var size = CollageGeometry.SizeForOriginal(layout, i => sizes[i], 10, 10, 10000);
+
+            Assert.Equal(new Size(2 * 10 + 10 + 2 * 800, 2 * 10 + 600), size);
+            var rects = CollageGeometry.Calculate(layout, (int)size.Value.Width, (int)size.Value.Height, 10, 10);
+            Assert.Equal(800, rects[0].Width);
+            Assert.Equal(600, rects[0].Height);
+            // The other placeholder follows the layout, its image isn't made larger
+            Assert.Equal(800, rects[1].Width);
+            Assert.Equal(400, CollageGeometry.PlaceImage(rects[1], 400, 300, originalSize: true).Width);
+        }
+
+        [Fact]
+        public void SizeForOriginal_EveryImageFits_AlsoInSpannedPlaceholders()
+        {
+            var layout = CollageLayouts.Fixed.Single(l => l.Id == "one_left_two_right");
+            var sizes = new Size?[] { new Size(333, 1001), new Size(517, 251), null };
+
+            var size = CollageGeometry.SizeForOriginal(layout, i => sizes[i], 7, 13, 10000).Value;
+
+            var rects = CollageGeometry.Calculate(layout, (int)size.Width, (int)size.Height, 7, 13);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.True(rects[i].Width >= sizes[i].Value.Width && rects[i].Height >= sizes[i].Value.Height, $"placeholder {i} is {rects[i]}");
+            }
+        }
+
+        [Fact]
+        public void SizeForOriginal_WithoutImages_IsNull_AndTooLargeImagesAreLimited()
+        {
+            var layout = CollageLayout.Grid("test", 2, 2);
+
+            Assert.Null(CollageGeometry.SizeForOriginal(layout, i => null, 10, 10, 10000));
+            var size = CollageGeometry.SizeForOriginal(layout, i => new Size(9000, 100), 10, 10, 10000).Value;
+            Assert.Equal(10000, size.Width);
+        }
+
+        [Fact]
+        public void OriginalSize_ShowsTheImageInItsOwnSize_UnlessItDoesNotFit()
+        {
+            var cell = new Int32Rect(0, 0, 1000, 500);
+
+            Assert.Equal(new Size(200, 100), CollageGeometry.ImageSize(cell, 200, 100, 1, originalSize: true));
+            Assert.Equal(new Size(1000, 500), CollageGeometry.ImageSize(cell, 200, 100, 1));
+            Assert.Equal(new Size(400, 200), CollageGeometry.ImageSize(cell, 200, 100, 2, originalSize: true));
+            Assert.Equal(new Size(1000, 250), CollageGeometry.ImageSize(cell, 4000, 1000, 1, originalSize: true));
+        }
     }
 }

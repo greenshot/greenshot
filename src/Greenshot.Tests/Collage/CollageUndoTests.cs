@@ -1,0 +1,143 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Greenshot.Plugin.Collage;
+using Greenshot.Plugin.Collage.Rendering;
+using Greenshot.Plugin.Collage.ViewModels;
+using Xunit;
+
+namespace Greenshot.Tests.Collage
+{
+    /// <summary>
+    /// Undo and redo of the collage window, and the size of the collage with the images in their own size
+    /// </summary>
+    public sealed class CollageUndoTests
+    {
+        public CollageUndoTests()
+        {
+            TestEnvironment.EnsureInitialized();
+        }
+
+        private static CollageViewModel CreateViewModel(out CollageConfigurationImpl configuration)
+        {
+            configuration = new CollageConfigurationImpl();
+            configuration.ResetToDefaults();
+            configuration.Layout = "grid_2x2";
+            return new CollageViewModel(configuration);
+        }
+
+        private static CollageImageData Image(string name, int width, int height)
+        {
+            var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, new byte[width * height * 4], width * 4);
+            bitmap.Freeze();
+            return new CollageImageData(name, bitmap, bitmap);
+        }
+
+        [Fact]
+        public void Undo_BringsBackARemovedImage_WithItsPlaceholder_AndRedoRemovesItAgain()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            var first = viewModel.Images[0];
+            viewModel.Cells[0].ZoomBy(2);
+
+            viewModel.Remove(first);
+            Assert.Single(viewModel.Images);
+            Assert.True(viewModel.Cells[0].IsEmpty);
+
+            viewModel.Undo();
+            Assert.Equal(2, viewModel.Images.Count);
+            Assert.Same(first, viewModel.Cells[0].Image);
+            Assert.Equal(2, viewModel.Cells[0].Placement.Zoom, 3);
+            Assert.True(viewModel.CanRedo);
+
+            viewModel.Redo();
+            Assert.Single(viewModel.Images);
+            Assert.True(viewModel.Cells[0].IsEmpty);
+        }
+
+        [Fact]
+        public void MovingASlider_IsOneUndoStep_UntilItIsSealed()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            int spacing = viewModel.Spacing;
+
+            viewModel.Spacing = spacing + 1;
+            viewModel.Spacing = spacing + 2;
+            viewModel.Spacing = spacing + 3;
+            viewModel.SealUndo();
+            viewModel.Spacing = spacing + 10;
+
+            viewModel.Undo();
+            Assert.Equal(spacing + 3, configuration.Spacing);
+            viewModel.Undo();
+            Assert.Equal(spacing, configuration.Spacing);
+            Assert.False(viewModel.CanUndo);
+        }
+
+        [Fact]
+        public void Zoom_Swap_AndLayout_CanBeUndone_AndANewChangeDropsTheRedo()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            var a = viewModel.Cells[0].Image;
+            var b = viewModel.Cells[1].Image;
+
+            viewModel.Swap(viewModel.Cells[0], viewModel.Cells[1]);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.Id == "two_rows");
+            viewModel.Undo();
+            Assert.Equal("grid_2x2", configuration.Layout);
+            Assert.Same(b, viewModel.Cells[0].Image);
+            viewModel.Undo();
+            Assert.Same(a, viewModel.Cells[0].Image);
+
+            viewModel.Cells[1].ZoomBy(3);
+            Assert.False(viewModel.CanRedo);
+            viewModel.Undo();
+            Assert.Equal(1, viewModel.Cells[1].Placement.Zoom, 3);
+        }
+
+        [Fact]
+        public void OriginalSize_TheImagesDecideTheSizeOfTheCollage()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            configuration.Margin = 10;
+            configuration.Spacing = 10;
+            viewModel.AddImages(new[] { Image("a", 400, 300), Image("b", 200, 500) });
+
+            viewModel.OriginalSize = true;
+
+            Assert.False(viewModel.IsSizeEditable);
+            Assert.Equal(2 * 10 + 10 + 2 * 400, viewModel.CollageWidth);
+            Assert.Equal(2 * 10 + 10 + 2 * 500, viewModel.CollageHeight);
+            var definition = viewModel.CreateDefinition();
+            Assert.Equal(new Size(400, 300), definition.Images[0].Placed.Size);
+            Assert.Equal(new Size(200, 500), definition.Images[1].Placed.Size);
+
+            viewModel.Undo();
+            Assert.Equal(1920, viewModel.CollageWidth);
+        }
+    }
+}

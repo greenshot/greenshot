@@ -61,4 +61,7 @@ public interface ICollageConfiguration : IIniSection
     [DefaultValue("White")]
     Color BackgroundColor { get; set; }
 
+    [Description("True: the images are shown in their own size (1:1) and the size of the collage follows from them, Width and Height are not used then")]
+    [DefaultValue(false)]
+    bool OriginalSize { get; set; }
 }

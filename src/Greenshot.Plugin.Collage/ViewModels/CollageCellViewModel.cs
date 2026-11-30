@@ -43,6 +43,7 @@ public sealed class CollageCellViewModel : ObservableObject
     private Int32Rect _rect;
     private double _scale = 1;
     private int _cornerRadius;
+    private bool _originalSize;
     private bool _isDropTarget;
 
     internal CollageCellViewModel(int index)
@@ -51,6 +52,13 @@ public sealed class CollageCellViewModel : ObservableObject
     }
 
     public int Index { get; }
+
+    /// <summary>
+    /// Called before the image of the placeholder is changed (zoom, move, effect, border) with what is changed: the change can be undone
+    /// </summary>
+    internal Action<CollageCellViewModel, string> Changing { get; set; }
+
+    private void OnChanging(string what) => Changing?.Invoke(this, what);
 
     public int Number => Index + 1;
 
@@ -92,6 +100,8 @@ public sealed class CollageCellViewModel : ObservableObject
                 return;
             }
 
+            OnChanging(nameof(Effect));
+
             _placement.Effect = value;
             NotifyLook();
         }
@@ -110,6 +120,8 @@ public sealed class CollageCellViewModel : ObservableObject
                 return;
             }
 
+            OnChanging(nameof(BorderWidth));
+
             _placement.BorderWidth = Math.Max(0, value);
             NotifyLook();
         }
@@ -124,6 +136,8 @@ public sealed class CollageCellViewModel : ObservableObject
             {
                 return;
             }
+
+            OnChanging(nameof(BorderColor));
 
             _placement.BorderColor = value;
             NotifyLook();
@@ -221,7 +235,7 @@ public sealed class CollageCellViewModel : ObservableObject
                 return false;
             }
 
-            var size = CollageGeometry.ImageSize(_rect, _placement.Image.Data.Image.PixelWidth, _placement.Image.Data.Image.PixelHeight, _placement.Zoom);
+            var size = CollageGeometry.ImageSize(_rect, _placement.Image.Data.Image.PixelWidth, _placement.Image.Data.Image.PixelHeight, _placement.Zoom, _originalSize);
             return size.Width > _rect.Width + 0.5 || size.Height > _rect.Height + 0.5;
         }
     }
@@ -251,11 +265,13 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="rect">pixels of the collage</param>
     /// <param name="scale">pixels of the preview per pixel of the collage</param>
     /// <param name="cornerRadius">in pixels of the collage</param>
-    internal void Arrange(Int32Rect rect, double scale, int cornerRadius)
+    /// <param name="originalSize">true: zoom 1 is the image in its own size</param>
+    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, bool originalSize)
     {
         _rect = rect;
         _scale = scale;
         _cornerRadius = cornerRadius;
+        _originalSize = originalSize;
         ClampOffset();
         OnPropertyChanged(nameof(Left));
         OnPropertyChanged(nameof(Top));
@@ -278,6 +294,12 @@ public sealed class CollageCellViewModel : ObservableObject
         }
 
         double zoom = CollageGeometry.ClampZoom(_placement.Zoom * factor);
+        if (zoom == _placement.Zoom)
+        {
+            return;
+        }
+
+        OnChanging("Zoom");
         double applied = zoom / _placement.Zoom;
         var point = center ?? _placement.Offset;
         // The point keeps its place: the image around it grows with the zoom
@@ -297,6 +319,7 @@ public sealed class CollageCellViewModel : ObservableObject
             return;
         }
 
+        OnChanging("Zoom");
         _placement.Zoom = 1;
         _placement.Offset = new Vector();
         UpdateImageGeometry();
@@ -312,10 +335,10 @@ public sealed class CollageCellViewModel : ObservableObject
             return;
         }
 
+        OnChanging("Zoom");
         var image = _placement.Image.Data.Image;
-        double scaleX = _rect.Width / (double)image.PixelWidth;
-        double scaleY = _rect.Height / (double)image.PixelHeight;
-        _placement.Zoom = CollageGeometry.ClampZoom(Math.Max(scaleX, scaleY) / Math.Min(scaleX, scaleY));
+        double fill = Math.Max(_rect.Width / (double)image.PixelWidth, _rect.Height / (double)image.PixelHeight);
+        _placement.Zoom = CollageGeometry.ClampZoom(fill / CollageGeometry.BaseScale(_rect, image.PixelWidth, image.PixelHeight, _originalSize));
         _placement.Offset = new Vector();
         UpdateImageGeometry();
     }
@@ -326,11 +349,12 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="delta">in pixels of the collage</param>
     internal void MoveImage(Vector delta)
     {
-        if (_placement == null)
+        if (_placement == null || delta.LengthSquared == 0)
         {
             return;
         }
 
+        OnChanging("Move");
         _placement.Offset += delta;
         ClampOffset();
         UpdateImageGeometry();
@@ -344,7 +368,7 @@ public sealed class CollageCellViewModel : ObservableObject
         }
 
         var image = _placement.Image.Data.Image;
-        _placement.Offset = CollageGeometry.ClampOffset(_rect, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y);
+        _placement.Offset = CollageGeometry.ClampOffset(_rect, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y, _originalSize);
     }
 
     private void UpdateImageGeometry()
@@ -359,8 +383,8 @@ public sealed class CollageCellViewModel : ObservableObject
         else
         {
             var image = _placement.Image.Data.Image;
-            placed = CollageGeometry.PlaceImage(origin, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y);
-            visible = CollageGeometry.VisibleImage(origin, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y);
+            placed = CollageGeometry.PlaceImage(origin, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y, _originalSize);
+            visible = CollageGeometry.VisibleImage(origin, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y, _originalSize);
             if (visible.IsEmpty)
             {
                 visible = new Rect(0, 0, 0, 0);
