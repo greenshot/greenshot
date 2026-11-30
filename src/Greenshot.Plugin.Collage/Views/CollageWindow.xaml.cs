@@ -208,10 +208,14 @@ public partial class CollageWindow : Window
 
     private void RemoveImage_Click(object sender, RoutedEventArgs e) => RemoveSelectedImage();
 
-    private void RemoveAll_Click(object sender, RoutedEventArgs e)
+    private void EmptyAll_Click(object sender, RoutedEventArgs e)
     {
-        _viewModel.RemoveAll();
-        AddFilesButton.Focus();
+        _viewModel.EmptyAll();
+        // The button is disabled now: the keyboard goes to the first placeholder
+        if (_viewModel.Cells.Count > 0)
+        {
+            FocusCell(_viewModel.Cells[0]);
+        }
     }
 
     private void FillEmpty_Click(object sender, RoutedEventArgs e) => _viewModel.FillEmpty();
@@ -709,7 +713,7 @@ public partial class CollageWindow : Window
             using var bitmap = ClipboardHelper.GetFirstImage(reader);
             if (bitmap != null)
             {
-                AddAndPlace(new[] { CollageImages.FromImage(bitmap, DateTime.Now.ToString("T", CultureInfo.CurrentCulture)) }, target);
+                AddAndPlace(new[] { CollageImages.FromImage(bitmap, DateTime.Now.ToString("T", CultureInfo.CurrentCulture)) }, target?.Index ?? -1);
             }
         }
         catch (Exception ex)
@@ -718,36 +722,88 @@ public partial class CollageWindow : Window
         }
     }
 
+    /// <summary>
+    /// Read the files one by one on the thread pool and add every image as soon as it is read: with many or big files the images appear
+    /// one after another. The first one goes into the placeholder it was dropped on. All of them are one undo step, unless the user
+    /// changes something in between.
+    /// </summary>
     private async Task AddFilesAsync(IReadOnlyList<string> paths, CollageCellViewModel target)
-    {
-        var (images, problems) = await LoadFilesAsync(paths);
-        AddAndPlace(images, target);
-        if (problems.Count > 0)
-        {
-            _viewModel.StatusText = string.Join(Environment.NewLine, problems);
-        }
-    }
-
-    private void AddAndPlace(IReadOnlyList<CollageImageData> images, CollageCellViewModel target)
     {
         // The automatic layout makes new placeholders for the new images: keep the number of the target, not its view model
         int targetIndex = target?.Index ?? -1;
-        if (images.Count == 0)
+        string undoKey = "add:" + Guid.NewGuid().ToString("N");
+        var problems = new List<string>();
+        bool first = true;
+        int addedCount = 0;
+        try
         {
-            return;
+            for (int i = 0; i < paths.Count; i++)
+            {
+                string name = System.IO.Path.GetFileName(paths[i]);
+                _viewModel.SetLoading(i, paths.Count);
+                _viewModel.StatusText = string.Format(CollageTexts.Loading, i + 1, paths.Count, name);
+                var (image, problem) = await LoadFileAsync(paths[i]);
+                if (problem != null)
+                {
+                    problems.Add(problem);
+                }
+
+                if (image == null)
+                {
+                    continue;
+                }
+
+                var added = AddAndPlace(new[] { image }, first ? targetIndex : -1, undoKey, focus: false);
+                first = false;
+                if (added.Count > 0)
+                {
+                    addedCount += added.Count;
+                    ImageList.ScrollIntoView(added[0]);
+                }
+            }
+        }
+        finally
+        {
+            _viewModel.SetLoading(0, 0);
         }
 
-        using var step = _viewModel.UndoStep();
+        _viewModel.StatusText = problems.Count > 0 ? string.Join(Environment.NewLine, problems) : string.Format(CollageTexts.Added, addedCount);
+        if (targetIndex >= 0 && targetIndex < _viewModel.Cells.Count)
+        {
+            FocusCell(_viewModel.Cells[targetIndex]);
+        }
+        else if (addedCount > 0)
+        {
+            FocusSelectedImage();
+        }
+    }
+
+    /// <summary>
+    /// Add images, the first one into the placeholder with the number (-1 for the first empty one)
+    /// </summary>
+    /// <returns>the added images</returns>
+    private IReadOnlyList<CollageImageViewModel> AddAndPlace(IReadOnlyList<CollageImageData> images, int targetIndex, string undoKey = null, bool focus = true)
+    {
+        if (images.Count == 0)
+        {
+            return Array.Empty<CollageImageViewModel>();
+        }
+
+        using var step = _viewModel.UndoStep(undoKey);
         var added = _viewModel.AddImages(images);
         if (added.Count == 0)
         {
-            return;
+            return added;
         }
 
         if (targetIndex < 0 || targetIndex >= _viewModel.Cells.Count)
         {
-            FocusSelectedImage();
-            return;
+            if (focus)
+            {
+                FocusSelectedImage();
+            }
+
+            return added;
         }
 
         // The first new image goes where it was dropped; if it already went into an empty placeholder, the image of the target moves there
@@ -762,35 +818,30 @@ public partial class CollageWindow : Window
             _viewModel.Swap(placedIn, dropTarget);
         }
 
-        FocusCell(dropTarget);
+        if (focus)
+        {
+            FocusCell(dropTarget);
+        }
+
+        return added;
     }
 
     /// <summary>
-    /// Read the files on the thread pool, big images take a while
+    /// Read a file on the thread pool, big images take a while
     /// </summary>
-    private static async Task<(IReadOnlyList<CollageImageData> Images, IReadOnlyList<string> Problems)> LoadFilesAsync(IReadOnlyList<string> paths)
+    /// <returns>the image, or the problem to tell the user</returns>
+    private static async Task<(CollageImageData Image, string Problem)> LoadFileAsync(string path)
     {
         await ThreadPoolSwitch.SwitchToThreadPoolAsync();
-        var images = new List<CollageImageData>();
-        var problems = new List<string>();
-        foreach (var path in paths)
+        try
         {
-            try
-            {
-                var image = CollageImages.FromFile(path);
-                if (image != null)
-                {
-                    images.Add(image);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"Could not add {path} to the collage", ex);
-                problems.Add(string.Format(CollageTexts.AddFailed, System.IO.Path.GetFileName(path), ex.Message));
-            }
+            return (CollageImages.FromFile(path), null);
         }
-
-        return (images, problems);
+        catch (Exception ex)
+        {
+            Log.Warn($"Could not add {path} to the collage", ex);
+            return (null, string.Format(CollageTexts.AddFailed, System.IO.Path.GetFileName(path), ex.Message));
+        }
     }
 
     #endregion

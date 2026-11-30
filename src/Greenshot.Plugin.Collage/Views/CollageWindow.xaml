@@ -51,8 +51,8 @@
                                 Margin="14,0,0,0" IsEnabled="{Binding CanUndo}" Click="Undo_Click"/>
                         <Button DockPanel.Dock="Left" Content="{wpf:Text Collage.Redo}" ToolTip="{wpf:Text Collage.RedoTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" IsEnabled="{Binding CanRedo}" Click="Redo_Click"/>
-                        <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.RemoveAll}" ToolTip="{wpf:Text Collage.RemoveAllTooltip}" Style="{StaticResource SecondaryButtonStyle}"
-                                Margin="6,0,0,0" IsEnabled="{Binding HasImages}" Click="RemoveAll_Click"/>
+                        <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.EmptyAll}" ToolTip="{wpf:Text Collage.EmptyAllTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="6,0,0,0" IsEnabled="{Binding HasPlacedImages}" Click="EmptyAll_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.RemoveImage}" ToolTip="{wpf:Text Collage.RemoveImageTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="6,0,0,0" IsEnabled="{Binding HasImages}" Click="RemoveImage_Click"/>
                         <Button DockPanel.Dock="Right" Content="{wpf:Text Collage.FillEmpty}" ToolTip="{wpf:Text Collage.FillEmptyTooltip}" Style="{StaticResource SecondaryButtonStyle}"
@@ -208,6 +208,8 @@
                         </Grid>
                     </Border>
 
+                    <ProgressBar Grid.Row="4" VerticalAlignment="Top" Height="4" Margin="0,2,0,0" Minimum="0" Maximum="100" Value="{Binding LoadingProgress, Mode=OneWay}"
+                                 AutomationProperties.Name="{Binding StatusText, TargetNullValue=''}" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}"/>
                     <TextBlock Grid.Row="4" Text="{Binding StatusText}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
                                wpf:LiveRegion.Mode="Polite"/>
                 </Grid>

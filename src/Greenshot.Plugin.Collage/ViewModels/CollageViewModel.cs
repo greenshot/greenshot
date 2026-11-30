@@ -119,6 +119,30 @@ public sealed class CollageViewModel : ObservableObject
 
     public bool HasPlacedImages => Cells.Any(cell => !cell.IsEmpty);
 
+    private int _loadingCount;
+    private int _loadedCount;
+
+    /// <summary>
+    /// Files are being read: the images appear one after another, a progress bar shows how far it is
+    /// </summary>
+    public bool IsLoading => _loadingCount > 0;
+
+    /// <summary>
+    /// The files read of the files to read, 0 to 100
+    /// </summary>
+    public double LoadingProgress => _loadingCount == 0 ? 0 : 100d * _loadedCount / _loadingCount;
+
+    /// <summary>
+    /// Reading files starts (count > 0), goes on or ends (count 0)
+    /// </summary>
+    internal void SetLoading(int loaded, int count)
+    {
+        _loadedCount = loaded;
+        _loadingCount = count;
+        OnPropertyChanged(nameof(IsLoading));
+        OnPropertyChanged(nameof(LoadingProgress));
+    }
+
     public CollageLayoutViewModel SelectedLayout
     {
         get => _selectedLayout;
@@ -543,18 +567,18 @@ public sealed class CollageViewModel : ObservableObject
         SelectedImage = Images.Count == 0 ? null : Images[Math.Min(Math.Max(0, index), Images.Count - 1)];
     }
 
-    public void RemoveAll()
+    /// <summary>
+    /// Take all images out of the placeholders, they stay in the list of images
+    /// </summary>
+    public void EmptyAll()
     {
-        if (Images.Count == 0)
+        if (!_placements.Any(placement => placement != null))
         {
             return;
         }
 
         RecordUndo();
-        Images.Clear();
         _placements.Clear();
-        SelectedImage = null;
-        UpdateLayoutTiles();
         RebuildCells();
     }
 
@@ -628,9 +652,10 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// The changes until the result is disposed are one undo step, e.g. adding an image and placing it where it was dropped
     /// </summary>
-    internal IDisposable UndoStep()
+    /// <param name="mergeKey">steps with the same key directly after each other are one step, e.g. the files of one drop added one by one</param>
+    internal IDisposable UndoStep(string mergeKey = null)
     {
-        RecordUndo();
+        RecordUndo(mergeKey);
         _stepDepth++;
         return new StepEnd(this);
     }

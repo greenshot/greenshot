@@ -108,14 +108,14 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string RemoveImageTooltip { get; }
 
     /// <summary>
-    /// Remove all
+    /// Empty all
     /// </summary>
-    string RemoveAll { get; }
+    string EmptyAll { get; }
 
     /// <summary>
-    /// Remove all images from the collage
+    /// Take all images out of the placeholders, they stay in the list of images
     /// </summary>
-    string RemoveAllTooltip { get; }
+    string EmptyAllTooltip { get; }
 
     /// <summary>
     /// Undo
@@ -511,6 +511,11 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Copy
     /// </summary>
     string Copy { get; }
+
+    /// <summary>
+    /// Adding image {0} of {1}: {2}
+    /// </summary>
+    string Loading { get; }
 
     /// <summary>
     /// Added {0} image(s) to the collage.
