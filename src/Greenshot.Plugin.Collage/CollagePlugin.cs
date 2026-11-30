@@ -67,12 +67,13 @@ public sealed class CollagePlugin : IGreenshotPlugin
         var section = new CollageConfigurationImpl();
         services.AddConfiguration(section);
         _configuration = section;
+        services.AddService<IIconProvider>(new CollageIconProvider());
         services.AddServices<IDestination>(() => IsEnabled ? new IDestination[] { new CollageDestination(this) } : Array.Empty<IDestination>());
     }
 
     public Task StartAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
-        _trayMenuEntry = new TrayMenuEntry(Texts.Get<ICollageLanguage>().Menu) { Visible = IsEnabled };
+        _trayMenuEntry = new TrayMenuEntry(Texts.Get<ICollageLanguage>().Menu) { Visible = IsEnabled, Image = CollageIconProvider.Draw(32) };
         _trayMenuEntry.Click += (s, e) => ShowWindow();
         PluginUtils.AddToContextMenu(_trayMenuEntry);
         Texts.Get<ICollageLanguage>().PropertyChanged += OnLanguageChanged;

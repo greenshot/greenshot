@@ -48,7 +48,7 @@ internal sealed class CollageDestination : DestinationBase
 
     public override string Designation => DesignationName;
 
-    public override DestinationDescriptor Descriptor => new DestinationDescriptor(Texts.Get<ICollageLanguage>().Destination, 20, DestinationIcons.Stock(StockIconId.ImageFiles));
+    public override DestinationDescriptor Descriptor => new DestinationDescriptor(Texts.Get<ICollageLanguage>().Destination, 20, CollageIconProvider.IconKey);
 
     public override async Task<ExportResult> ExportAsync(ExportRequest request, CancellationToken cancellationToken)
     {
