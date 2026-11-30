@@ -35,8 +35,8 @@ The images are in the row at the top. Add them with
 - *Capture region*: the window hides, you select a region, the capture is added,
 - the destination *Add to collage*, see above.
 
-Several files are read one after another: each image appears as soon as it is read, a progress bar under the collage shows how far
-it is, and all of them are one undo step. A new image goes into the first empty placeholder. A dot at the top right of an image shows that it is in a placeholder.
+Several files are read one after another: every file shows a placeholder with a spinner at the end of the row, replaced by its image
+as soon as it is read; a progress bar under the collage shows how far it is, and all of them are one undo step. A new image goes into the first empty placeholder. A dot at the top right of an image shows that it is in a placeholder.
 *Remove* (**Delete**) takes the selected image out of the collage. *Empty all* takes all images out of the placeholders; they stay in
 the row of images (*Fill empty placeholders* puts them back).
 
@@ -75,7 +75,8 @@ placeholders are swapped; an image placed into a placeholder takes over the bord
 
 ### Layout, size and look
 
-- **Layout**: the first one, *A placeholder for every image*, grows with the images. *Smart* also has a placeholder for every image,
+- **Layout**: *Smart* (the first one, in the accent color with sparkles) and *A placeholder for every image* grow with the images.
+  *Smart* has a placeholder for every image,
   each in the shape of its image, so no image is cut and no placeholder has bars: the collage is cut again and again, side by side or
   above each other, and the cuts which fill the collage best are taken (images of similar size are preferred). What the images can't
   fill stays as background, equally on both sides. Swapping or turning images changes the arrangement. *Best order* (under the
@@ -96,6 +97,7 @@ The layout, size and look are kept in greenshot.ini for the next collage.
 - **Open in editor**: the background is the capture, every image an element of its own, so you can still move, resize or annotate them.
 - **Save as...**: the file dialog of Greenshot with its formats.
 - **Copy**: to the clipboard.
+- A large collage takes a moment: the status line says that the collage is being made, with a running progress bar.
 - **Export to...**: the destination window with a preview, a search and all destinations (also of plugins). Choosing the editor there
   gives the editable version, like *Open in editor*.
 

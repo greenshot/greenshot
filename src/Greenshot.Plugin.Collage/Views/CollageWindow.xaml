@@ -67,6 +67,10 @@
 
                     <!-- The collected images: dragged into the placeholders, a placeholder dragged here is emptied -->
                     <Grid Grid.Row="1" Margin="0,8,0,0" Height="128">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
                         <ListBox x:Name="ImageList" ItemsSource="{Binding Images}" SelectedItem="{Binding SelectedImage}" SelectionMode="Single"
                                  Style="{StaticResource ThemeListBox}" ItemContainerStyle="{StaticResource ThemeListBoxItem}"
                                  AutomationProperties.LabeledBy="{Binding ElementName=ImagesHeading}"
@@ -101,9 +105,50 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Text="{wpf:Text Collage.NoImages}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="16"
+                        <!-- Files which are being read: a placeholder with a spinner each, replaced by the image when it is read -->
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding PendingImages}" Focusable="False" Margin="4,0,0,0"
+                                      Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Width="112" Margin="2,4" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding AccessibleName, TargetNullValue=''}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="80"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Rectangle Grid.Row="0" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="4" RadiusY="4"
+                                                   Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"
+                                                   Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}"/>
+                                        <Path Grid.Row="0" Width="28" Height="28" Stretch="None" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Data="M 14,2 A 12,12 0 1 1 2,14" RenderTransformOrigin="0.5,0.5"
+                                              Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}">
+                                            <Path.RenderTransform>
+                                                <RotateTransform/>
+                                            </Path.RenderTransform>
+                                            <Path.Triggers>
+                                                <EventTrigger RoutedEvent="Loaded">
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                             From="0" To="360" Duration="0:0:1" RepeatBehavior="Forever"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                            </Path.Triggers>
+                                        </Path>
+                                        <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                   FontSize="{wpf:FontSize 11}" Style="{StaticResource MutedTextStyle}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Grid.ColumnSpan="2" Text="{wpf:Text Collage.NoImages}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="16"
                                    VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" IsHitTestVisible="False"
-                                   Visibility="{Binding HasNoImages, Converter={StaticResource BooleanToVisibility}}"/>
+                                   Visibility="{Binding ShowNoImagesHint, Converter={StaticResource BooleanToVisibility}}"/>
                     </Grid>
 
                     <TextBlock Grid.Row="2" Text="{wpf:Text Collage.ImagesHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
@@ -209,7 +254,8 @@
                     </Border>
 
                     <ProgressBar Grid.Row="4" VerticalAlignment="Top" Height="4" Margin="0,2,0,0" Minimum="0" Maximum="100" Value="{Binding LoadingProgress, Mode=OneWay}"
-                                 AutomationProperties.Name="{Binding StatusText, TargetNullValue=''}" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}"/>
+                                 IsIndeterminate="{Binding IsExporting}"
+                                 AutomationProperties.Name="{Binding StatusText, TargetNullValue=''}" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}"/>
                     <TextBlock Grid.Row="4" Text="{Binding StatusText}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
                                wpf:LiveRegion.Mode="Polite"/>
                 </Grid>
@@ -236,7 +282,8 @@
                                         </ListBox.ItemsPanel>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
-                                                <ItemsControl ItemsSource="{Binding Tiles}" Width="56" Height="40" ToolTip="{Binding Name}" Margin="2">
+                                                <Grid ToolTip="{Binding Name}" Margin="2">
+                                                <ItemsControl ItemsSource="{Binding Tiles}" Width="56" Height="40">
                                                     <ItemsControl.ItemsPanel>
                                                         <ItemsPanelTemplate>
                                                             <Canvas/>
@@ -250,11 +297,29 @@
                                                     </ItemsControl.ItemContainerStyle>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Rectangle Width="{Binding Width}" Height="{Binding Height}" RadiusX="1.5" RadiusY="1.5"
+                                                            <Rectangle x:Name="Tile" Width="{Binding Width}" Height="{Binding Height}" RadiusX="1.5" RadiusY="1.5"
                                                                        Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"/>
+                                                            <DataTemplate.Triggers>
+                                                                <!-- The smart layout stands out: in the accent color -->
+                                                                <DataTrigger Binding="{Binding DataContext.IsSmart, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                                    <Setter TargetName="Tile" Property="Fill" Value="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"/>
+                                                                    <Setter TargetName="Tile" Property="Opacity" Value="0.8"/>
+                                                                </DataTrigger>
+                                                            </DataTemplate.Triggers>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
+                                                <!-- ... with sparkles -->
+                                                <Canvas Width="56" Height="40" IsHitTestVisible="False"
+                                                        Visibility="{Binding IsSmart, Converter={StaticResource BooleanToVisibility}}">
+                                                    <Path Canvas.Left="42" Canvas.Top="-3" Data="M 6,0 C 6.6,4.4 7.6,5.4 12,6 C 7.6,6.6 6.6,7.6 6,12 C 5.4,7.6 4.4,6.6 0,6 C 4.4,5.4 5.4,4.4 6,0 Z"
+                                                          Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentForegroundBrush}"
+                                                          Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}" StrokeThickness="1"/>
+                                                    <Path Canvas.Left="36" Canvas.Top="6" Data="M 3.5,0 C 3.9,2.6 4.4,3.1 7,3.5 C 4.4,3.9 3.9,4.4 3.5,7 C 3.1,4.4 2.6,3.9 0,3.5 C 2.6,3.1 3.1,2.6 3.5,0 Z"
+                                                          Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentForegroundBrush}"
+                                                          Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}" StrokeThickness="0.8"/>
+                                                </Canvas>
+                                                </Grid>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
                                     </ListBox>

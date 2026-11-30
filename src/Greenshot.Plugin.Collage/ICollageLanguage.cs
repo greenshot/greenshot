@@ -528,9 +528,19 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Loading { get; }
 
     /// <summary>
+    /// Loading {0}
+    /// </summary>
+    string LoadingImage { get; }
+
+    /// <summary>
     /// Added {0} image(s) to the collage.
     /// </summary>
     string Added { get; }
+
+    /// <summary>
+    /// Making the collage ({0} × {1} pixels)...
+    /// </summary>
+    string Making { get; }
 
     /// <summary>
     /// Could not add "{0}": {1}

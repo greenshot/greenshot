@@ -737,6 +737,13 @@ public partial class CollageWindow : Window
         var problems = new List<string>();
         bool first = true;
         int addedCount = 0;
+        // Every file shows a placeholder until it is read
+        var pending = paths.Select(path => new PendingImage(System.IO.Path.GetFileName(path))).ToList();
+        foreach (var placeholder in pending)
+        {
+            _viewModel.PendingImages.Add(placeholder);
+        }
+
         try
         {
             for (int i = 0; i < paths.Count; i++)
@@ -745,6 +752,7 @@ public partial class CollageWindow : Window
                 _viewModel.SetLoading(i, paths.Count);
                 _viewModel.StatusText = string.Format(CollageTexts.Loading, i + 1, paths.Count, name);
                 var (image, problem) = await LoadFileAsync(paths[i]);
+                _viewModel.PendingImages.Remove(pending[i]);
                 if (problem != null)
                 {
                     problems.Add(problem);
@@ -766,6 +774,11 @@ public partial class CollageWindow : Window
         }
         finally
         {
+            foreach (var placeholder in pending)
+            {
+                _viewModel.PendingImages.Remove(placeholder);
+            }
+
             _viewModel.SetLoading(0, 0);
         }
 
@@ -933,9 +946,19 @@ public partial class CollageWindow : Window
             return;
         }
 
+        if (_viewModel.IsExporting)
+        {
+            return;
+        }
+
         ISurface surface;
+        _viewModel.IsExporting = true;
         try
         {
+            // A large collage takes a while: show it before the window is busy drawing
+            _viewModel.StatusText = string.Format(CollageTexts.Making, _viewModel.CollageWidth, _viewModel.CollageHeight);
+            Mouse.OverrideCursor = Cursors.Wait;
+            await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
             var collage = _viewModel.CreateDefinition();
             surface = editable ? CollageExport.CreateEditableSurface(collage) : CollageExport.CreateFlatSurface(collage);
         }
@@ -944,6 +967,11 @@ public partial class CollageWindow : Window
             Log.Error("Could not make the collage", ex);
             _viewModel.StatusText = string.Format(CollageTexts.ExportFailed, ex.Message);
             return;
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _viewModel.IsExporting = false;
         }
 
         var result = await CollageExport.ExportAsync(designation, surface);

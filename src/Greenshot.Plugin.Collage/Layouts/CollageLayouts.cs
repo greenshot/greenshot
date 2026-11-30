@@ -65,7 +65,7 @@ public static class CollageLayouts
     /// <summary>
     /// The ids of all layouts, the automatic one first
     /// </summary>
-    public static IEnumerable<string> Ids => new[] { AutoId, SmartId }.Concat(Fixed.Select(layout => layout.Id));
+    public static IEnumerable<string> Ids => new[] { SmartId, AutoId }.Concat(Fixed.Select(layout => layout.Id));
 
     /// <summary>
     /// The layout with the id; the automatic one for an unknown id (e.g. an old greenshot.ini)

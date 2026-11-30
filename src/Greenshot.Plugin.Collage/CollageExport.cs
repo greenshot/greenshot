@@ -49,7 +49,7 @@ internal static class CollageExport
         var surface = CreateSurface();
         try
         {
-            surface.Image = CollageRenderer.Render(collage).ToBitmap();
+            surface.Image = CollageRenderer.Render(collage);
             return surface;
         }
         catch
@@ -67,14 +67,14 @@ internal static class CollageExport
         var surface = CreateSurface();
         try
         {
-            surface.Image = CollageRenderer.RenderBackground(collage).ToBitmap();
+            surface.Image = CollageRenderer.RenderBackground(collage);
             foreach (var placed in collage.Images)
             {
                 var element = CollageRenderer.RenderElement(placed, collage, out var bounds);
                 if (element != null)
                 {
                     // The element owns the bitmap
-                    surface.AddImageContainer(element.ToBitmap(), bounds.X, bounds.Y);
+                    surface.AddImageContainer(element, bounds.X, bounds.Y);
                 }
             }
 

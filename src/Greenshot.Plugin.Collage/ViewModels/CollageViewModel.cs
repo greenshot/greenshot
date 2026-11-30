@@ -78,7 +78,9 @@ public sealed class CollageViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(HasImages));
             OnPropertyChanged(nameof(HasNoImages));
+            OnPropertyChanged(nameof(ShowNoImagesHint));
         };
+        PendingImages.CollectionChanged += OnPendingImagesChanged;
         Texts.Get<ICollageLanguage>().PropertyChanged += OnLanguageChanged;
         UpdateLayoutTiles();
         RebuildCells();
@@ -121,16 +123,54 @@ public sealed class CollageViewModel : ObservableObject
 
     private int _loadingCount;
     private int _loadedCount;
+    private bool _isExporting;
+
+    /// <summary>
+    /// The collage is being made for a destination: the progress bar runs without an end
+    /// </summary>
+    public bool IsExporting
+    {
+        get => _isExporting;
+        set
+        {
+            if (SetField(ref _isExporting, value))
+            {
+                OnPropertyChanged(nameof(IsBusy));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Files are read or the collage is made: the progress bar shows
+    /// </summary>
+    public bool IsBusy => IsLoading || _isExporting;
 
     /// <summary>
     /// Files are being read: the images appear one after another, a progress bar shows how far it is
     /// </summary>
-    public bool IsLoading => _loadingCount > 0;
+    public bool IsLoading => PendingImages.Count > 0;
+
+    /// <summary>
+    /// The files which are being read, shown as placeholders with a spinner after the images
+    /// </summary>
+    public ObservableCollection<PendingImage> PendingImages { get; } = new();
+
+    /// <summary>
+    /// The hint how to add images: no images and none being read
+    /// </summary>
+    public bool ShowNoImagesHint => Images.Count == 0 && !IsLoading;
 
     /// <summary>
     /// The files read of the files to read, 0 to 100
     /// </summary>
     public double LoadingProgress => _loadingCount == 0 ? 0 : 100d * _loadedCount / _loadingCount;
+
+    private void OnPendingImagesChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(IsLoading));
+        OnPropertyChanged(nameof(ShowNoImagesHint));
+        OnPropertyChanged(nameof(IsBusy));
+    }
 
     /// <summary>
     /// Reading files starts (count > 0), goes on or ends (count 0)
@@ -139,7 +179,6 @@ public sealed class CollageViewModel : ObservableObject
     {
         _loadedCount = loaded;
         _loadingCount = count;
-        OnPropertyChanged(nameof(IsLoading));
         OnPropertyChanged(nameof(LoadingProgress));
     }
 
@@ -1001,6 +1040,21 @@ public sealed class CollageViewModel : ObservableObject
     /// The window is closed: no more language changes
     /// </summary>
     internal void Detach() => Texts.Get<ICollageLanguage>().PropertyChanged -= OnLanguageChanged;
+}
+
+/// <summary>
+/// A file which is being read
+/// </summary>
+public sealed class PendingImage
+{
+    internal PendingImage(string name)
+    {
+        Name = name;
+    }
+
+    public string Name { get; }
+
+    public string AccessibleName => string.Format(Texts.Get<ICollageLanguage>().LoadingImage, Name);
 }
 
 /// <summary>

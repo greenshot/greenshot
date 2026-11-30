@@ -43,8 +43,8 @@ internal static class CollageRenderer
     /// <summary>
     /// The whole collage as one image
     /// </summary>
-    /// <returns>frozen BitmapSource, Bgr24 when the background is opaque, else Bgra32</returns>
-    public static BitmapSource Render(CollageDefinition collage)
+    /// <returns>Bitmap, 24 bits when the background is opaque, else 32 bits with alpha; the caller owns it</returns>
+    public static System.Drawing.Bitmap Render(CollageDefinition collage)
     {
         if (collage == null) throw new ArgumentNullException(nameof(collage));
         var visual = new DrawingVisual();
@@ -61,17 +61,19 @@ internal static class CollageRenderer
     }
 
     /// <summary>
-    /// Only the background, for the editor where every image is an element of its own
+    /// Only the background, for the editor where every image is an element of its own. Filled by GDI+: drawing a plain color with WPF
+    /// (in software) took seconds for a large collage.
     /// </summary>
-    public static BitmapSource RenderBackground(CollageDefinition collage)
+    /// <returns>Bitmap, the caller owns it</returns>
+    public static System.Drawing.Bitmap RenderBackground(CollageDefinition collage)
     {
-        var visual = new DrawingVisual();
-        using (var context = visual.RenderOpen())
-        {
-            context.DrawRectangle(new SolidColorBrush(collage.Background), null, new Rect(0, 0, collage.Width, collage.Height));
-        }
-
-        return ToBitmap(visual, collage.Width, collage.Height, collage.Background.A == 255);
+        var color = collage.Background;
+        bool opaque = color.A == 255;
+        var bitmap = new System.Drawing.Bitmap(collage.Width, collage.Height,
+            opaque ? System.Drawing.Imaging.PixelFormat.Format24bppRgb : System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var graphics = System.Drawing.Graphics.FromImage(bitmap);
+        graphics.Clear(System.Drawing.Color.FromArgb(color.A, color.R, color.G, color.B));
+        return bitmap;
     }
 
     /// <summary>
@@ -80,8 +82,8 @@ internal static class CollageRenderer
     /// <param name="placed">the image with its placeholder</param>
     /// <param name="collage">the collage, for the corner radius</param>
     /// <param name="bounds">where the result belongs in the collage</param>
-    /// <returns>frozen BitmapSource, Bgra32 with rounded corners, else Bgr24; null when nothing is visible</returns>
-    public static BitmapSource RenderElement(PlacedImage placed, CollageDefinition collage, out Int32Rect bounds)
+    /// <returns>Bitmap with alpha where the shape or the edges need it, else 24 bits; null when nothing is visible; the caller owns it</returns>
+    public static System.Drawing.Bitmap RenderElement(PlacedImage placed, CollageDefinition collage, out Int32Rect bounds)
     {
         var visible = placed.Visible;
         if (visible.IsEmpty)
@@ -125,7 +127,23 @@ internal static class CollageRenderer
         visible.Offset(offsetX, offsetY);
         var shape = CollageShapes.Create(placed.Shape, visible, CollageGeometry.ClampRadius(collage.CornerRadius, visible));
         context.PushClip(shape);
-        context.DrawImage(image, destination);
+        if (IsUnscaled(image, destination))
+        {
+            // Drawn in its own size on whole pixels (e.g. "1:1"): copying the pixels gives the same result as resampling them, much faster
+            var group = new DrawingGroup();
+            RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.NearestNeighbor);
+            using (var groupContext = group.Open())
+            {
+                groupContext.DrawImage(image, destination);
+            }
+
+            context.DrawDrawing(group);
+        }
+        else
+        {
+            context.DrawImage(image, destination);
+        }
+
         // The border lies inside the outline: a pen twice as wide on the outline, the outer half is cut by the clip
         double width = BorderWidth(placed.BorderWidth, visible);
         if (width > 0)
@@ -148,16 +166,38 @@ internal static class CollageRenderer
         format == PixelFormats.Bgra32 || format == PixelFormats.Pbgra32 || format == PixelFormats.Rgba64 || format == PixelFormats.Prgba64 ||
         format == PixelFormats.Rgba128Float || format == PixelFormats.Prgba128Float || format.ToString().StartsWith("Indexed", StringComparison.Ordinal);
 
-    private static BitmapSource ToBitmap(Visual visual, int width, int height, bool opaque)
+    /// <summary>
+    /// Is the image drawn with one pixel per pixel of the collage, on whole pixels
+    /// </summary>
+    internal static bool IsUnscaled(BitmapSource image, Rect destination) =>
+        Math.Abs(destination.Width - image.PixelWidth) < 0.01 && Math.Abs(destination.Height - image.PixelHeight) < 0.01 &&
+        Math.Abs(destination.X - Math.Round(destination.X)) < 0.01 && Math.Abs(destination.Y - Math.Round(destination.Y)) < 0.01;
+
+    /// <summary>
+    /// Render and convert straight into the GDI+ bitmap the surface uses: no copy in between (for 10000 x 10000 pixels each copy is 400 MB)
+    /// </summary>
+    private static System.Drawing.Bitmap ToBitmap(Visual visual, int width, int height, bool opaque)
     {
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         target.Render(visual);
         // GDI+ and the encoders want straight alpha; no alpha at all without transparency
         var converted = new FormatConvertedBitmap(target, opaque ? PixelFormats.Bgr24 : PixelFormats.Bgra32, null, 0);
-        var result = new WriteableBitmap(converted);
-        result.Freeze();
-        return result;
+        var bitmap = new System.Drawing.Bitmap(width, height, opaque ? System.Drawing.Imaging.PixelFormat.Format24bppRgb : System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var data = bitmap.LockBits(new System.Drawing.Rectangle(0, 0, width, height), System.Drawing.Imaging.ImageLockMode.WriteOnly, bitmap.PixelFormat);
+        try
+        {
+            converted.CopyPixels(Int32Rect.Empty, data.Scan0, checked(data.Stride * height), data.Stride);
+        }
+        catch
+        {
+            bitmap.UnlockBits(data);
+            bitmap.Dispose();
+            throw;
+        }
+
+        bitmap.UnlockBits(data);
+        return bitmap;
     }
 }
 
