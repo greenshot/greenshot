@@ -253,6 +253,16 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string LayoutSmart { get; }
 
     /// <summary>
+    /// Best order
+    /// </summary>
+    string BestOrder { get; }
+
+    /// <summary>
+    /// Put the images into the order which fills the collage best (can be undone)
+    /// </summary>
+    string BestOrderTooltip { get; }
+
+    /// <summary>
     /// Two side by side
     /// </summary>
     string LayoutTwoColumns { get; }

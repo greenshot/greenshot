@@ -56,9 +56,94 @@ public static class CollageSmartLayout
 
         width = Math.Max(1, width);
         height = Math.Max(1, height);
+        LimitGaps(count, width, height, ref margin, ref spacing);
+        double innerWidth = Math.Max(1, width - 2 * margin);
+        double innerHeight = Math.Max(1, height - 2 * margin);
+        var best = Arrange(Clean(aspectRatios), innerWidth, innerHeight, spacing);
+        var rects = new Rect[count];
+        best.Node.Place(new Rect(margin + (innerWidth - best.Width) / 2, margin + (innerHeight - best.Height) / 2, best.Width, best.Height), spacing, rects);
+        return rects.Select(ToPixels).ToList();
+    }
+
+    /// <summary>
+    /// The order of the images which fills the collage best: changing places of two images as long as that makes it better, starting
+    /// from the current order and from the images sorted by their shape. Takes at most about a quarter second.
+    /// </summary>
+    /// <returns>for every placeholder the index of the image which goes there</returns>
+    public static IReadOnlyList<int> BestOrder(IReadOnlyList<double> aspectRatios, int width, int height, int margin, int spacing)
+    {
+        if (aspectRatios == null) throw new ArgumentNullException(nameof(aspectRatios));
+        int count = aspectRatios.Count;
+        var identity = Enumerable.Range(0, count).ToArray();
+        if (count < 3)
+        {
+            // Two images: both orders have the same shape
+            return identity;
+        }
+
+        width = Math.Max(1, width);
+        height = Math.Max(1, height);
+        LimitGaps(count, width, height, ref margin, ref spacing);
+        double innerWidth = Math.Max(1, width - 2 * margin);
+        double innerHeight = Math.Max(1, height - 2 * margin);
+        var ratios = Clean(aspectRatios);
+        double ScoreOf(int[] order) => Arrange(order.Select(index => ratios[index]).ToArray(), innerWidth, innerHeight, spacing).Score;
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var byShape = identity.OrderBy(index => ratios[index]).ToArray();
+        // Wide and tall images taking turns often fill a rectangle well
+        var alternating = new int[count];
+        for (int i = 0, low = 0, high = count - 1; i < count; i++)
+        {
+            alternating[i] = i % 2 == 0 ? byShape[high--] : byShape[low++];
+        }
+
+        int[] best = identity;
+        double bestScore = ScoreOf(identity);
+        foreach (var start in new[] { identity, byShape, alternating })
+        {
+            var order = (int[])start.Clone();
+            double score = ReferenceEquals(start, identity) ? bestScore : ScoreOf(order);
+            bool improved = true;
+            while (improved && watch.ElapsedMilliseconds < 250)
+            {
+                improved = false;
+                for (int i = 0; i < count - 1 && watch.ElapsedMilliseconds < 250; i++)
+                {
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        (order[i], order[j]) = (order[j], order[i]);
+                        double changed = ScoreOf(order);
+                        if (changed < score - 1e-9)
+                        {
+                            score = changed;
+                            improved = true;
+                        }
+                        else
+                        {
+                            (order[i], order[j]) = (order[j], order[i]);
+                        }
+                    }
+                }
+            }
+
+            if (score < bestScore - 1e-9)
+            {
+                bestScore = score;
+                best = (int[])order.Clone();
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Margin and spacing never take more than half of the shorter side, like in the grid layouts
+    /// </summary>
+    private static void LimitGaps(int count, int width, int height, ref int margin, ref int spacing)
+    {
         margin = Math.Max(0, margin);
         spacing = Math.Max(0, spacing);
-        // Margin and spacing never take more than half of the shorter side, like in the grid layouts
         int gaps = 2 * margin + (count - 1) * spacing;
         int shorter = Math.Min(width, height);
         if (gaps > shorter / 2 && gaps > 0)
@@ -67,14 +152,10 @@ public static class CollageSmartLayout
             margin = (int)Math.Floor(margin * factor);
             spacing = (int)Math.Floor(spacing * factor);
         }
-
-        double innerWidth = Math.Max(1, width - 2 * margin);
-        double innerHeight = Math.Max(1, height - 2 * margin);
-        var best = Arrange(aspectRatios.Select(ratio => ratio > 0 && !double.IsInfinity(ratio) ? ratio : 1).ToArray(), innerWidth, innerHeight, spacing);
-        var rects = new Rect[count];
-        best.Node.Place(new Rect(margin + (innerWidth - best.Width) / 2, margin + (innerHeight - best.Height) / 2, best.Width, best.Height), spacing, rects);
-        return rects.Select(ToPixels).ToList();
     }
+
+    private static double[] Clean(IReadOnlyList<double> ratios) =>
+        ratios.Select(ratio => ratio > 0 && !double.IsInfinity(ratio) && !double.IsNaN(ratio) ? ratio : 1).ToArray();
 
     private static Int32Rect ToPixels(Rect rect)
     {
@@ -88,7 +169,7 @@ public static class CollageSmartLayout
     /// <summary>
     /// The best slicing tree for the area: for every run of images the cuts with the most different shapes are kept and combined
     /// </summary>
-    private static (Node Node, double Width, double Height) Arrange(double[] ratios, double width, double height, int spacing)
+    private static (Node Node, double Width, double Height, double Score) Arrange(double[] ratios, double width, double height, int spacing)
     {
         int count = ratios.Length;
         var runs = new List<Node>[count, count + 1];
@@ -119,7 +200,7 @@ public static class CollageSmartLayout
             }
         }
 
-        (Node Node, double Width, double Height) best = default;
+        (Node Node, double Width, double Height, double Score) best = (null, 0, 0, double.MaxValue);
         double bestScore = double.MaxValue;
         foreach (var candidate in runs[0, count])
         {
@@ -141,12 +222,12 @@ public static class CollageSmartLayout
             if (score < bestScore)
             {
                 bestScore = score;
-                best = (candidate, blockWidth, blockHeight);
+                best = (candidate, blockWidth, blockHeight, score);
             }
         }
 
         // Only when every arrangement is impossible (a tiny collage with much spacing): the first one, whatever it looks like
-        return best.Node != null ? best : (runs[0, count][0], width, height);
+        return best.Node != null ? best : (runs[0, count][0], width, height, double.MaxValue);
     }
 
     /// <summary>

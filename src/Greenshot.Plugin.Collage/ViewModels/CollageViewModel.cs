@@ -568,6 +568,32 @@ public sealed class CollageViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Smart layout: put the images into the order which fills the collage best (one undo step)
+    /// </summary>
+    public void ArrangeBestOrder()
+    {
+        if (!_selectedLayout.IsSmart || Cells.Count < 3)
+        {
+            return;
+        }
+
+        var order = CollageSmartLayout.BestOrder(ImageRatios(), CollageWidth, CollageHeight, Margin, Spacing);
+        if (order.Select((image, index) => image == index).All(same => same))
+        {
+            return;
+        }
+
+        RecordUndo();
+        var current = Enumerable.Range(0, Cells.Count).Select(PlacementAt).ToList();
+        for (int i = 0; i < current.Count; i++)
+        {
+            SetPlacement(i, current[order[i]]);
+        }
+
+        UpdateUse();
+    }
+
+    /// <summary>
     /// Take all images out of the placeholders, they stay in the list of images
     /// </summary>
     public void EmptyAll()

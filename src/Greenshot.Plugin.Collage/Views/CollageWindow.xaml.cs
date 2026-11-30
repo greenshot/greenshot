@@ -220,6 +220,8 @@ public partial class CollageWindow : Window
 
     private void FillEmpty_Click(object sender, RoutedEventArgs e) => _viewModel.FillEmpty();
 
+    private void BestOrder_Click(object sender, RoutedEventArgs e) => _viewModel.ArrangeBestOrder();
+
     private void RemoveSelectedImage()
     {
         _viewModel.Remove(_viewModel.SelectedImage);

@@ -85,5 +85,18 @@ namespace Greenshot.Tests.Collage
             Assert.Equal(20, rects[1].X - (rects[0].X + rects[0].Width));
             Assert.Equal(1000, rects[2].X + rects[2].Width);
         }
+    
+        [Fact]
+        public void BestOrder_IsAnOrderOfAllImages_AndCoversAtLeastAsMuch()
+        {
+            var ratios = new[] { 3.0, 3.0, 0.4, 1.0, 0.4, 3.0, 1.5 };
+
+            var order = CollageSmartLayout.BestOrder(ratios, 1600, 1000, 0, 0);
+
+            Assert.Equal(Enumerable.Range(0, ratios.Length), order.OrderBy(index => index));
+            double Covered(double[] r) => CollageSmartLayout.Calculate(r, 1600, 1000, 0, 0).Sum(rect => (double)rect.Width * rect.Height);
+            // The score also weighs similar sizes, so a little less area is allowed
+            Assert.True(Covered(order.Select(index => ratios[index]).ToArray()) >= Covered(ratios) * 0.95);
+        }
     }
 }

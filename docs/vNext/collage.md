@@ -35,8 +35,10 @@ The images are in the row at the top. Add them with
 - *Capture region*: the window hides, you select a region, the capture is added,
 - the destination *Add to collage*, see above.
 
-A new image goes into the first empty placeholder. A dot at the top right of an image shows that it is in a placeholder.
-*Remove* (**Delete**) takes the selected image out of the collage, *Remove all* starts again.
+Several files are read one after another: each image appears as soon as it is read, a progress bar under the collage shows how far
+it is, and all of them are one undo step. A new image goes into the first empty placeholder. A dot at the top right of an image shows that it is in a placeholder.
+*Remove* (**Delete**) takes the selected image out of the collage. *Empty all* takes all images out of the placeholders; they stay in
+the row of images (*Fill empty placeholders* puts them back).
 
 ### Place the images
 
@@ -76,7 +78,8 @@ placeholders are swapped; an image placed into a placeholder takes over the bord
 - **Layout**: the first one, *A placeholder for every image*, grows with the images. *Smart* also has a placeholder for every image,
   each in the shape of its image, so no image is cut and no placeholder has bars: the collage is cut again and again, side by side or
   above each other, and the cuts which fill the collage best are taken (images of similar size are preferred). What the images can't
-  fill stays as background, equally on both sides. Swapping or turning images changes the arrangement. The others have a fixed
+  fill stays as background, equally on both sides. Swapping or turning images changes the arrangement. *Best order* (under the
+layouts, only with *Smart*) puts the images into the order which fills the collage best, once; it can be undone. The others have a fixed
   number of placeholders.
   Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
 - **Size**: width and height in pixels (16 to 10000), a preset, or *Swap width and height*.
