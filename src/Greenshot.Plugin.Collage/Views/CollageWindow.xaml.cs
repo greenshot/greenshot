@@ -122,30 +122,30 @@ public partial class CollageWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // Typing a title or caption is one undo step until another click or key outside the text field
-        if (!e.IsRepeat && Keyboard.FocusedElement is not TextBox)
+        // In a text field the keys belong to the text: Ctrl+Z, Ctrl+Y and Ctrl+V change the text, and typing a title or caption is one
+        // undo step until another click or key outside the text field
+        if (Keyboard.FocusedElement is TextBox)
+        {
+            return;
+        }
+
+        if (!e.IsRepeat)
         {
             _viewModel.SealUndo();
         }
 
-        // In a text field Ctrl+Z and Ctrl+Y change the text
-        bool inTextBox = Keyboard.FocusedElement is TextBox;
-        if (!inTextBox && (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control))
+        var modifiers = Keyboard.Modifiers;
+        if (e.Key == Key.Z && modifiers == ModifierKeys.Control)
         {
             _viewModel.Undo();
             e.Handled = true;
-            return;
         }
-
-        if (!inTextBox && ((e.Key == Key.Y && Keyboard.Modifiers == ModifierKeys.Control) || (e.Key == Key.Z && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))))
+        else if ((e.Key == Key.Y && modifiers == ModifierKeys.Control) || (e.Key == Key.Z && modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))
         {
             _viewModel.Redo();
             e.Handled = true;
-            return;
         }
-
-        // In a text field Ctrl+V pastes text
-        if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && Keyboard.FocusedElement is not TextBox)
+        else if (e.Key == Key.V && modifiers == ModifierKeys.Control)
         {
             AsyncCommand.Run(PasteAsync, "Paste an image into the collage");
             e.Handled = true;
@@ -647,17 +647,8 @@ public partial class CollageWindow : Window
         {
             switch (e.SystemKey)
             {
-                case Key.Left:
-                    _viewModel.MoveFrame(cell, new Vector(-step, 0));
-                    return true;
-                case Key.Right:
-                    _viewModel.MoveFrame(cell, new Vector(step, 0));
-                    return true;
-                case Key.Up:
-                    _viewModel.MoveFrame(cell, new Vector(0, -step));
-                    return true;
-                case Key.Down:
-                    _viewModel.MoveFrame(cell, new Vector(0, step));
+                case Key.Left or Key.Right or Key.Up or Key.Down:
+                    _viewModel.MoveFrame(cell, Arrow(e.SystemKey, step));
                     return true;
                 case Key.OemPlus or Key.Add:
                     _viewModel.ResizeFrame(cell, 1.05);
@@ -748,9 +739,9 @@ public partial class CollageWindow : Window
         // Alt+arrow moves the divider at the edge of the placeholder (Alt keys come as system keys)
         if (e.Key == Key.System && modifiers == ModifierKeys.Alt && e.SystemKey is Key.Left or Key.Right or Key.Up or Key.Down)
         {
-            bool vertical = e.SystemKey is Key.Left or Key.Right;
-            double pixels = e.SystemKey is Key.Left or Key.Up ? -step : step;
-            _viewModel.MoveDividerOf(cell, vertical, pixels);
+            var arrow = Arrow(e.SystemKey, step);
+            bool vertical = arrow.Y == 0;
+            _viewModel.MoveDividerOf(cell, vertical, vertical ? arrow.X : arrow.Y);
             return;
         }
 
@@ -768,17 +759,8 @@ public partial class CollageWindow : Window
             case Key.Right or Key.Down when modifiers == ModifierKeys.Control:
                 SwapWith(cell, 1);
                 break;
-            case Key.Left when modifiers == ModifierKeys.Shift:
-                cell.MoveImage(new Vector(-step, 0));
-                break;
-            case Key.Right when modifiers == ModifierKeys.Shift:
-                cell.MoveImage(new Vector(step, 0));
-                break;
-            case Key.Up when modifiers == ModifierKeys.Shift:
-                cell.MoveImage(new Vector(0, -step));
-                break;
-            case Key.Down when modifiers == ModifierKeys.Shift:
-                cell.MoveImage(new Vector(0, step));
+            case Key.Left or Key.Right or Key.Up or Key.Down when modifiers == ModifierKeys.Shift:
+                cell.MoveImage(Arrow(e.Key, step));
                 break;
             case Key.Left or Key.Up when modifiers == ModifierKeys.None:
                 FocusCell(_viewModel.Neighbour(cell, -1) ?? cell);
@@ -809,6 +791,18 @@ public partial class CollageWindow : Window
                 break;
         }
     }
+
+    /// <summary>
+    /// The direction of an arrow key, step long
+    /// </summary>
+    private static Vector Arrow(Key key, double step) => key switch
+    {
+        Key.Left => new Vector(-step, 0),
+        Key.Right => new Vector(step, 0),
+        Key.Up => new Vector(0, -step),
+        Key.Down => new Vector(0, step),
+        _ => new Vector(),
+    };
 
     private void PlaceSelectedImage(CollageCellViewModel cell)
     {

@@ -143,8 +143,10 @@ public sealed class CollageLayoutViewModel : ObservableObject
         var rects = IsSmart
             ? CollageSmartLayout.Calculate(imageRatios.Count > 0 ? imageRatios : SampleRatios, tilesWidth, tilesHeight, 0, 2)
             : CollageGeometry.Calculate(layout, tilesWidth, tilesHeight, 0, 2);
+        bool beforeAfter = string.Equals(Id, CollageLayouts.BeforeAfterId, StringComparison.OrdinalIgnoreCase);
         Tiles = rects
-            .Select(rect => new LayoutTile(left + rect.X, top + rect.Y, rect.Width, rect.Height))
+            // Before and after: the "before" is faded, so it doesn't look like two columns
+            .Select((rect, index) => new LayoutTile(left + rect.X, top + rect.Y, rect.Width, rect.Height, opacity: beforeAfter && index == 0 ? 0.45 : 1))
             .ToList();
     }
 
@@ -161,8 +163,9 @@ public sealed class CollageLayoutViewModel : ObservableObject
 /// </summary>
 public sealed class LayoutTile
 {
-    internal LayoutTile(double x, double y, double width, double height, double angle = 0)
+    internal LayoutTile(double x, double y, double width, double height, double angle = 0, double opacity = 1)
     {
+        Opacity = opacity;
         X = x;
         Y = y;
         Width = width;
@@ -179,4 +182,6 @@ public sealed class LayoutTile
     public double Height { get; }
 
     public double Angle { get; }
+
+    public double Opacity { get; }
 }

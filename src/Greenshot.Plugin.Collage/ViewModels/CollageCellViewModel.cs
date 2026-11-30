@@ -652,8 +652,7 @@ public sealed class CollageCellViewModel : ObservableObject
         var badge = outline.Width > 0 && outline.Height > 0 ? CollageText.StepBadge(outline) : new Rect(0, 0, 0, 0);
         StepBadge = new Rect(badge.X * _scale, badge.Y * _scale, badge.Width * _scale, badge.Height * _scale);
         StepFontSize = Math.Max(1, CollageText.StepFontSize(badge) * _scale);
-        ShadowEffect = _shadow > 0 && _placement != null ? CollageRenderer.CreateShadow(_shadow * _scale) : null;
-        OnPropertyChanged(nameof(ShadowEffect));
+        UpdateShadow();
         OnPropertyChanged(nameof(FillPreview));
         OnPropertyChanged(nameof(HasFill));
         OnPropertyChanged(nameof(ImageShadowEffect));
@@ -671,6 +670,26 @@ public sealed class CollageCellViewModel : ObservableObject
         OnPropertyChanged(nameof(ShapeGeometry));
         OnPropertyChanged(nameof(PreviewBorderStroke));
         OnPropertyChanged(nameof(CanMoveImage));
+    }
+
+    private (double Size, double Angle) _shadowKey;
+
+    /// <summary>
+    /// A new effect only when it looks different: a new one is drawn again from scratch, while an image is dragged that is slow
+    /// </summary>
+    private void UpdateShadow()
+    {
+        var key = _shadow > 0 && _placement != null ? (_shadow * _scale, Angle) : (0, 0);
+        if (key == _shadowKey && (key.Item1 > 0) == (ShadowEffect != null))
+        {
+            return;
+        }
+
+        _shadowKey = key;
+        // The shadow falls to the bottom right of the collage also when the image is tilted: its direction is turned back
+        ShadowEffect = key.Item1 > 0 ? CollageRenderer.CreateShadow(key.Item1, 315 + key.Item2) : null;
+        OnPropertyChanged(nameof(ShadowEffect));
+        OnPropertyChanged(nameof(ImageShadowEffect));
     }
 
     /// <summary>

@@ -195,7 +195,12 @@ internal sealed class CollageMemento : IMemento
     /// <summary>
     /// The other change continues this one: this memento already has the state before both
     /// </summary>
-    public bool Merge(IMemento other) => !IsSealed && _mergeKey != null && other is CollageMemento memento && string.Equals(_mergeKey, memento._mergeKey, StringComparison.Ordinal);
+    public bool Merge(IMemento other) => other is CollageMemento memento && Continues(memento._mergeKey);
+
+    /// <summary>
+    /// A change with the key continues this one, no new memento is needed
+    /// </summary>
+    public bool Continues(string mergeKey) => !IsSealed && _mergeKey != null && string.Equals(_mergeKey, mergeKey, StringComparison.Ordinal);
 
     public void Dispose()
     {

@@ -20,6 +20,7 @@
  */
 
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -71,10 +72,12 @@ public sealed class CollageViewModel : ObservableObject
     private int _stepDepth;
     // The size of the collage in which every image is shown in its own size, null when that isn't used or no image is placed
     private Size? _originalExtent;
+    private readonly System.Windows.Threading.Dispatcher _dispatcher;
 
     internal CollageViewModel(ICollageConfiguration configuration)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         Layouts = CollageLayouts.Ids.Select(id => new CollageLayoutViewModel(id)).ToList();
         _selectedLayout = Layouts.FirstOrDefault(layout => string.Equals(layout.Id, _configuration.Layout, StringComparison.OrdinalIgnoreCase)) ?? Layouts[0];
         Images.CollectionChanged += (s, e) =>
@@ -524,7 +527,7 @@ public sealed class CollageViewModel : ObservableObject
             // The background has no placeholder, the image which was the background gets one again
             if (image != null)
             {
-                _placements.RemoveAll(placement => placement?.Image == image);
+                RemovePlaceholdersOf(image);
             }
 
             UpdateLayoutTiles();
@@ -843,16 +846,8 @@ public sealed class CollageViewModel : ObservableObject
 
         if (_selectedLayout.GrowsWithImages)
         {
-            // Every image has a placeholder: the others move up, with their shape and frame
-            for (int i = _placements.Count - 1; i >= 0; i--)
-            {
-                if (_placements[i]?.Image == image)
-                {
-                    _placements.RemoveAt(i);
-                    RemoveAt(_shapes, i);
-                    RemoveAt(_frames, i);
-                }
-            }
+            // Every image has a placeholder: the others move up
+            RemovePlaceholdersOf(image);
         }
         else
         {
@@ -870,11 +865,29 @@ public sealed class CollageViewModel : ObservableObject
         SelectedImage = Images.Count == 0 ? null : Images[Math.Min(Math.Max(0, index), Images.Count - 1)];
     }
 
-    private static void RemoveAt<T>(List<T> list, int index)
+    /// <summary>
+    /// The layouts in which every image has a placeholder: the placeholders of the image go, the ones after it move up with their shape
+    /// and frame
+    /// </summary>
+    private void RemovePlaceholdersOf(CollageImageViewModel image)
     {
-        if (index < list.Count)
+        for (int i = _placements.Count - 1; i >= 0; i--)
         {
-            list.RemoveAt(index);
+            if (_placements[i]?.Image != image)
+            {
+                continue;
+            }
+
+            _placements.RemoveAt(i);
+            if (i < _shapes.Count)
+            {
+                _shapes.RemoveAt(i);
+            }
+
+            if (i < _frames.Count)
+            {
+                _frames.RemoveAt(i);
+            }
         }
     }
 
@@ -993,14 +1006,13 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
-        var memento = new CollageMemento(this, CaptureState(), mergeKey);
-        if (_undo.Count > 0 && _undo[_undo.Count - 1].Merge(memento))
+        // E.g. every step of a drag: the last memento already has the state before it
+        if (_undo.Count > 0 && _undo[_undo.Count - 1].Continues(mergeKey))
         {
-            memento.Dispose();
             return;
         }
 
-        _undo.Add(memento);
+        _undo.Add(new CollageMemento(this, CaptureState(), mergeKey));
         if (_undo.Count > MaxUndoSteps)
         {
             _undo[0].Dispose();
@@ -1154,37 +1166,17 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.CornerRadius = state.CornerRadius;
             _configuration.Shadow = state.Shadow;
             _configuration.BlurredFill = state.BlurredFill;
-            OnPropertyChanged(nameof(BlurredFill));
-            OnPropertyChanged(nameof(Shadow));
             _configuration.BackgroundColor = state.BackgroundColor;
             _configuration.OriginalSize = state.OriginalSize;
             _configuration.StepNumbers = state.StepNumbers;
             _title = state.Title;
             _columnWeights = state.ColumnWeights?.ToArray();
             _rowWeights = state.RowWeights?.ToArray();
-            NotifyTitle();
-            OnPropertyChanged(nameof(StepNumbers));
-            OnPropertyChanged(nameof(SelectedLayout));
-            OnPropertyChanged(nameof(IsFreeform));
-            OnPropertyChanged(nameof(CanUseOriginalSize));
-            OnPropertyChanged(nameof(Spacing));
-            OnPropertyChanged(nameof(Margin));
-            OnPropertyChanged(nameof(CornerRadius));
-            OnPropertyChanged(nameof(BackgroundColor));
-            OnPropertyChanged(nameof(BackgroundBrush));
-            OnPropertyChanged(nameof(OriginalSize));
-            OnPropertyChanged(nameof(IsSizeEditable));
-            NotifySize();
             RebuildCells();
-            // Rebuilding keeps the placeholders when their number didn't change: they get the restored images
-            foreach (var cell in Cells)
-            {
-                cell.NotifyLook();
-            }
-
+            NotifySize();
             SelectedImage = selectedImage != null && Images.Contains(selectedImage) ? selectedImage : Images.LastOrDefault();
-            OnPropertyChanged(nameof(HasSelectedImage));
-            OnPropertyChanged(nameof(HasNoSelectedImage));
+            // Nearly everything changed: all bindings read the collage again
+            OnPropertyChanged(string.Empty);
         }
         finally
         {
@@ -1277,7 +1269,7 @@ public sealed class CollageViewModel : ObservableObject
         else
         {
             var rects = smart
-                ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, height, Margin, Spacing)
+                ? SmartRects(CollageWidth, height)
                 : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
             for (int i = 0; i < Cells.Count && i < rects.Count; i++)
             {
@@ -1298,6 +1290,24 @@ public sealed class CollageViewModel : ObservableObject
         OnPropertyChanged(nameof(PreviewScale));
         OnPropertyChanged(nameof(PreviewWidth));
         OnPropertyChanged(nameof(PreviewHeight));
+    }
+
+    private (string Key, IReadOnlyList<Int32Rect> Rects) _smartRects;
+
+    /// <summary>
+    /// The placeholders of the smart layout. Kept while the images and the size stay: resizing the window only scales the preview, and
+    /// the arrangement takes a while with many images.
+    /// </summary>
+    private IReadOnlyList<Int32Rect> SmartRects(int width, int height)
+    {
+        var ratios = ImageRatios();
+        string key = FormattableString.Invariant($"{width}x{height} {Margin} {Spacing}: {string.Join(",", ratios.Select(ratio => ratio.ToString("R", CultureInfo.InvariantCulture)))}");
+        if (_smartRects.Key != key)
+        {
+            _smartRects = (key, CollageSmartLayout.Calculate(ratios, width, height, Margin, Spacing));
+        }
+
+        return _smartRects.Rects;
     }
 
     /// <summary>
@@ -1683,8 +1693,26 @@ public sealed class CollageViewModel : ObservableObject
         return new Size(Math.Min(CollageRenderer.MaxSide, width), Math.Min(CollageRenderer.MaxSide, height));
     }
 
+    private bool _languageUpdatePending;
+
+    /// <summary>
+    /// Another language: every text of the language raises a change, the names are updated once after them
+    /// </summary>
     private void OnLanguageChanged(object sender, PropertyChangedEventArgs e)
     {
+        if (_languageUpdatePending)
+        {
+            return;
+        }
+
+        _languageUpdatePending = true;
+        _ = _dispatcher.BeginInvoke(new Action(UpdateTexts), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void UpdateTexts()
+    {
+        _languageUpdatePending = false;
+        var texts = Texts.Get<ICollageLanguage>();
         foreach (var layout in Layouts)
         {
             layout.UpdateName();
@@ -1693,6 +1721,8 @@ public sealed class CollageViewModel : ObservableObject
         foreach (var cell in Cells)
         {
             cell.UpdateName();
+            // "Before" and "After" in the new language
+            cell.Label = CollageLayouts.LabelFor(_selectedLayout.Id, cell.Index, texts);
         }
 
         foreach (var effect in Effects)

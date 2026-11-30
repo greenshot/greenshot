@@ -80,10 +80,12 @@ internal sealed class CollageImageData
     /// </summary>
     public BitmapSource Preview { get; }
 
-    private readonly Dictionary<(CollageEffect Effect, bool Preview), BitmapSource> _withEffect = new();
+    // Only previews are kept: they are drawn again and again. The image in its own size is only needed to make the collage, a copy of it
+    // for every effect and turn would keep many large bitmaps for the whole session.
+    private readonly Dictionary<CollageEffect, BitmapSource> _previewWithEffect = new();
 
     /// <summary>
-    /// The image or its preview with an effect, made once and kept. On the UI thread.
+    /// The image or its preview with an effect; the preview is made once and kept. On the UI thread.
     /// </summary>
     public BitmapSource WithEffect(CollageEffect effect, bool preview)
     {
@@ -93,10 +95,15 @@ internal sealed class CollageImageData
             return image;
         }
 
-        if (!_withEffect.TryGetValue((effect, preview), out var result))
+        if (!preview)
+        {
+            return CollageEffects.Apply(image, effect);
+        }
+
+        if (!_previewWithEffect.TryGetValue(effect, out var result))
         {
             result = CollageEffects.Apply(image, effect);
-            _withEffect[(effect, preview)] = result;
+            _previewWithEffect[effect] = result;
         }
 
         return result;
@@ -120,30 +127,42 @@ internal sealed class CollageImageData
         return result;
     }
 
-    private readonly Dictionary<(CollageEffect Effect, int Rotation, bool Preview), BitmapSource> _rotated = new();
+    private readonly Dictionary<(CollageEffect Effect, int Rotation), BitmapSource> _previewTransformed = new();
 
     /// <summary>
-    /// The image or its preview with an effect, turned clockwise by 0, 90, 180 or 270 degrees; made once and kept. On the UI thread.
+    /// The image or its preview with an effect, turned clockwise by 0, 90, 180 or 270 degrees; the preview is made once and kept.
+    /// On the UI thread.
     /// </summary>
     public BitmapSource Transformed(CollageEffect effect, int rotation, bool preview)
     {
-        var image = WithEffect(effect, preview);
         rotation = CollageImages.NormalizeRotation(rotation);
         if (rotation == 0)
         {
-            return image;
+            return WithEffect(effect, preview);
         }
 
-        if (!_rotated.TryGetValue((effect, rotation, preview), out var result))
+        if (!preview)
         {
-            // A real bitmap: the TransformedBitmap would turn the pixels again every time it is drawn
-            var turned = new WriteableBitmap(new TransformedBitmap(image, new System.Windows.Media.RotateTransform(rotation)));
-            turned.Freeze();
-            result = turned;
-            _rotated[(effect, rotation, preview)] = result;
+            return Turn(WithEffect(effect, preview: false), rotation);
+        }
+
+        if (!_previewTransformed.TryGetValue((effect, rotation), out var result))
+        {
+            result = Turn(WithEffect(effect, preview: true), rotation);
+            _previewTransformed[(effect, rotation)] = result;
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A real bitmap: a TransformedBitmap would turn the pixels again every time it is drawn
+    /// </summary>
+    private static BitmapSource Turn(BitmapSource image, int rotation)
+    {
+        var turned = new WriteableBitmap(new TransformedBitmap(image, new System.Windows.Media.RotateTransform(rotation)));
+        turned.Freeze();
+        return turned;
     }
 }
 

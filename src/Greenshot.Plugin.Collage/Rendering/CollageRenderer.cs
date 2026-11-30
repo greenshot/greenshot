@@ -92,12 +92,13 @@ internal static class CollageRenderer
     /// The shadow behind an image: soft, to the bottom right, half transparent black
     /// </summary>
     /// <param name="size">in pixels, the blur; the shadow is moved by half of it</param>
-    internal static System.Windows.Media.Effects.DropShadowEffect CreateShadow(double size)
+    /// <param name="direction">counterclockwise from the right in degrees, 315 is to the bottom right</param>
+    internal static System.Windows.Media.Effects.DropShadowEffect CreateShadow(double size, double direction = 315)
     {
         var shadow = new System.Windows.Media.Effects.DropShadowEffect
         {
             Color = Colors.Black,
-            Direction = 315,
+            Direction = direction,
             ShadowDepth = ShadowDepth(size),
             BlurRadius = size,
             Opacity = 0.5,
@@ -279,9 +280,9 @@ internal static class CollageRenderer
             context.DrawImage(fill, cover);
         }
 
-        if (IsUnscaled(image, destination))
+        if (placed.Rotation == null && IsUnscaled(image, destination))
         {
-            // Drawn in its own size on whole pixels (e.g. "1:1"): copying the pixels gives the same result as resampling them, much faster
+            // Drawn in its own size on whole pixels (e.g. "1:1"), not tilted: copying the pixels gives the same result as resampling them, much faster
             var group = new DrawingGroup();
             RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.NearestNeighbor);
             using (var groupContext = group.Open())
