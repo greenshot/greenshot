@@ -270,8 +270,9 @@
                                                                    TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6"
                                                                    Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibility}}"/>
                                                         <!-- The image: the visible part cut to the shape, filled with the whole image; the border inside the outline -->
-                                                        <Canvas ClipToBounds="True">
-                                                            <Path Data="{Binding ShapeGeometry}">
+                                                        <!-- Not clipped: the shadow reaches into the spacing like in the result -->
+                                                        <Canvas>
+                                                            <Path Data="{Binding ShapeGeometry}" Effect="{Binding ShadowEffect}">
                                                                 <Path.Fill>
                                                                     <ImageBrush ImageSource="{Binding Preview}" Viewport="{Binding ImageBounds}" ViewportUnits="Absolute"
                                                                                 Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -505,11 +506,16 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="{wpf:Text Collage.Look}" Style="{StaticResource HeadingTextStyle}"/>
                                     <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.CollageTitle}" Target="{Binding ElementName=TitleBox}" Margin="0,8,8,0"/>
                                     <TextBox x:Name="TitleBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.CollageTitleTooltip}"
                                              Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Label Grid.Row="8" Grid.Column="0" Content="{wpf:Text Collage.Shadow}" Target="{Binding ElementName=ShadowSlider}" Margin="0,8,8,0"/>
+                                    <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="ShadowSlider" Grid.Row="8" Grid.Column="1" Margin="0,8,0,0" VerticalAlignment="Center" Minimum="0" Maximum="100"
+                                            IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="5" Value="{Binding Shadow}" ToolTip="{wpf:Text Collage.ShadowTooltip}"/>
+                                    <TextBlock Grid.Row="8" Grid.Column="2" Text="{Binding ValueText, ElementName=ShadowSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,8,0,0" VerticalAlignment="Center"/>
                                     <CheckBox Grid.Row="7" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.StepNumbers}"
                                               ToolTip="{wpf:Text Collage.StepNumbersTooltip}" IsChecked="{Binding StepNumbers}"/>
                                     <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Spacing}" Target="{Binding ElementName=SpacingSlider}" Margin="0,6,8,0"/>

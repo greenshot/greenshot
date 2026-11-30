@@ -406,6 +406,15 @@ public sealed class CollageViewModel : ObservableObject
         set => SetLook(nameof(Margin), Margin, value, () => _configuration.Margin = Math.Max(0, value));
     }
 
+    /// <summary>
+    /// The size of the shadow behind every image, 0 for none
+    /// </summary>
+    public int Shadow
+    {
+        get => Math.Max(0, _configuration.Shadow);
+        set => SetLook(nameof(Shadow), Shadow, value, () => _configuration.Shadow = Math.Max(0, value));
+    }
+
     public int CornerRadius
     {
         get => Math.Max(0, _configuration.CornerRadius);
@@ -628,6 +637,7 @@ public sealed class CollageViewModel : ObservableObject
         OnPropertyChanged(nameof(Spacing));
         OnPropertyChanged(nameof(Margin));
         OnPropertyChanged(nameof(CornerRadius));
+        OnPropertyChanged(nameof(Shadow));
         ArrangeCells();
     }
 
@@ -895,7 +905,7 @@ public sealed class CollageViewModel : ObservableObject
                 cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.Placement.Caption, cell.Step))
             .ToList();
         return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
-            _title);
+            _title, Shadow);
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
@@ -1040,7 +1050,7 @@ public sealed class CollageViewModel : ObservableObject
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
         _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers,
-        _columnWeights?.ToArray(), _rowWeights?.ToArray());
+        _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow);
 
     /// <summary>
     /// What was read from a collage (everything) or layout (the images stay) file, can be undone
@@ -1086,6 +1096,8 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.Spacing = state.Spacing;
             _configuration.Margin = state.Margin;
             _configuration.CornerRadius = state.CornerRadius;
+            _configuration.Shadow = state.Shadow;
+            OnPropertyChanged(nameof(Shadow));
             _configuration.BackgroundColor = state.BackgroundColor;
             _configuration.OriginalSize = state.OriginalSize;
             _configuration.StepNumbers = state.StepNumbers;
@@ -1202,7 +1214,7 @@ public sealed class CollageViewModel : ObservableObject
         for (int i = 0; i < Cells.Count && i < rects.Count; i++)
         {
             var rect = rects[i];
-            Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius);
+            Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow);
         }
 
         UpdateDividers(layout, height, Math.Max(0, title), columnWeights, rowWeights);

@@ -238,6 +238,12 @@ public sealed class CollageCellViewModel : ObservableObject
     }
 
     private int _step;
+    private int _shadow;
+
+    /// <summary>
+    /// The shadow behind the image in the preview, null for none
+    /// </summary>
+    public System.Windows.Media.Effects.Effect ShadowEffect { get; private set; }
 
     /// <summary>
     /// The step number shown on the image, 0 for none
@@ -398,8 +404,9 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="rect">pixels of the collage</param>
     /// <param name="scale">pixels of the preview per pixel of the collage</param>
     /// <param name="cornerRadius">in pixels of the collage</param>
-    internal void Arrange(Int32Rect rect, double scale, int cornerRadius)
+    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0)
     {
+        _shadow = Math.Max(0, shadow);
         _rect = rect;
         _scale = scale;
         _cornerRadius = cornerRadius;
@@ -534,6 +541,8 @@ public sealed class CollageCellViewModel : ObservableObject
         var badge = visible.Width > 0 && visible.Height > 0 ? CollageText.StepBadge(visible) : new Rect(0, 0, 0, 0);
         StepBadge = new Rect(badge.X * _scale, badge.Y * _scale, badge.Width * _scale, badge.Height * _scale);
         StepFontSize = Math.Max(1, CollageText.StepFontSize(badge) * _scale);
+        ShadowEffect = _shadow > 0 && _placement != null ? CollageRenderer.CreateShadow(_shadow * _scale) : null;
+        OnPropertyChanged(nameof(ShadowEffect));
         OnPropertyChanged(nameof(CaptionBand));
         OnPropertyChanged(nameof(CaptionFontSize));
         OnPropertyChanged(nameof(HasCaption));

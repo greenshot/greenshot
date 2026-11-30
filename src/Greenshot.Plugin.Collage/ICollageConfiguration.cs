@@ -68,4 +68,8 @@ public interface ICollageConfiguration : IIniSection
     [Description("True: every image shows its number (1, 2, 3, ... in the order of the placeholders) in its top left corner")]
     [DefaultValue(false)]
     bool StepNumbers { get; set; }
+
+    [Description("The size of the shadow behind every image in pixels, 0 for none")]
+    [DefaultValue(0)]
+    int Shadow { get; set; }
 }

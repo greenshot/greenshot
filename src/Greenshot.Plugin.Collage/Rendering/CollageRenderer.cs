@@ -47,19 +47,72 @@ internal static class CollageRenderer
     public static System.Drawing.Bitmap Render(CollageDefinition collage)
     {
         if (collage == null) throw new ArgumentNullException(nameof(collage));
-        var visual = new DrawingVisual();
-        using (var context = visual.RenderOpen())
+        var root = new ContainerVisual();
+        var background = new DrawingVisual();
+        using (var context = background.RenderOpen())
         {
             DrawBackground(context, collage);
             DrawTitle(context, collage);
+        }
+
+        root.Children.Add(background);
+        if (collage.Shadow <= 0)
+        {
+            // One visual for all images: faster
+            var images = new DrawingVisual();
+            using (var context = images.RenderOpen())
+            {
+                foreach (var placed in collage.Images)
+                {
+                    DrawImage(context, placed, collage, 0, 0, withTexts: true);
+                }
+            }
+
+            root.Children.Add(images);
+        }
+        else
+        {
+            // Every image casts its own shadow, an image over another one shadows it
             foreach (var placed in collage.Images)
             {
-                DrawImage(context, placed, collage, 0, 0, withTexts: true);
+                var image = new DrawingVisual { Effect = CreateShadow(collage.Shadow) };
+                using (var context = image.RenderOpen())
+                {
+                    DrawImage(context, placed, collage, 0, 0, withTexts: true);
+                }
+
+                root.Children.Add(image);
             }
         }
 
-        return ToBitmap(visual, collage.Width, collage.Height, IsOpaque(collage));
+        return ToBitmap(root, collage.Width, collage.Height, IsOpaque(collage));
     }
+
+    /// <summary>
+    /// The shadow behind an image: soft, to the bottom right, half transparent black
+    /// </summary>
+    /// <param name="size">in pixels, the blur; the shadow is moved by half of it</param>
+    internal static System.Windows.Media.Effects.DropShadowEffect CreateShadow(double size)
+    {
+        var shadow = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            Color = Colors.Black,
+            Direction = 315,
+            ShadowDepth = ShadowDepth(size),
+            BlurRadius = size,
+            Opacity = 0.5,
+            RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality,
+        };
+        shadow.Freeze();
+        return shadow;
+    }
+
+    internal static double ShadowDepth(double size) => size / 2;
+
+    /// <summary>
+    /// How far the shadow reaches outside the image
+    /// </summary>
+    internal static int ShadowExtent(int size) => size <= 0 ? 0 : (int)Math.Ceiling(size + ShadowDepth(size));
 
     /// <summary>
     /// The background covers the collage: an opaque color, or a background image without transparency
@@ -156,10 +209,12 @@ internal static class CollageRenderer
             return null;
         }
 
-        int left = (int)Math.Floor(visible.X);
-        int top = (int)Math.Floor(visible.Y);
-        int right = (int)Math.Ceiling(visible.Right);
-        int bottom = (int)Math.Ceiling(visible.Bottom);
+        // With a shadow the element is larger than the image, the shadow is part of it
+        int extent = ShadowExtent(collage.Shadow);
+        int left = (int)Math.Floor(visible.X) - extent;
+        int top = (int)Math.Floor(visible.Y) - extent;
+        int right = (int)Math.Ceiling(visible.Right) + extent;
+        int bottom = (int)Math.Ceiling(visible.Bottom) + extent;
         bounds = visible.IsEmpty ? Int32Rect.Empty : new Int32Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
         if (bounds.Width == 0 || bounds.Height == 0)
         {
@@ -167,6 +222,11 @@ internal static class CollageRenderer
         }
 
         var visual = new DrawingVisual();
+        if (extent > 0)
+        {
+            visual.Effect = CreateShadow(collage.Shadow);
+        }
+
         using (var context = visual.RenderOpen())
         {
             // The texts are elements of their own in the editor
@@ -174,7 +234,7 @@ internal static class CollageRenderer
         }
 
         // Fitted images are not always on whole pixels: the edge pixels are partly transparent then, also without rounded corners
-        bool opaque = !HasAlpha(placed.Image.Format) && placed.Shape == CollageShape.Rectangle && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
+        bool opaque = extent == 0 && !HasAlpha(placed.Image.Format) && placed.Shape == CollageShape.Rectangle && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
         return ToBitmap(visual, bounds.Width, bounds.Height, opaque);
     }
 
@@ -264,6 +324,14 @@ internal static class CollageRenderer
     private static System.Drawing.Bitmap ToBitmap(Visual visual, int width, int height, bool opaque)
     {
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        if (visual is ContainerVisual container)
+        {
+            foreach (var child in container.Children)
+            {
+                RenderOptions.SetBitmapScalingMode(child, BitmapScalingMode.HighQuality);
+            }
+        }
+
         var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         target.Render(visual);
         // GDI+ and the encoders want straight alpha; no alpha at all without transparency
@@ -347,9 +415,10 @@ internal sealed class CollageDefinition
     /// <param name="backgroundImage">covers the collage over the background color, null for none</param>
     /// <param name="title">the title above the placeholders, null for none</param>
     public CollageDefinition(int width, int height, Color background, int cornerRadius, IReadOnlyList<PlacedImage> images, BitmapSource backgroundImage = null,
-        string title = null)
+        string title = null, int shadow = 0)
     {
         Title = title;
+        Shadow = Math.Max(0, shadow);
         BackgroundImage = backgroundImage;
         Width = Math.Max(1, Math.Min(width, CollageRenderer.MaxSide));
         Height = Math.Max(1, Math.Min(height, CollageRenderer.MaxSide));
@@ -371,6 +440,11 @@ internal sealed class CollageDefinition
     public IReadOnlyList<PlacedImage> Images { get; }
 
     public string Title { get; }
+
+    /// <summary>
+    /// The size of the shadow behind every image in pixels, 0 for none
+    /// </summary>
+    public int Shadow { get; }
 
     /// <summary>
     /// Where the title is: the full width, above the placeholders; empty without a title

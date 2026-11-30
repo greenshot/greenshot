@@ -756,4 +756,14 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Drag to make the columns or rows on both sides larger or smaller, double click to make them equal again (Alt+arrow on a placeholder)
     /// </summary>
     string DividerTooltip { get; }
+
+    /// <summary>
+    /// Shadow:
+    /// </summary>
+    string Shadow { get; }
+
+    /// <summary>
+    /// A soft shadow behind every image, to the bottom right
+    /// </summary>
+    string ShadowTooltip { get; }
 }

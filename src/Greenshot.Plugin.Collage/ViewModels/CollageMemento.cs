@@ -38,8 +38,9 @@ internal sealed class CollageState
     public CollageState(IReadOnlyList<CollageImageViewModel> images, IReadOnlyList<PlacementState> placements, string layout, int width, int height,
         int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes,
         CollageImageViewModel backgroundImage, string title = null, bool stepNumbers = false, IReadOnlyList<double> columnWeights = null,
-        IReadOnlyList<double> rowWeights = null)
+        IReadOnlyList<double> rowWeights = null, int shadow = 0)
     {
+        Shadow = shadow;
         ColumnWeights = columnWeights;
         RowWeights = rowWeights;
         Title = title;
@@ -101,6 +102,8 @@ internal sealed class CollageState
     public IReadOnlyList<double> ColumnWeights { get; }
 
     public IReadOnlyList<double> RowWeights { get; }
+
+    public int Shadow { get; }
 }
 
 /// <summary>

@@ -105,6 +105,8 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 10000 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
+- **Shadow**: a soft shadow behind every image, to the bottom right, in pixels (0 for none). It follows the shape of the image, an image
+  over another one shadows it. In the editor the shadow is part of the image element.
 - **Title**: a line of text in a band of its own above the placeholders, dark on a light background and white on a dark one or on a
   background image. It belongs to this collage only.
 - **Step numbers on the images**: every image shows its number in a circle in its top left corner, 1, 2, 3, ... over the placeholders
@@ -186,6 +188,7 @@ CornerRadius=0
 BackgroundColor=White
 OriginalSize=False
 StepNumbers=False
+Shadow=0
 ```
 
 ---

@@ -219,6 +219,7 @@ internal static class CollageFile
             Spacing = state.Spacing,
             Margin = state.Margin,
             CornerRadius = state.CornerRadius,
+            Shadow = state.Shadow,
             BackgroundColor = ToText(state.BackgroundColor),
             Title = state.Title,
             StepNumbers = state.StepNumbers,
@@ -424,7 +425,7 @@ internal static class CollageFile
             Math.Max(0, document.Spacing ?? current.Spacing), Math.Max(0, document.Margin ?? current.Margin), Math.Max(0, document.CornerRadius ?? current.CornerRadius),
             ParseDrawingColor(document.BackgroundColor, current.BackgroundColor), document.OriginalSize ?? current.OriginalSize, shapes, background,
             withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers,
-            document.ColumnWeights, document.RowWeights);
+            document.ColumnWeights, document.RowWeights, Math.Max(0, document.Shadow ?? current.Shadow));
     }
 
     private static int ClampSide(int? value, int fallback) => value is { } side ? Math.Max(CollageViewModel.MinSide, Math.Min(CollageRenderer.MaxSide, side)) : fallback;
@@ -521,6 +522,8 @@ internal sealed class CollageDocument
     public int? Margin { get; set; }
 
     public int? CornerRadius { get; set; }
+
+    public int? Shadow { get; set; }
 
     public string BackgroundColor { get; set; }
 
