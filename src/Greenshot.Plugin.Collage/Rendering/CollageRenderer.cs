@@ -50,23 +50,69 @@ internal static class CollageRenderer
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            context.DrawRectangle(new SolidColorBrush(collage.Background), null, new Rect(0, 0, collage.Width, collage.Height));
+            DrawBackground(context, collage);
             foreach (var placed in collage.Images)
             {
                 DrawImage(context, placed, collage, 0, 0);
             }
         }
 
-        return ToBitmap(visual, collage.Width, collage.Height, collage.Background.A == 255);
+        return ToBitmap(visual, collage.Width, collage.Height, IsOpaque(collage));
     }
 
     /// <summary>
-    /// Only the background, for the editor where every image is an element of its own. Filled by GDI+: drawing a plain color with WPF
-    /// (in software) took seconds for a large collage.
+    /// The background covers the collage: an opaque color, or a background image without transparency
+    /// </summary>
+    private static bool IsOpaque(CollageDefinition collage) =>
+        collage.Background.A == 255 || (collage.BackgroundImage != null && !HasAlpha(collage.BackgroundImage.Format));
+
+    /// <summary>
+    /// The color, and the background image over it: it covers the whole collage keeping its aspect ratio, cut at two sides
+    /// </summary>
+    private static void DrawBackground(DrawingContext context, CollageDefinition collage)
+    {
+        var area = new Rect(0, 0, collage.Width, collage.Height);
+        context.DrawRectangle(new SolidColorBrush(collage.Background), null, area);
+        var image = collage.BackgroundImage;
+        if (image == null || image.PixelWidth == 0 || image.PixelHeight == 0)
+        {
+            return;
+        }
+
+        context.PushClip(new RectangleGeometry(area));
+        context.DrawImage(image, CoverRect(image.PixelWidth, image.PixelHeight, collage.Width, collage.Height));
+        context.Pop();
+    }
+
+    /// <summary>
+    /// Where an image covers the area: as small as possible while covering it, centered (like UniformToFill)
+    /// </summary>
+    internal static Rect CoverRect(int imageWidth, int imageHeight, double width, double height)
+    {
+        double scale = Math.Max(width / imageWidth, height / imageHeight);
+        double coverWidth = imageWidth * scale;
+        double coverHeight = imageHeight * scale;
+        return new Rect((width - coverWidth) / 2, (height - coverHeight) / 2, coverWidth, coverHeight);
+    }
+
+    /// <summary>
+    /// Only the background, for the editor where every image is an element of its own. A plain color is filled by GDI+: drawing it
+    /// with WPF (in software) took seconds for a large collage.
     /// </summary>
     /// <returns>Bitmap, the caller owns it</returns>
     public static System.Drawing.Bitmap RenderBackground(CollageDefinition collage)
     {
+        if (collage.BackgroundImage != null)
+        {
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen())
+            {
+                DrawBackground(context, collage);
+            }
+
+            return ToBitmap(visual, collage.Width, collage.Height, IsOpaque(collage));
+        }
+
         var color = collage.Background;
         bool opaque = color.A == 255;
         var bitmap = new System.Drawing.Bitmap(collage.Width, collage.Height,
@@ -251,8 +297,10 @@ internal sealed class PlacedImage
 /// </summary>
 internal sealed class CollageDefinition
 {
-    public CollageDefinition(int width, int height, Color background, int cornerRadius, IReadOnlyList<PlacedImage> images)
+    /// <param name="backgroundImage">covers the collage over the background color, null for none</param>
+    public CollageDefinition(int width, int height, Color background, int cornerRadius, IReadOnlyList<PlacedImage> images, BitmapSource backgroundImage = null)
     {
+        BackgroundImage = backgroundImage;
         Width = Math.Max(1, Math.Min(width, CollageRenderer.MaxSide));
         Height = Math.Max(1, Math.Min(height, CollageRenderer.MaxSide));
         Background = background;
@@ -265,6 +313,8 @@ internal sealed class CollageDefinition
     public int Height { get; }
 
     public Color Background { get; }
+
+    public BitmapSource BackgroundImage { get; }
 
     public int CornerRadius { get; }
 

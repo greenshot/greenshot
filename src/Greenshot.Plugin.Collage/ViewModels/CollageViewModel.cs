@@ -26,6 +26,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Greenshot.Base.Interfaces.Drawing;
 using Greenshot.Base.Languages;
 using Greenshot.Plugin.Collage.Layouts;
@@ -338,6 +339,38 @@ public sealed class CollageViewModel : ObservableObject
         }
     }
 
+    private CollageImageData _backgroundImage;
+
+    /// <summary>
+    /// The image which covers the collage behind the images, null for none; only for this collage, it isn't kept in greenshot.ini
+    /// </summary>
+    internal CollageImageData BackgroundImage
+    {
+        get => _backgroundImage;
+        set
+        {
+            if (ReferenceEquals(_backgroundImage, value))
+            {
+                return;
+            }
+
+            RecordUndo();
+            _backgroundImage = value;
+            NotifyBackgroundImage();
+        }
+    }
+
+    private void NotifyBackgroundImage()
+    {
+        OnPropertyChanged(nameof(BackgroundImage));
+        OnPropertyChanged(nameof(BackgroundPreview));
+        OnPropertyChanged(nameof(HasBackgroundImage));
+    }
+
+    public BitmapSource BackgroundPreview => _backgroundImage?.Preview;
+
+    public bool HasBackgroundImage => _backgroundImage != null;
+
     public Brush BackgroundBrush
     {
         get
@@ -606,30 +639,58 @@ public sealed class CollageViewModel : ObservableObject
         SelectedImage = Images.Count == 0 ? null : Images[Math.Min(Math.Max(0, index), Images.Count - 1)];
     }
 
+    // The good orders of the smart layout, as the placements of every placeholder; pressing "Best order" again takes the next one
+    private List<List<CollagePlacement>> _bestOrders;
+    private string _bestOrdersKey;
+    private int _bestOrderIndex;
+
     /// <summary>
-    /// Smart layout: put the images into the order which fills the collage best (one undo step)
+    /// Smart layout: put the images into the order which fills the collage best; pressed again, the next good order (one undo step each)
     /// </summary>
     public void ArrangeBestOrder()
     {
-        if (!_selectedLayout.IsSmart || Cells.Count < 3)
+        if (!_selectedLayout.IsSmart || Cells.Count < 2)
         {
             return;
         }
 
-        var order = CollageSmartLayout.BestOrder(ImageRatios(), CollageWidth, CollageHeight, Margin, Spacing);
-        if (order.Select((image, index) => image == index).All(same => same))
+        var current = Enumerable.Range(0, Cells.Count).Select(PlacementAt).ToList();
+        // The same images (turned the same) at the same size: the orders found before are still good
+        string key = string.Join(",", current.Select(placement => placement == null ? "-" : $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(placement)}:{placement.Rotation}").OrderBy(part => part, StringComparer.Ordinal))
+            + $"|{CollageWidth}x{CollageHeight}|{Margin}|{Spacing}";
+        if (_bestOrders == null || key != _bestOrdersKey)
+        {
+            var orders = CollageSmartLayout.BestOrders(ImageRatios(), CollageWidth, CollageHeight, Margin, Spacing);
+            _bestOrders = orders.Select(order => order.Select(index => current[index]).ToList()).ToList();
+            _bestOrdersKey = key;
+            _bestOrderIndex = 0;
+        }
+        else
+        {
+            _bestOrderIndex = (_bestOrderIndex + 1) % _bestOrders.Count;
+        }
+
+        var next = _bestOrders[_bestOrderIndex];
+        if (next.SequenceEqual(current) && _bestOrders.Count > 1)
+        {
+            // Already in this order (e.g. the first press on an arrangement which is the best): take the next one
+            _bestOrderIndex = (_bestOrderIndex + 1) % _bestOrders.Count;
+            next = _bestOrders[_bestOrderIndex];
+        }
+
+        if (next.SequenceEqual(current))
         {
             return;
         }
 
         RecordUndo();
-        var current = Enumerable.Range(0, Cells.Count).Select(PlacementAt).ToList();
-        for (int i = 0; i < current.Count; i++)
+        for (int i = 0; i < next.Count; i++)
         {
-            SetPlacement(i, current[order[i]]);
+            SetPlacement(i, next[i]);
         }
 
         UpdateUse();
+        StatusText = string.Format(Texts.Get<ICollageLanguage>().BestOrderNumber, _bestOrderIndex + 1, _bestOrders.Count);
     }
 
     /// <summary>
@@ -657,7 +718,7 @@ public sealed class CollageViewModel : ObservableObject
             .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
                 cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape))
             .ToList();
-        return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed);
+        return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Image);
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
@@ -801,7 +862,7 @@ public sealed class CollageViewModel : ObservableObject
         Images.ToList(),
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
-        _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList());
+        _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage);
 
     /// <summary>
     /// Bring back the collage as it was, see <see cref="CollageMemento"/>
@@ -822,6 +883,8 @@ public sealed class CollageViewModel : ObservableObject
             _placements.AddRange(state.Placements.Select(placement => placement?.ToPlacement()));
             _shapes.Clear();
             _shapes.AddRange(state.Shapes);
+            _backgroundImage = state.BackgroundImage;
+            NotifyBackgroundImage();
             _selectedLayout = Layouts.FirstOrDefault(layout => layout.Id == state.Layout) ?? _selectedLayout;
             _configuration.Layout = _selectedLayout.Id;
             _configuration.Width = state.Width;

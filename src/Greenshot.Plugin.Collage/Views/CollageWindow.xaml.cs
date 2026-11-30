@@ -887,6 +887,35 @@ public partial class CollageWindow : Window
         }
     }
 
+    private void BackgroundImage_Click(object sender, RoutedEventArgs e)
+    {
+        string patterns = string.Join(";", CollageImages.SupportedExtensions().OrderBy(extension => extension).Select(extension => "*" + extension));
+        var files = FileDialogs.PickFilesToOpen(this, $"{CollageTexts.ImageFiles} ({patterns})|{patterns}", CollageTexts.ChooseBackgroundImageTooltip);
+        if (files is { Count: > 0 })
+        {
+            AsyncCommand.Run(() => SetBackgroundImageAsync(files[0]), "Set the background image of the collage");
+        }
+    }
+
+    private async Task SetBackgroundImageAsync(string path)
+    {
+        var (image, problem) = await LoadFileAsync(path);
+        if (image != null)
+        {
+            _viewModel.BackgroundImage = image;
+        }
+        else if (problem != null)
+        {
+            _viewModel.StatusText = problem;
+        }
+    }
+
+    private void RemoveBackgroundImage_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.BackgroundImage = null;
+        BackgroundImageButton.Focus();
+    }
+
     private void BorderColor_Click(object sender, RoutedEventArgs e)
     {
         var cell = _viewModel.SelectedCell;

@@ -87,11 +87,13 @@ namespace Greenshot.Tests.Collage
         }
     
         [Fact]
-        public void BestOrder_IsAnOrderOfAllImages_AndCoversAtLeastAsMuch()
+        public void BestOrders_AreOrdersOfAllImages_TheFirstCoversAtLeastAsMuch()
         {
             var ratios = new[] { 3.0, 3.0, 0.4, 1.0, 0.4, 3.0, 1.5 };
 
-            var order = CollageSmartLayout.BestOrder(ratios, 1600, 1000, 0, 0);
+            var orders = CollageSmartLayout.BestOrders(ratios, 1600, 1000, 0, 0);
+            Assert.True(orders.Count > 1);
+            var order = orders[0];
 
             Assert.Equal(Enumerable.Range(0, ratios.Length), order.OrderBy(index => index));
             double Covered(double[] r) => CollageSmartLayout.Calculate(r, 1600, 1000, 0, 0).Sum(rect => (double)rect.Width * rect.Height);

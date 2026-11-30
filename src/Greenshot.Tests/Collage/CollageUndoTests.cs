@@ -166,5 +166,37 @@ namespace Greenshot.Tests.Collage
             viewModel.Undo();
             Assert.Equal(0, viewModel.Cells[0].Rotation);
         }
+    
+        [Fact]
+        public void BackgroundImage_IsDrawn_AndCanBeRemovedAndUndone()
+        {
+            var viewModel = CreateViewModel(out _);
+            var background = Image("background", 40, 30);
+
+            viewModel.BackgroundImage = background;
+            Assert.True(viewModel.HasBackgroundImage);
+            Assert.Same(background.Image, viewModel.CreateDefinition().BackgroundImage);
+
+            viewModel.BackgroundImage = null;
+            Assert.Null(viewModel.CreateDefinition().BackgroundImage);
+            viewModel.Undo();
+            Assert.Same(background, viewModel.BackgroundImage);
+        }
+
+        [Fact]
+        public void BestOrder_PressedAgain_GivesAnotherOrder()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsSmart);
+            viewModel.AddImages(new[] { Image("a", 90, 30), Image("b", 20, 50), Image("c", 40, 40), Image("d", 60, 30), Image("e", 30, 60) });
+
+            viewModel.ArrangeBestOrder();
+            var first = viewModel.Cells.Select(cell => cell.Image).ToList();
+            viewModel.ArrangeBestOrder();
+            var second = viewModel.Cells.Select(cell => cell.Image).ToList();
+
+            Assert.NotEqual(first, second);
+            Assert.Equal(first.OrderBy(image => image.Name), second.OrderBy(image => image.Name));
+        }
     }
 }

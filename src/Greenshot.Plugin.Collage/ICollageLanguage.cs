@@ -258,9 +258,14 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string BestOrder { get; }
 
     /// <summary>
-    /// Put the images into the order which fills the collage best (can be undone)
+    /// Put the images into the order which fills the collage best; press again for the next good order (can be undone)
     /// </summary>
     string BestOrderTooltip { get; }
+
+    /// <summary>
+    /// Order {0} of {1}
+    /// </summary>
+    string BestOrderNumber { get; }
 
     /// <summary>
     /// Two side by side
@@ -486,6 +491,31 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Choose the background color
     /// </summary>
     string ChooseBackground { get; }
+
+    /// <summary>
+    /// Background image:
+    /// </summary>
+    string BackgroundImage { get; }
+
+    /// <summary>
+    /// Choose...
+    /// </summary>
+    string ChooseBackgroundImage { get; }
+
+    /// <summary>
+    /// Choose an image which covers the collage behind the images
+    /// </summary>
+    string ChooseBackgroundImageTooltip { get; }
+
+    /// <summary>
+    /// Remove
+    /// </summary>
+    string RemoveBackgroundImage { get; }
+
+    /// <summary>
+    /// Remove the background image, the background color shows again
+    /// </summary>
+    string RemoveBackgroundImageTooltip { get; }
 
     /// <summary>
     /// {0} px

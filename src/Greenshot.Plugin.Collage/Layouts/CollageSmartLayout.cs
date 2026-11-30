@@ -66,19 +66,25 @@ public static class CollageSmartLayout
     }
 
     /// <summary>
-    /// The order of the images which fills the collage best: changing places of two images as long as that makes it better, starting
-    /// from the current order and from the images sorted by their shape. Takes at most about a quarter second.
+    /// Good orders of the images, the best first: changing places of two images as long as that makes it better, starting from the
+    /// current order, from the images sorted by their shape and from shuffled orders. Orders which give the same arrangement (images of
+    /// the same shape changing places) count once. Takes at most about a quarter second.
     /// </summary>
-    /// <returns>for every placeholder the index of the image which goes there</returns>
-    public static IReadOnlyList<int> BestOrder(IReadOnlyList<double> aspectRatios, int width, int height, int margin, int spacing)
+    /// <param name="aspectRatios">width / height of every image</param>
+    /// <param name="width">width of the collage in pixels</param>
+    /// <param name="height">height of the collage in pixels</param>
+    /// <param name="margin">pixels around the images</param>
+    /// <param name="spacing">pixels between the images</param>
+    /// <param name="maxOrders">the number of orders to return at most</param>
+    /// <returns>orders, each with the index of the image for every placeholder</returns>
+    public static IReadOnlyList<IReadOnlyList<int>> BestOrders(IReadOnlyList<double> aspectRatios, int width, int height, int margin, int spacing, int maxOrders = 8)
     {
         if (aspectRatios == null) throw new ArgumentNullException(nameof(aspectRatios));
         int count = aspectRatios.Count;
         var identity = Enumerable.Range(0, count).ToArray();
-        if (count < 3)
+        if (count < 2)
         {
-            // Two images: both orders have the same shape
-            return identity;
+            return new[] { identity };
         }
 
         width = Math.Max(1, width);
@@ -88,8 +94,11 @@ public static class CollageSmartLayout
         double innerHeight = Math.Max(1, height - 2 * margin);
         var ratios = Clean(aspectRatios);
         double ScoreOf(int[] order) => Arrange(order.Select(index => ratios[index]).ToArray(), innerWidth, innerHeight, spacing).Score;
+        // The same shapes in the same order are the same arrangement
+        string ShapeKey(int[] order) => string.Join(";", order.Select(index => Math.Round(ratios[index], 2).ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        const int budget = 250;
         var byShape = identity.OrderBy(index => ratios[index]).ToArray();
         // Wide and tall images taking turns often fill a rectangle well
         var alternating = new int[count];
@@ -98,17 +107,30 @@ public static class CollageSmartLayout
             alternating[i] = i % 2 == 0 ? byShape[high--] : byShape[low++];
         }
 
-        int[] best = identity;
-        double bestScore = ScoreOf(identity);
-        foreach (var start in new[] { identity, byShape, alternating })
+        var found = new Dictionary<string, (int[] Order, double Score)>();
+        var starts = new List<int[]> { identity, byShape, alternating };
+        // Always the same shuffles: pressing the button again gives the same orders
+        var random = new Random(count);
+        int attempt = 0;
+        while (watch.ElapsedMilliseconds < budget && attempt < 64)
         {
-            var order = (int[])start.Clone();
-            double score = ReferenceEquals(start, identity) ? bestScore : ScoreOf(order);
+            int[] order;
+            if (attempt < starts.Count)
+            {
+                order = (int[])starts[attempt].Clone();
+            }
+            else
+            {
+                order = identity.OrderBy(_ => random.Next()).ToArray();
+            }
+
+            attempt++;
+            double score = ScoreOf(order);
             bool improved = true;
-            while (improved && watch.ElapsedMilliseconds < 250)
+            while (improved && watch.ElapsedMilliseconds < budget)
             {
                 improved = false;
-                for (int i = 0; i < count - 1 && watch.ElapsedMilliseconds < 250; i++)
+                for (int i = 0; i < count - 1 && watch.ElapsedMilliseconds < budget; i++)
                 {
                     for (int j = i + 1; j < count; j++)
                     {
@@ -127,14 +149,20 @@ public static class CollageSmartLayout
                 }
             }
 
-            if (score < bestScore - 1e-9)
+            string key = ShapeKey(order);
+            if (!found.TryGetValue(key, out var known) || score < known.Score)
             {
-                bestScore = score;
-                best = (int[])order.Clone();
+                found[key] = (order, score);
+            }
+
+            // Two or three images have only a few arrangements
+            if (count <= 3 && attempt >= 6)
+            {
+                break;
             }
         }
 
-        return best;
+        return found.Values.OrderBy(value => value.Score).Take(Math.Max(1, maxOrders)).Select(value => (IReadOnlyList<int>)value.Order).ToList();
     }
 
     /// <summary>

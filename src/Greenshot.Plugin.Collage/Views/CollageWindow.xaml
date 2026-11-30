@@ -158,7 +158,10 @@
                             Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}"
                             BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
                         <Grid Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Background="{Binding BackgroundBrush}">
+                              Background="{Binding BackgroundBrush}" ClipToBounds="True">
+                            <!-- The background image covers the collage, cut at two sides like in the result -->
+                            <Image Source="{Binding BackgroundPreview}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
                             <ListBox x:Name="CellList" ItemsSource="{Binding Cells}" SelectedItem="{Binding SelectedCell}" SelectionMode="Single"
                                      AutomationProperties.Name="{wpf:Text Collage.Placeholders}"
                                      AutomationProperties.HelpText="{wpf:Text Collage.PlaceholderHint}"
@@ -374,6 +377,7 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="{wpf:Text Collage.Look}" Style="{StaticResource HeadingTextStyle}"/>
                                     <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Spacing}" Target="{Binding ElementName=SpacingSlider}" Margin="0,6,8,0"/>
@@ -388,6 +392,13 @@
                                     <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="RadiusSlider" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="500"
                                             IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding CornerRadius}"/>
                                     <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding ValueText, ElementName=RadiusSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="5" Grid.Column="0" Content="{wpf:Text Collage.BackgroundImage}" Target="{Binding ElementName=BackgroundImageButton}" Margin="0,8,8,0"/>
+                                    <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button x:Name="BackgroundImageButton" Content="{wpf:Text Collage.ChooseBackgroundImage}" ToolTip="{wpf:Text Collage.ChooseBackgroundImageTooltip}"
+                                                Style="{StaticResource SecondaryButtonStyle}" Click="BackgroundImage_Click"/>
+                                        <Button Content="{wpf:Text Collage.RemoveBackgroundImage}" ToolTip="{wpf:Text Collage.RemoveBackgroundImageTooltip}" Margin="6,0,0,0"
+                                                Style="{StaticResource SecondaryButtonStyle}" IsEnabled="{Binding HasBackgroundImage}" Click="RemoveBackgroundImage_Click"/>
+                                    </StackPanel>
                                     <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.Background}" Target="{Binding ElementName=BackgroundButton}" Margin="0,8,8,0"/>
                                     <Button x:Name="BackgroundButton" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
                                             Style="{StaticResource SecondaryButtonStyle}"

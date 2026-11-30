@@ -36,8 +36,10 @@ namespace Greenshot.Plugin.Collage.ViewModels;
 internal sealed class CollageState
 {
     public CollageState(IReadOnlyList<CollageImageViewModel> images, IReadOnlyList<PlacementState> placements, string layout, int width, int height,
-        int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes)
+        int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes,
+        CollageImageData backgroundImage)
     {
+        BackgroundImage = backgroundImage;
         Shapes = shapes;
         Images = images;
         Placements = placements;
@@ -78,6 +80,8 @@ internal sealed class CollageState
     /// The shape of every placeholder by its number
     /// </summary>
     public IReadOnlyList<CollageShape> Shapes { get; }
+
+    public CollageImageData BackgroundImage { get; }
 }
 
 /// <summary>

@@ -80,7 +80,8 @@ placeholders are swapped; an image placed into a placeholder takes over the bord
   each in the shape of its image, so no image is cut and no placeholder has bars: the collage is cut again and again, side by side or
   above each other, and the cuts which fill the collage best are taken (images of similar size are preferred). What the images can't
   fill stays as background, equally on both sides. Swapping or turning images changes the arrangement. *Best order* (under the
-layouts, only with *Smart*) puts the images into the order which fills the collage best, once; it can be undone. The others have a fixed
+layouts, only with *Smart*) puts the images into the order which fills the collage best; pressed again it takes the next good order
+("Order 2 of 8"), and after the last one the best again. Every press can be undone. The others have a fixed
   number of placeholders.
   Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
 - **Size**: width and height in pixels (16 to 10000), a preset, or *Swap width and height*.
@@ -89,6 +90,8 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 10000 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
+- **Background image**: *Choose...* an image which covers the whole collage behind the images (keeping its aspect ratio, cut at two
+  sides), *Remove* shows the background color again. It belongs to this collage only and isn't kept in greenshot.ini.
 
 The layout, size and look are kept in greenshot.ini for the next collage.
 
