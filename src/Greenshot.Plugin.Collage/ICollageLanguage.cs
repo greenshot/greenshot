@@ -776,4 +776,19 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// The space around an image which doesn't fill its placeholder shows a blurred copy of it instead of the background
     /// </summary>
     string BlurredFillTooltip { get; }
+
+    /// <summary>
+    /// Before and after
+    /// </summary>
+    string LayoutBeforeAfter { get; }
+
+    /// <summary>
+    /// Before
+    /// </summary>
+    string LabelBefore { get; }
+
+    /// <summary>
+    /// After
+    /// </summary>
+    string LabelAfter { get; }
 }

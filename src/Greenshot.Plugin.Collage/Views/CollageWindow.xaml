@@ -292,7 +292,7 @@
                                                                     Visibility="{Binding HasCaption, Converter={StaticResource BooleanToVisibility}}">
                                                                 <Border Canvas.Left="{Binding CaptionBand.X}" Canvas.Top="{Binding CaptionBand.Y}"
                                                                         Width="{Binding CaptionBand.Width}" Height="{Binding CaptionBand.Height}" Background="#A0000000">
-                                                                    <TextBlock Text="{Binding Caption}" Foreground="White" FontFamily="Segoe UI" FontSize="{Binding CaptionFontSize}"
+                                                                    <TextBlock Text="{Binding DisplayCaption}" Foreground="White" FontFamily="Segoe UI" FontSize="{Binding CaptionFontSize}"
                                                                                TextAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0"/>
                                                                 </Border>
                                                             </Canvas>

@@ -154,6 +154,22 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
+        public void BeforeAfter_LabelsTheImages_AnOwnCaptionWins()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.Id == "before_after");
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            var texts = Greenshot.Base.Languages.Texts.Get<ICollageLanguage>();
+
+            var definition = viewModel.CreateDefinition();
+            Assert.Equal(texts.LabelBefore, definition.Images[0].Caption);
+            Assert.Equal(texts.LabelAfter, definition.Images[1].Caption);
+
+            viewModel.Cells[1].Caption = "Fixed";
+            Assert.Equal("Fixed", viewModel.CreateDefinition().Images[1].Caption);
+        }
+
+        [Fact]
         public void MovingASlider_IsOneUndoStep_UntilItIsSealed()
         {
             var viewModel = CreateViewModel(out var configuration);

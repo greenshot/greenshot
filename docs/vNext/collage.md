@@ -96,6 +96,8 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
 ("Order 2 of 8"), and after the last one the best again. Every press can be undone. The others have a fixed
   number of placeholders.
   Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
+- **Before and after**: two placeholders side by side, labeled *Before* and *After* (in the language of Greenshot). An own caption
+  replaces the label; delete the caption to bring the label back.
 - **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
   smaller; a double click makes them equal again; **Alt+arrow** on a placeholder moves the divider at its edge. Not with *Smart* (it
   follows the images) and not with 1:1 (the images decide). Another layout starts with equal columns and rows again.

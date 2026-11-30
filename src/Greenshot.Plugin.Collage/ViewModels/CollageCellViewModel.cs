@@ -150,6 +150,7 @@ public sealed class CollageCellViewModel : ObservableObject
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(HasImage));
             OnPropertyChanged(nameof(Caption));
+            OnPropertyChanged(nameof(DisplayCaption));
             OnPropertyChanged(nameof(HasStep));
             OnPropertyChanged(nameof(Preview));
             OnPropertyChanged(nameof(AccessibleName));
@@ -233,6 +234,7 @@ public sealed class CollageCellViewModel : ObservableObject
             OnChanging(nameof(Caption));
             _placement.Caption = caption;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(DisplayCaption));
             UpdateImageGeometry();
         }
     }
@@ -278,7 +280,33 @@ public sealed class CollageCellViewModel : ObservableObject
 
     public string StepText => _step.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
-    public bool HasCaption => _placement != null && CollageText.HasText(_placement.Caption);
+    public bool HasCaption => _placement != null && CollageText.HasText(DisplayCaption);
+
+    private string _label;
+
+    /// <summary>
+    /// The caption the layout gives the placeholder ("Before"), shown when the image has none; null for none
+    /// </summary>
+    internal string Label
+    {
+        get => _label;
+        set
+        {
+            if (string.Equals(_label, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _label = value;
+            OnPropertyChanged(nameof(DisplayCaption));
+            OnPropertyChanged(nameof(HasCaption));
+        }
+    }
+
+    /// <summary>
+    /// What is shown: the caption of the image, else the one of the layout
+    /// </summary>
+    public string DisplayCaption => CollageText.HasText(_placement?.Caption) ? _placement.Caption : _label;
 
     /// <summary>
     /// The band of the caption relative to the placeholder in pixels of the preview

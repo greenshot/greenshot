@@ -55,6 +55,7 @@ public sealed class CollageLayoutViewModel : ObservableObject
         ["grid_3x2"] = texts => texts.LayoutGrid3x2,
         ["one_center_six_around"] = texts => texts.LayoutOneCenterSixAround,
         ["grid_3x3"] = texts => texts.LayoutGrid3x3,
+        [CollageLayouts.BeforeAfterId] = texts => texts.LayoutBeforeAfter,
     };
 
     private IReadOnlyList<Rect> _tiles = Array.Empty<Rect>();

@@ -60,7 +60,34 @@ public static class CollageLayouts
             new CollageCell(1, 0, 2), new CollageCell(1, 3, 2)
         }),
         CollageLayout.Grid("grid_3x3", 3, 3),
+        CollageLayout.Grid(BeforeAfterId, 2, 1),
     };
+
+    /// <summary>
+    /// Two side by side with the captions "Before" and "After"
+    /// </summary>
+    public const string BeforeAfterId = "before_after";
+
+    /// <summary>
+    /// The caption a layout gives a placeholder when its image has none ("Before" and "After"), null for none
+    /// </summary>
+    /// <param name="id">id of the layout</param>
+    /// <param name="index">number of the placeholder, from 0</param>
+    /// <param name="texts">the language</param>
+    internal static string LabelFor(string id, int index, ICollageLanguage texts)
+    {
+        if (texts == null || !string.Equals(id, BeforeAfterId, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return index switch
+        {
+            0 => texts.LabelBefore,
+            1 => texts.LabelAfter,
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// The ids of all layouts, the automatic one first

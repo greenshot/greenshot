@@ -922,7 +922,7 @@ public sealed class CollageViewModel : ObservableObject
         var color = _configuration.BackgroundColor;
         var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
             .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
-                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.Placement.Caption, cell.Step,
+                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.DisplayCaption, cell.Step,
                 _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null))
             .ToList();
         return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
@@ -1234,8 +1234,10 @@ public sealed class CollageViewModel : ObservableObject
         var rects = smart
             ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, height, Margin, Spacing)
             : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
+        var texts = Texts.Get<ICollageLanguage>();
         for (int i = 0; i < Cells.Count && i < rects.Count; i++)
         {
+            Cells[i].Label = CollageLayouts.LabelFor(_selectedLayout.Id, i, texts);
             var rect = rects[i];
             Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill);
         }
