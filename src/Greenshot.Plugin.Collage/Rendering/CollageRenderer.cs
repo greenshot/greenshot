@@ -209,13 +209,15 @@ internal static class CollageRenderer
             return null;
         }
 
+        // A tilted image takes the space of its tilted outline
+        var outline = placed.Rotation is { } rotation ? rotation.TransformBounds(visible) : visible;
         // With a shadow the element is larger than the image, the shadow is part of it
         int extent = ShadowExtent(collage.Shadow);
-        int left = (int)Math.Floor(visible.X) - extent;
-        int top = (int)Math.Floor(visible.Y) - extent;
-        int right = (int)Math.Ceiling(visible.Right) + extent;
-        int bottom = (int)Math.Ceiling(visible.Bottom) + extent;
-        bounds = visible.IsEmpty ? Int32Rect.Empty : new Int32Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        int left = (int)Math.Floor(outline.X) - extent;
+        int top = (int)Math.Floor(outline.Y) - extent;
+        int right = (int)Math.Ceiling(outline.Right) + extent;
+        int bottom = (int)Math.Ceiling(outline.Bottom) + extent;
+        bounds = new Int32Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
         if (bounds.Width == 0 || bounds.Height == 0)
         {
             return null;
@@ -229,18 +231,17 @@ internal static class CollageRenderer
 
         using (var context = visual.RenderOpen())
         {
-            // The texts are elements of their own in the editor
-            DrawImage(context, placed, collage, -left, -top, withTexts: false);
+            // The texts are elements of their own in the editor, on a tilted image they are tilted with it
+            DrawImage(context, placed, collage, -left, -top, withTexts: placed.Rotation != null);
         }
 
         // Fitted images are not always on whole pixels: the edge pixels are partly transparent then, also without rounded corners
-        bool opaque = extent == 0 && (placed.BlurredFill != null || !HasAlpha(placed.Image.Format)) && placed.Shape == CollageShape.Rectangle && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
+        bool opaque = extent == 0 && (placed.BlurredFill != null || !HasAlpha(placed.Image.Format)) && placed.Rotation == null && placed.Shape == CollageShape.Rectangle && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
         return ToBitmap(visual, bounds.Width, bounds.Height, opaque);
     }
 
     private static void DrawImage(DrawingContext context, PlacedImage placed, CollageDefinition collage, double offsetX, double offsetY, bool withTexts)
     {
-        var image = placed.Image;
         var destination = placed.Placed;
         // The outline: the visible part of the image, or the whole placeholder with the blurred fill around the image
         var visible = placed.Outline;
@@ -249,8 +250,26 @@ internal static class CollageRenderer
             return;
         }
 
+        if (placed.Rotation is { } rotation)
+        {
+            // Tilted around the center of its placeholder, with everything on it
+            var transform = new TransformGroup();
+            transform.Children.Add(rotation);
+            transform.Children.Add(new TranslateTransform(offsetX, offsetY));
+            context.PushTransform(transform);
+            DrawImageCore(context, placed, collage, destination, visible, withTexts);
+            context.Pop();
+            return;
+        }
+
         destination.Offset(offsetX, offsetY);
         visible.Offset(offsetX, offsetY);
+        DrawImageCore(context, placed, collage, destination, visible, withTexts);
+    }
+
+    private static void DrawImageCore(DrawingContext context, PlacedImage placed, CollageDefinition collage, Rect destination, Rect visible, bool withTexts)
+    {
+        var image = placed.Image;
         var shape = CollageShapes.Create(placed.Shape, visible, CollageGeometry.ClampRadius(collage.CornerRadius, visible));
         context.PushClip(shape);
         if (placed.BlurredFill is { } fill)
@@ -376,9 +395,19 @@ internal sealed class PlacedImage
     /// <param name="shape">the shape the visible part is cut to</param>
     /// <param name="caption">the text on the bottom of the image, null for none</param>
     /// <param name="step">the step number on the top left corner, 0 for none</param>
+    /// <param name="blurredFill">fills the space around the image in its placeholder, null for none</param>
+    /// <param name="angle">tilted clockwise around the center of the placeholder in degrees (free layout)</param>
     public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default,
-        CollageShape shape = CollageShape.Rectangle, string caption = null, int step = 0, BitmapSource blurredFill = null)
+        CollageShape shape = CollageShape.Rectangle, string caption = null, int step = 0, BitmapSource blurredFill = null, double angle = 0)
     {
+        Angle = Layouts.CollageFrame.NormalizeAngle(angle);
+        if (Math.Abs(Angle) > 0.001)
+        {
+            var rotation = new RotateTransform(Angle, cell.X + cell.Width / 2d, cell.Y + cell.Height / 2d);
+            rotation.Freeze();
+            Rotation = rotation;
+        }
+
         BlurredFill = blurredFill;
         Caption = caption;
         Step = Math.Max(0, step);
@@ -392,6 +421,16 @@ internal sealed class PlacedImage
     }
 
     public Int32Rect Cell { get; }
+
+    /// <summary>
+    /// Tilted clockwise in degrees, 0 for not tilted
+    /// </summary>
+    public double Angle { get; }
+
+    /// <summary>
+    /// The tilt around the center of the placeholder, null when not tilted
+    /// </summary>
+    public RotateTransform Rotation { get; }
 
     public BitmapSource Image { get; }
 

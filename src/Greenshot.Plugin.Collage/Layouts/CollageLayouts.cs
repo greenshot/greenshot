@@ -41,6 +41,11 @@ public static class CollageLayouts
     public const string SmartId = "smart";
 
     /// <summary>
+    /// The id of the layout in which every image can be moved, resized, tilted and put over the others, see <see cref="CollageFrame"/>
+    /// </summary>
+    public const string FreeformId = "freeform";
+
+    /// <summary>
     /// The fixed layouts, ids are stored in greenshot.ini: never change one
     /// </summary>
     public static IReadOnlyList<CollageLayout> Fixed { get; } = new List<CollageLayout>
@@ -92,7 +97,7 @@ public static class CollageLayouts
     /// <summary>
     /// The ids of all layouts, the automatic one first
     /// </summary>
-    public static IEnumerable<string> Ids => new[] { SmartId, AutoId }.Concat(Fixed.Select(layout => layout.Id));
+    public static IEnumerable<string> Ids => new[] { SmartId, AutoId, FreeformId }.Concat(Fixed.Select(layout => layout.Id));
 
     /// <summary>
     /// The layout with the id; the automatic one for an unknown id (e.g. an old greenshot.ini)

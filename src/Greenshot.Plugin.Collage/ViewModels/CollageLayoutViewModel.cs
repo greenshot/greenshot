@@ -44,6 +44,7 @@ public sealed class CollageLayoutViewModel : ObservableObject
     {
         [CollageLayouts.AutoId] = texts => texts.LayoutAuto,
         [CollageLayouts.SmartId] = texts => texts.LayoutSmart,
+        [CollageLayouts.FreeformId] = texts => texts.LayoutFreeform,
         ["two_columns"] = texts => texts.LayoutTwoColumns,
         ["two_rows"] = texts => texts.LayoutTwoRows,
         ["three_columns"] = texts => texts.LayoutThreeColumns,
@@ -58,10 +59,15 @@ public sealed class CollageLayoutViewModel : ObservableObject
         [CollageLayouts.BeforeAfterId] = texts => texts.LayoutBeforeAfter,
     };
 
-    private IReadOnlyList<Rect> _tiles = Array.Empty<Rect>();
+    private IReadOnlyList<LayoutTile> _tiles = Array.Empty<LayoutTile>();
 
     // Landscape and portrait photos and a square: shows what the smart layout does before there are images
     private static readonly double[] SampleRatios = { 1.5, 0.75, 1, 1.5, 0.67 };
+
+    private static readonly CollageFrame[] FreeformSample =
+    {
+        new(0.3, 0.38, 0.62, -8), new(0.7, 0.4, 0.62, 6), new(0.5, 0.68, 0.62, -2)
+    };
 
     internal CollageLayoutViewModel(string id)
     {
@@ -78,16 +84,21 @@ public sealed class CollageLayoutViewModel : ObservableObject
     public bool IsSmart => string.Equals(Id, CollageLayouts.SmartId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Every image has a placeholder: the automatic and the smart layout
+    /// Every image can be moved, resized and tilted freely
     /// </summary>
-    public bool GrowsWithImages => IsAuto || IsSmart;
+    public bool IsFreeform => string.Equals(Id, CollageLayouts.FreeformId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every image has a placeholder: the automatic, the smart and the free layout
+    /// </summary>
+    public bool GrowsWithImages => IsAuto || IsSmart || IsFreeform;
 
     public string Name => Names.TryGetValue(Id, out var name) ? name(Texts.Get<ICollageLanguage>()) : Id;
 
     /// <summary>
     /// The placeholders in the drawing of the layout
     /// </summary>
-    public IReadOnlyList<Rect> Tiles
+    public IReadOnlyList<LayoutTile> Tiles
     {
         get => _tiles;
         private set => SetField(ref _tiles, value);
@@ -118,11 +129,22 @@ public sealed class CollageLayoutViewModel : ObservableObject
         // Centered in the drawing
         double left = Math.Round((TileWidth - tilesWidth) / 2);
         double top = Math.Round((TileHeight - tilesHeight) / 2);
+        if (IsFreeform)
+        {
+            // Three tilted images over each other, whatever the images are
+            var area = new Int32Rect(0, 0, tilesWidth, tilesHeight);
+            Tiles = FreeformSample
+                .Select(frame => (Frame: frame, Rect: frame.ToRect(1.4, area)))
+                .Select(tile => new LayoutTile(left + tile.Rect.X, top + tile.Rect.Y, tile.Rect.Width, tile.Rect.Height, tile.Frame.Angle))
+                .ToList();
+            return;
+        }
+
         var rects = IsSmart
             ? CollageSmartLayout.Calculate(imageRatios.Count > 0 ? imageRatios : SampleRatios, tilesWidth, tilesHeight, 0, 2)
             : CollageGeometry.Calculate(layout, tilesWidth, tilesHeight, 0, 2);
         Tiles = rects
-            .Select(rect => new Rect(left + rect.X, top + rect.Y, rect.Width, rect.Height))
+            .Select(rect => new LayoutTile(left + rect.X, top + rect.Y, rect.Width, rect.Height))
             .ToList();
     }
 
@@ -132,4 +154,29 @@ public sealed class CollageLayoutViewModel : ObservableObject
     internal void UpdateName() => OnPropertyChanged(nameof(Name));
 
     public override string ToString() => Name;
+}
+
+/// <summary>
+/// A placeholder in the drawing of a layout, tilted around its center
+/// </summary>
+public sealed class LayoutTile
+{
+    internal LayoutTile(double x, double y, double width, double height, double angle = 0)
+    {
+        X = x;
+        Y = y;
+        Width = width;
+        Height = height;
+        Angle = angle;
+    }
+
+    public double X { get; }
+
+    public double Y { get; }
+
+    public double Width { get; }
+
+    public double Height { get; }
+
+    public double Angle { get; }
 }

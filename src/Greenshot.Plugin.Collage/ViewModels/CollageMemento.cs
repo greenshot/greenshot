@@ -25,6 +25,7 @@ using System.Drawing;
 using System.Windows;
 using Greenshot.Base.Interfaces.Drawing;
 using Greenshot.Plugin.Collage.Rendering;
+using Greenshot.Plugin.Collage.Layouts;
 using MediaColor = System.Windows.Media.Color;
 
 namespace Greenshot.Plugin.Collage.ViewModels;
@@ -38,8 +39,9 @@ internal sealed class CollageState
     public CollageState(IReadOnlyList<CollageImageViewModel> images, IReadOnlyList<PlacementState> placements, string layout, int width, int height,
         int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes,
         CollageImageViewModel backgroundImage, string title = null, bool stepNumbers = false, IReadOnlyList<double> columnWeights = null,
-        IReadOnlyList<double> rowWeights = null, int shadow = 0, bool blurredFill = false)
+        IReadOnlyList<double> rowWeights = null, int shadow = 0, bool blurredFill = false, IReadOnlyList<CollageFrame?> frames = null)
     {
+        Frames = frames ?? Array.Empty<CollageFrame?>();
         BlurredFill = blurredFill;
         Shadow = shadow;
         ColumnWeights = columnWeights;
@@ -107,6 +109,11 @@ internal sealed class CollageState
     public int Shadow { get; }
 
     public bool BlurredFill { get; }
+
+    /// <summary>
+    /// Free layout: where every image is, by the number of its placeholder; null for one which wasn't moved
+    /// </summary>
+    public IReadOnlyList<CollageFrame?> Frames { get; }
 }
 
 /// <summary>

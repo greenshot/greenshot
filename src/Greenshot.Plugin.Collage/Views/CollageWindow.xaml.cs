@@ -404,6 +404,12 @@ public partial class CollageWindow : Window
             return;
         }
 
+        if (cell.IsFreeform && !IsOnSwapGrip(e.OriginalSource))
+        {
+            StartFrameDrag(cell, e);
+            return;
+        }
+
         if (!IsOnSwapGrip(e.OriginalSource) && cell.CanMoveImage)
         {
             // An image with space around it, or larger than its placeholder, is moved with the mouse
@@ -425,6 +431,13 @@ public partial class CollageWindow : Window
     {
         if (e.LeftButton != MouseButtonState.Pressed)
         {
+            return;
+        }
+
+        if (_frameCell != null)
+        {
+            DragFrame(e.GetPosition(CellList));
+            e.Handled = true;
             return;
         }
 
@@ -463,9 +476,10 @@ public partial class CollageWindow : Window
     private void CellList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         _pressedCell = null;
-        if (_movingCell != null)
+        if (_movingCell != null || _frameCell != null)
         {
             _movingCell = null;
+            _frameCell = null;
             CellList.ReleaseMouseCapture();
             e.Handled = true;
         }
@@ -531,7 +545,151 @@ public partial class CollageWindow : Window
 
     #endregion
 
-    private void CellList_LostMouseCapture(object sender, MouseEventArgs e) => _movingCell = null;
+    private void CellList_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        _movingCell = null;
+        _frameCell = null;
+    }
+
+    #region free layout
+
+    private enum FrameDrag
+    {
+        Move,
+        Resize,
+        Tilt
+    }
+
+    // The image of the free layout which is dragged, and how
+    private CollageCellViewModel _frameCell;
+    private FrameDrag _frameDrag;
+    private Point _frameLast;
+    private double _tiltStart;
+    private double _tiltMouseStart;
+
+    /// <summary>
+    /// The angle of the point around the center of the placeholder, in degrees, clockwise from the right
+    /// </summary>
+    private static double AngleAround(CollageCellViewModel cell, Point position) =>
+        Math.Atan2(position.Y - (cell.Top + cell.Height / 2), position.X - (cell.Left + cell.Width / 2)) * 180 / Math.PI;
+
+    private static double DistanceToCenter(CollageCellViewModel cell, Point position) =>
+        (position - new Point(cell.Left + cell.Width / 2, cell.Top + cell.Height / 2)).Length;
+
+    /// <summary>
+    /// The image of the free layout is dragged: the corner resizes it, the round handle tilts it, anywhere else moves it
+    /// </summary>
+    private void StartFrameDrag(CollageCellViewModel cell, MouseButtonEventArgs e)
+    {
+        _frameCell = cell;
+        _frameLast = e.GetPosition(CellList);
+        _frameDrag = IsOnTagged(e.OriginalSource, "ResizeGrip") ? FrameDrag.Resize
+            : IsOnTagged(e.OriginalSource, "TiltGrip") ? FrameDrag.Tilt
+            : FrameDrag.Move;
+        _tiltStart = cell.Angle;
+        _tiltMouseStart = AngleAround(cell, _frameLast);
+        // A new drag is an undo step of its own
+        _viewModel.SealUndo();
+        FocusCell(cell);
+        CellList.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void DragFrame(Point position)
+    {
+        var cell = _frameCell;
+        double scale = _viewModel.PreviewScale;
+        if (scale <= 0)
+        {
+            return;
+        }
+
+        switch (_frameDrag)
+        {
+            case FrameDrag.Move:
+                _viewModel.MoveFrame(cell, (position - _frameLast) / scale);
+                break;
+            case FrameDrag.Resize:
+                double before = DistanceToCenter(cell, _frameLast);
+                double after = DistanceToCenter(cell, position);
+                if (before < 2 || after < 2)
+                {
+                    // Too near the center to tell the size
+                    return;
+                }
+
+                _viewModel.ResizeFrame(cell, after / before);
+                break;
+            case FrameDrag.Tilt:
+                double angle = _tiltStart + AngleAround(cell, position) - _tiltMouseStart;
+                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+                {
+                    // Shift: in steps of 15 degrees
+                    angle = Math.Round(angle / 15) * 15;
+                }
+
+                _viewModel.TiltFrame(cell, angle - cell.Angle);
+                break;
+        }
+
+        _frameLast = position;
+    }
+
+    /// <summary>
+    /// The keys of the free layout on a placeholder: Alt+arrow moves the image, Alt+plus and Alt+minus resize it, Alt+comma and Alt+period
+    /// tilt it, Page Up and Page Down put it over or under the others
+    /// </summary>
+    /// <returns>the key was used</returns>
+    private bool FreeformKey(CollageCellViewModel cell, KeyEventArgs e, double step)
+    {
+        var modifiers = Keyboard.Modifiers;
+        if (e.Key == Key.System && modifiers == ModifierKeys.Alt)
+        {
+            switch (e.SystemKey)
+            {
+                case Key.Left:
+                    _viewModel.MoveFrame(cell, new Vector(-step, 0));
+                    return true;
+                case Key.Right:
+                    _viewModel.MoveFrame(cell, new Vector(step, 0));
+                    return true;
+                case Key.Up:
+                    _viewModel.MoveFrame(cell, new Vector(0, -step));
+                    return true;
+                case Key.Down:
+                    _viewModel.MoveFrame(cell, new Vector(0, step));
+                    return true;
+                case Key.OemPlus or Key.Add:
+                    _viewModel.ResizeFrame(cell, 1.05);
+                    return true;
+                case Key.OemMinus or Key.Subtract:
+                    _viewModel.ResizeFrame(cell, 1 / 1.05);
+                    return true;
+                case Key.OemComma:
+                    _viewModel.TiltFrame(cell, -1);
+                    return true;
+                case Key.OemPeriod:
+                    _viewModel.TiltFrame(cell, 1);
+                    return true;
+            }
+
+            return false;
+        }
+
+        if (modifiers == ModifierKeys.None && e.Key is Key.PageUp or Key.PageDown)
+        {
+            FocusCell(_viewModel.MoveToLayer(cell, e.Key == Key.PageUp));
+            return true;
+        }
+
+        return false;
+    }
+
+    private void BringToFront_Click(object sender, RoutedEventArgs e) => FocusCell(_viewModel.MoveToLayer(_viewModel.SelectedCell, toFront: true));
+
+    private void SendToBack_Click(object sender, RoutedEventArgs e) => FocusCell(_viewModel.MoveToLayer(_viewModel.SelectedCell, toFront: false));
+
+    #endregion
 
     /// <summary>
     /// The wheel zooms the image of the placeholder under the mouse, the point under the mouse stays there
@@ -562,6 +720,11 @@ public partial class CollageWindow : Window
         var modifiers = Keyboard.Modifiers;
         double step = cell.Scale > 0 ? MoveStep / cell.Scale : MoveStep;
         e.Handled = true;
+        if (cell.IsFreeform && FreeformKey(cell, e, step))
+        {
+            return;
+        }
+
         // Alt+arrow moves the divider at the edge of the placeholder (Alt keys come as system keys)
         if (e.Key == Key.System && modifiers == ModifierKeys.Alt && e.SystemKey is Key.Left or Key.Right or Key.Up or Key.Down)
         {
@@ -678,6 +841,12 @@ public partial class CollageWindow : Window
         menu.Items.Add(ThemedMenu.CreateSeparator());
         AddMenuItem(menu, texts.SwapPrevious, _viewModel.Neighbour(cell, -1) != null, () => SwapWith(cell, -1));
         AddMenuItem(menu, texts.SwapNext, _viewModel.Neighbour(cell, 1) != null, () => SwapWith(cell, 1));
+        if (cell.IsFreeform)
+        {
+            menu.Items.Add(ThemedMenu.CreateSeparator());
+            AddMenuItem(menu, texts.BringToFront, cell.Index < _viewModel.Cells.Count - 1, () => FocusCell(_viewModel.MoveToLayer(cell, toFront: true)));
+            AddMenuItem(menu, texts.SendToBack, cell.Index > 0, () => FocusCell(_viewModel.MoveToLayer(cell, toFront: false)));
+        }
         menu.PlacementTarget = CellList.ItemContainerGenerator.ContainerFromItem(cell) as UIElement ?? CellList;
         menu.IsOpen = true;
     }

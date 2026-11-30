@@ -21,6 +21,7 @@
 
 using System.IO;
 using System.Linq;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Greenshot.Plugin.Collage;
@@ -142,6 +143,26 @@ namespace Greenshot.Tests.Collage
         public void SafeName_IsAFileName(string name, string expected)
         {
             Assert.Equal(expected, CollageFile.SafeName(name));
+        }
+            [Fact]
+        public void Freeform_FramesAreSaved_AndOpenedAgain()
+        {
+            var original = CreateViewModel("freeform");
+            original.AddImages(new[] { Image("a", 40, 30, 10), Image("b", 30, 40, 200) });
+            original.MoveFrame(original.Cells[1], new Vector(25, -10));
+            original.Cells[1].Tilt = -20;
+
+            using var stream = new MemoryStream();
+            CollageFile.WriteCollage(stream, original.CaptureState());
+            stream.Position = 0;
+            var opened = CreateViewModel("grid_2x2");
+            opened.ApplyFile(CollageFile.ReadCollage(stream, "test.zip"));
+
+            Assert.True(opened.IsFreeform);
+            Assert.Equal(original.Cells[1].Rect, opened.Cells[1].Rect);
+            Assert.Equal(-20, opened.Cells[1].Angle, 3);
+            // Not moved: where the free layout puts it
+            Assert.Equal(original.Cells[0].Rect, opened.Cells[0].Rect);
         }
     }
 }

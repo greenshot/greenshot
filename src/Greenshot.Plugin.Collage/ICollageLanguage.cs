@@ -791,4 +791,74 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// After
     /// </summary>
     string LabelAfter { get; }
+
+    /// <summary>
+    /// Free: move, resize and tilt every image
+    /// </summary>
+    string LayoutFreeform { get; }
+
+    /// <summary>
+    /// Drag an image to move it, its corner to resize it and the round handle to tilt it. Images can lie over each other.
+    /// </summary>
+    string FreeformHint { get; }
+
+    /// <summary>
+    /// Size:
+    /// </summary>
+    string FrameSize { get; }
+
+    /// <summary>
+    /// How large the image is, compared to the shorter side of the collage (Alt+plus, Alt+minus)
+    /// </summary>
+    string FrameSizeTooltip { get; }
+
+    /// <summary>
+    /// {0} %
+    /// </summary>
+    string Percent { get; }
+
+    /// <summary>
+    /// Tilt:
+    /// </summary>
+    string Tilt { get; }
+
+    /// <summary>
+    /// Tilt the image, in degrees (Alt+, and Alt+.)
+    /// </summary>
+    string TiltTooltip { get; }
+
+    /// <summary>
+    /// {0}°
+    /// </summary>
+    string Degrees { get; }
+
+    /// <summary>
+    /// Bring to front
+    /// </summary>
+    string BringToFront { get; }
+
+    /// <summary>
+    /// Send to back
+    /// </summary>
+    string SendToBack { get; }
+
+    /// <summary>
+    /// Put the image over all others (Page Up)
+    /// </summary>
+    string BringToFrontTooltip { get; }
+
+    /// <summary>
+    /// Put the image under all others (Page Down)
+    /// </summary>
+    string SendToBackTooltip { get; }
+
+    /// <summary>
+    /// Drag to resize the image
+    /// </summary>
+    string ResizeHandle { get; }
+
+    /// <summary>
+    /// Drag to tilt the image
+    /// </summary>
+    string TiltHandle { get; }
 }

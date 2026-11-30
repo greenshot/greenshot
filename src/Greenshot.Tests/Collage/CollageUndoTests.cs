@@ -322,5 +322,65 @@ namespace Greenshot.Tests.Collage
             Assert.NotEqual(first, second);
             Assert.Equal(first.OrderBy(image => image.Name), second.OrderBy(image => image.Name));
         }
+            [Fact]
+        public void Freeform_ImagesAreMovedResizedAndTilted_LayersKeepTheirPlace_AllCanBeUndone()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+            viewModel.AddImages(new[] { Image("a", 80, 40), Image("b", 40, 40), Image("c", 40, 80) });
+            Assert.Equal(3, viewModel.Cells.Count);
+            var a = viewModel.Cells[0];
+            Assert.True(a.IsFreeform);
+            // In the shape of its image, slightly tilted
+            Assert.Equal(2, a.Rect.Width / (double)a.Rect.Height, 1);
+            Assert.NotEqual(0, a.Angle);
+            var start = a.Rect;
+
+            viewModel.MoveFrame(a, new Vector(30, 0));
+            viewModel.MoveFrame(a, new Vector(20, 0));
+            Assert.InRange(a.Rect.X, start.X + 49, start.X + 51);
+            a.Tilt = 30;
+            Assert.Equal(30, a.Angle, 3);
+            viewModel.ResizeFrame(a, 2);
+            Assert.InRange(a.Rect.Width, start.Width * 2 - 2, start.Width * 2 + 2);
+            Assert.Equal(30, viewModel.CreateDefinition().Images[0].Angle, 3);
+
+            // One step: the frame of the same image changed one after the other
+            viewModel.Undo();
+            Assert.Equal(start, a.Rect);
+
+            viewModel.SealUndo();
+            viewModel.MoveFrame(a, new Vector(10, 10));
+            var moved = a.Rect;
+            var top = viewModel.MoveToLayer(a, toFront: true);
+            Assert.Equal(2, top.Index);
+            Assert.Equal("a", top.Image.Name);
+            Assert.Equal(moved, top.Rect);
+            // The others stay where they were
+            Assert.Equal("b", viewModel.Cells[0].Image.Name);
+
+            viewModel.Remove(viewModel.Images.Single(image => image.Name == "b"));
+            Assert.Equal(2, viewModel.Cells.Count);
+            Assert.Equal(moved, viewModel.Cells[1].Rect);
+
+            viewModel.Undo();
+            viewModel.Undo();
+            Assert.Equal("a", viewModel.Cells[0].Image.Name);
+            Assert.Equal(moved, viewModel.Cells[0].Rect);
+        }
+
+        [Fact]
+        public void Freeform_HasNoDividers_AndIgnoresOriginalSize()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            viewModel.AddImages(new[] { Image("a", 80, 40), Image("b", 40, 40) });
+            viewModel.OriginalSize = true;
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+
+            Assert.Empty(viewModel.Dividers);
+            Assert.True(viewModel.IsSizeEditable);
+            Assert.False(viewModel.CanUseOriginalSize);
+            Assert.Equal(configuration.Width, viewModel.CollageWidth);
+        }
     }
 }

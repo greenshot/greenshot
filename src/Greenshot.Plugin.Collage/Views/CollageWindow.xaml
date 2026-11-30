@@ -260,7 +260,11 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="ListBoxItem">
-                                                    <Grid Background="Transparent">
+                                                    <!-- Tilted around its center in the free layout -->
+                                                    <Grid Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                                                        <Grid.RenderTransform>
+                                                            <RotateTransform Angle="{Binding Angle}"/>
+                                                        </Grid.RenderTransform>
                                                         <!-- Empty: a dashed frame with a hint -->
                                                         <Rectangle x:Name="EmptyFrame" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="4" RadiusY="4"
                                                                    Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"
@@ -320,6 +324,17 @@
                                                         <!-- Selected, or a drag is over it -->
                                                         <Rectangle x:Name="SelectionFrame" StrokeThickness="3" Visibility="Collapsed" IsHitTestVisible="False"
                                                                    Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"/>
+                                                        <!-- Free layout, selected: the corner resizes, the round handle tilts (the keyboard has Alt+plus/minus, Alt+comma/period) -->
+                                                        <Rectangle x:Name="ResizeGrip" Tag="ResizeGrip" Width="12" Height="12" Margin="0,0,-6,-6" Cursor="SizeNWSE"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" StrokeThickness="1.5"
+                                                                   ToolTip="{wpf:Text Collage.ResizeHandle}"
+                                                                   Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
+                                                                   Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"/>
+                                                        <Ellipse x:Name="TiltGrip" Tag="TiltGrip" Width="14" Height="14" Margin="-7,-7,0,0" Cursor="Hand"
+                                                                 HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" StrokeThickness="1.5"
+                                                                 ToolTip="{wpf:Text Collage.TiltHandle}"
+                                                                 Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
+                                                                 Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"/>
                                                     </Grid>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsSelected" Value="True">
@@ -332,6 +347,18 @@
                                                         <DataTrigger Binding="{Binding CanMoveImage}" Value="True">
                                                             <Setter Property="Cursor" Value="Hand"/>
                                                         </DataTrigger>
+                                                        <!-- The free layout: the whole image is moved -->
+                                                        <DataTrigger Binding="{Binding IsFreeform}" Value="True">
+                                                            <Setter Property="Cursor" Value="SizeAll"/>
+                                                        </DataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsFreeform}" Value="True"/>
+                                                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter TargetName="ResizeGrip" Property="Visibility" Value="Visible"/>
+                                                            <Setter TargetName="TiltGrip" Property="Visibility" Value="Visible"/>
+                                                        </MultiDataTrigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
                                             </Setter.Value>
@@ -434,9 +461,18 @@
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
                                                             <Rectangle x:Name="Tile" Width="{Binding Width}" Height="{Binding Height}" RadiusX="1.5" RadiusY="1.5"
-                                                                       Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"/>
+                                                                       RenderTransformOrigin="0.5,0.5" Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"
+                                                                       StrokeThickness="0" Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}">
+                                                                <Rectangle.RenderTransform>
+                                                                    <RotateTransform Angle="{Binding Angle}"/>
+                                                                </Rectangle.RenderTransform>
+                                                            </Rectangle>
                                                             <DataTemplate.Triggers>
                                                                 <!-- The smart layout stands out: in the accent color -->
+                                                                <!-- The free layout: the images over each other are told apart by a line around them -->
+                                                                <DataTrigger Binding="{Binding DataContext.IsFreeform, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                                    <Setter TargetName="Tile" Property="StrokeThickness" Value="1"/>
+                                                                </DataTrigger>
                                                                 <DataTrigger Binding="{Binding DataContext.IsSmart, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
                                                                     <Setter TargetName="Tile" Property="Fill" Value="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"/>
                                                                     <Setter TargetName="Tile" Property="Opacity" Value="0.8"/>
@@ -463,6 +499,8 @@
                                     <Button Content="{wpf:Text Collage.BestOrder}" ToolTip="{wpf:Text Collage.BestOrderTooltip}" Style="{StaticResource SecondaryButtonStyle}"
                                             HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="BestOrder_Click"
                                             Visibility="{Binding SelectedLayout.IsSmart, Converter={StaticResource BooleanToVisibility}}"/>
+                                    <TextBlock Text="{wpf:Text Collage.FreeformHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                               Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
                                 </StackPanel>
                             </Border>
 
@@ -482,7 +520,8 @@
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{wpf:Text Collage.Size}" Style="{StaticResource HeadingTextStyle}"/>
                                     <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.OriginalSize}"
-                                              ToolTip="{wpf:Text Collage.OriginalSizeTooltip}" IsChecked="{Binding OriginalSize}"/>
+                                              ToolTip="{wpf:Text Collage.OriginalSizeTooltip}" IsChecked="{Binding OriginalSize}"
+                                              IsEnabled="{Binding CanUseOriginalSize}"/>
                                     <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Width}" Target="{Binding ElementName=WidthBox}" Margin="0,6,8,0"/>
                                     <TextBox x:Name="WidthBox" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
                                              IsEnabled="{Binding IsSizeEditable}" Text="{Binding CollageWidth, UpdateSourceTrigger=LostFocus}"/>
@@ -577,6 +616,9 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.Shape}" Target="{Binding ElementName=ShapeBox}" Margin="0,0,8,0"/>
                                         <ComboBox x:Name="ShapeBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Shapes}"
@@ -608,7 +650,35 @@
                                         <Label Grid.Row="5" Grid.Column="0" Content="{wpf:Text Collage.Caption}" Target="{Binding ElementName=CaptionBox}" Margin="0,8,8,0"/>
                                         <TextBox x:Name="CaptionBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.CaptionTooltip}"
                                                  Text="{Binding SelectedCell.Caption, UpdateSourceTrigger=PropertyChanged}"/>
-                                        <Button Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                        <!-- Free layout: size, tilt and which image lies on top -->
+                                        <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.FrameSize}" Target="{Binding ElementName=FrameSizeSlider}" Margin="0,6,8,0"
+                                               Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="FrameSizeSlider" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0"
+                                                         VerticalAlignment="Center" ToolTip="{wpf:Text Collage.FrameSizeTooltip}"
+                                                         Minimum="5" Maximum="200" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10"
+                                                         Value="{Binding SelectedCell.FrameSize}"
+                                                         Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding ValueText, ElementName=FrameSizeSlider}" Style="{StaticResource ValueTextStyle}"
+                                                   Margin="8,6,0,0" VerticalAlignment="Center"
+                                                   Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                        <Label Grid.Row="7" Grid.Column="0" Content="{wpf:Text Collage.Tilt}" Target="{Binding ElementName=TiltSlider}" Margin="0,6,8,0"
+                                               Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Degrees}" x:Name="TiltSlider" Grid.Row="7" Grid.Column="1" Margin="0,6,0,0"
+                                                         VerticalAlignment="Center" ToolTip="{wpf:Text Collage.TiltTooltip}"
+                                                         Minimum="-180" Maximum="180" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="15"
+                                                         Value="{Binding SelectedCell.Tilt}"
+                                                         Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                        <TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding ValueText, ElementName=TiltSlider}" Style="{StaticResource ValueTextStyle}"
+                                                   Margin="8,6,0,0" VerticalAlignment="Center"
+                                                   Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                        <StackPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0"
+                                                    Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}">
+                                            <Button Content="{wpf:Text Collage.BringToFront}" ToolTip="{wpf:Text Collage.BringToFrontTooltip}"
+                                                    Style="{StaticResource SecondaryButtonStyle}" Click="BringToFront_Click"/>
+                                            <Button Content="{wpf:Text Collage.SendToBack}" ToolTip="{wpf:Text Collage.SendToBackTooltip}" Margin="6,0,0,0"
+                                                    Style="{StaticResource SecondaryButtonStyle}" Click="SendToBack_Click"/>
+                                        </StackPanel>
+                                        <Button Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" Margin="0,10,0,0"
                                                 Content="{wpf:Text Collage.ApplyToAll}" ToolTip="{wpf:Text Collage.ApplyToAllTooltip}"
                                                 Style="{StaticResource SecondaryButtonStyle}" Click="ApplyToAll_Click"/>
                                     </Grid>

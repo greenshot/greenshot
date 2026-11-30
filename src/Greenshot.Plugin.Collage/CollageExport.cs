@@ -107,7 +107,8 @@ internal static class CollageExport
         foreach (var placed in collage.Images)
         {
             var outline = placed.Outline;
-            if (outline.IsEmpty)
+            // A tilted image has its texts in its element, tilted with it
+            if (outline.IsEmpty || placed.Rotation != null)
             {
                 continue;
             }

@@ -206,7 +206,7 @@ internal static class CollageFile
     private static CollageDocument ToDocument(CollageState state, IReadOnlyList<string> files)
     {
         bool withImages = files != null;
-        int count = Math.Max(state.Shapes.Count, state.Placements.Count);
+        int count = Math.Max(Math.Max(state.Shapes.Count, state.Placements.Count), state.Frames.Count);
         var document = new CollageDocument
         {
             Format = FormatName,
@@ -234,6 +234,7 @@ internal static class CollageFile
             var placeholder = new PlaceholderDocument
             {
                 Shape = (i < state.Shapes.Count ? state.Shapes[i] : CollageShape.Rectangle).ToString(),
+                Frame = i < state.Frames.Count && state.Frames[i] is { } frame ? new FrameDocument(frame) : null,
             };
             if (placement != null)
             {
@@ -380,11 +381,13 @@ internal static class CollageFile
         var placeholders = document.Placeholders ?? new List<PlaceholderDocument>();
         var placements = new List<PlacementState>();
         var shapes = new List<CollageShape>();
+        var frames = new List<CollageFrame?>();
         int count = withImages ? placeholders.Count : Math.Max(placeholders.Count, current.Placements.Count);
         for (int i = 0; i < count; i++)
         {
             var placeholder = i < placeholders.Count ? placeholders[i] : null;
             shapes.Add(placeholder == null ? (i < current.Shapes.Count ? current.Shapes[i] : CollageShape.Rectangle) : ParseEnum(placeholder.Shape, CollageShape.Rectangle));
+            frames.Add(placeholder == null ? (i < current.Frames.Count ? current.Frames[i] : null) : placeholder.Frame?.ToFrame());
             CollagePlacement placement = null;
             if (withImages)
             {
@@ -427,7 +430,7 @@ internal static class CollageFile
             ParseDrawingColor(document.BackgroundColor, current.BackgroundColor), document.OriginalSize ?? current.OriginalSize, shapes, background,
             withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers,
             document.ColumnWeights, document.RowWeights, Math.Max(0, document.Shadow ?? current.Shadow),
-            document.BlurredFill ?? current.BlurredFill);
+            document.BlurredFill ?? current.BlurredFill, frames);
     }
 
     private static int ClampSide(int? value, int fallback) => value is { } side ? Math.Max(CollageViewModel.MinSide, Math.Min(CollageRenderer.MaxSide, side)) : fallback;
@@ -585,6 +588,52 @@ internal sealed class PlaceholderDocument
     /// Only in a collage: the text on the bottom of the image
     /// </summary>
     public string Caption { get; set; }
+
+    /// <summary>
+    /// Free layout: where the image is; null where it wasn't moved
+    /// </summary>
+    public FrameDocument Frame { get; set; }
+}
+
+/// <summary>
+/// Where an image of the free layout is, see <see cref="CollageFrame"/>
+/// </summary>
+internal sealed class FrameDocument
+{
+    public FrameDocument()
+    {
+    }
+
+    public FrameDocument(CollageFrame frame)
+    {
+        X = frame.CenterX;
+        Y = frame.CenterY;
+        Size = frame.Size;
+        Angle = frame.Angle;
+    }
+
+    /// <summary>
+    /// The center from the left edge of the area of the images, 0 to 1
+    /// </summary>
+    public double X { get; set; }
+
+    /// <summary>
+    /// The center from the top edge of the area of the images, 0 to 1
+    /// </summary>
+    public double Y { get; set; }
+
+    /// <summary>
+    /// The longer side of the image compared to the shorter side of the area
+    /// </summary>
+    public double Size { get; set; }
+
+    /// <summary>
+    /// Tilted clockwise in degrees
+    /// </summary>
+    public double Angle { get; set; }
+
+    // Values out of range (or NaN) are corrected by the frame
+    public CollageFrame ToFrame() => new(X, Y, Size, Angle);
 }
 
 internal sealed class ImageDocument

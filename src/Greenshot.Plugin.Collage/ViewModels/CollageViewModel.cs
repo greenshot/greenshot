@@ -56,6 +56,8 @@ public sealed class CollageViewModel : ObservableObject
     private readonly List<CollagePlacement> _placements = new();
     // The shape of every placeholder by its number, like the placements
     private readonly List<CollageShape> _shapes = new();
+    // Free layout: where every image is, by the number of its placeholder; null for one which wasn't moved yet
+    private readonly List<CollageFrame?> _frames = new();
     private CollageLayoutViewModel _selectedLayout;
     private CollageImageViewModel _selectedImage;
     private CollageCellViewModel _selectedCell;
@@ -200,6 +202,9 @@ public sealed class CollageViewModel : ObservableObject
             _columnWeights = null;
             _rowWeights = null;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsFreeform));
+            OnPropertyChanged(nameof(IsSizeEditable));
+            OnPropertyChanged(nameof(CanUseOriginalSize));
             _configuration.Layout = value.Id;
             RebuildCells();
             // A layout with more placeholders: the images which aren't used yet go into them
@@ -392,7 +397,19 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// Width, height and the preset can be changed: not when the images decide the size
     /// </summary>
-    public bool IsSizeEditable => !_configuration.OriginalSize;
+    public bool IsSizeEditable => !UsesOriginalSize;
+
+    /// <summary>
+    /// The images can be moved, resized and tilted freely
+    /// </summary>
+    public bool IsFreeform => _selectedLayout.IsFreeform;
+
+    /// <summary>
+    /// "1:1" sizes the placeholders after the images: not in the free layout, where the images have the size they are given
+    /// </summary>
+    public bool CanUseOriginalSize => !IsFreeform;
+
+    private bool UsesOriginalSize => _configuration.OriginalSize && !IsFreeform;
 
     public int Spacing
     {
@@ -826,8 +843,16 @@ public sealed class CollageViewModel : ObservableObject
 
         if (_selectedLayout.GrowsWithImages)
         {
-            // Every image has a placeholder: the others move up
-            _placements.RemoveAll(placement => placement?.Image == image);
+            // Every image has a placeholder: the others move up, with their shape and frame
+            for (int i = _placements.Count - 1; i >= 0; i--)
+            {
+                if (_placements[i]?.Image == image)
+                {
+                    _placements.RemoveAt(i);
+                    RemoveAt(_shapes, i);
+                    RemoveAt(_frames, i);
+                }
+            }
         }
         else
         {
@@ -843,6 +868,14 @@ public sealed class CollageViewModel : ObservableObject
         UpdateLayoutTiles();
         RebuildCells();
         SelectedImage = Images.Count == 0 ? null : Images[Math.Min(Math.Max(0, index), Images.Count - 1)];
+    }
+
+    private static void RemoveAt<T>(List<T> list, int index)
+    {
+        if (index < list.Count)
+        {
+            list.RemoveAt(index);
+        }
     }
 
     // The good orders of the smart layout, as the placements of every placeholder; pressing "Best order" again takes the next one
@@ -923,7 +956,7 @@ public sealed class CollageViewModel : ObservableObject
         var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
             .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
                 cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.DisplayCaption, cell.Step,
-                _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null))
+                _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null, cell.Angle))
             .ToList();
         return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
             _title, Shadow);
@@ -1071,7 +1104,7 @@ public sealed class CollageViewModel : ObservableObject
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
         _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers,
-        _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow, _configuration.BlurredFill);
+        _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow, _configuration.BlurredFill, _frames.ToList());
 
     /// <summary>
     /// What was read from a collage (everything) or layout (the images stay) file, can be undone
@@ -1108,6 +1141,8 @@ public sealed class CollageViewModel : ObservableObject
             _placements.AddRange(state.Placements.Select(placement => placement?.ToPlacement()));
             _shapes.Clear();
             _shapes.AddRange(state.Shapes);
+            _frames.Clear();
+            _frames.AddRange(state.Frames);
             _backgroundImage = state.BackgroundImage;
             NotifyBackgroundImage();
             _selectedLayout = Layouts.FirstOrDefault(layout => layout.Id == state.Layout) ?? _selectedLayout;
@@ -1130,6 +1165,8 @@ public sealed class CollageViewModel : ObservableObject
             NotifyTitle();
             OnPropertyChanged(nameof(StepNumbers));
             OnPropertyChanged(nameof(SelectedLayout));
+            OnPropertyChanged(nameof(IsFreeform));
+            OnPropertyChanged(nameof(CanUseOriginalSize));
             OnPropertyChanged(nameof(Spacing));
             OnPropertyChanged(nameof(Margin));
             OnPropertyChanged(nameof(CornerRadius));
@@ -1187,7 +1224,8 @@ public sealed class CollageViewModel : ObservableObject
                     Changing = OnCellChanging,
                     ShapeChanged = cell => SetShapeAt(cell.Index, cell.Shape),
                     // A turned image has another shape
-                    Rotated = cell => UpdateUse()
+                    Rotated = cell => UpdateUse(),
+                    FrameChanged = OnFrameChanged
                 });
             }
 
@@ -1209,7 +1247,7 @@ public sealed class CollageViewModel : ObservableObject
     private void ArrangeCells(CollageLayout layout)
     {
         bool smart = _selectedLayout.IsSmart;
-        var extent = !_configuration.OriginalSize ? null
+        var extent = !UsesOriginalSize ? null
             : smart ? SmartSizeForOriginal()
             : CollageGeometry.SizeForOriginal(layout, ImageSizeAt, Margin, Spacing, CollageRenderer.MaxSide);
         if (extent is { } images && CollageText.HasText(_title))
@@ -1231,15 +1269,26 @@ public sealed class CollageViewModel : ObservableObject
         int height = CollageHeight - Math.Max(0, title);
         var columnWeights = UsesDividers ? _columnWeights : null;
         var rowWeights = UsesDividers ? _rowWeights : null;
-        var rects = smart
-            ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, height, Margin, Spacing)
-            : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
         var texts = Texts.Get<ICollageLanguage>();
-        for (int i = 0; i < Cells.Count && i < rects.Count; i++)
+        if (IsFreeform)
         {
-            Cells[i].Label = CollageLayouts.LabelFor(_selectedLayout.Id, i, texts);
-            var rect = rects[i];
-            Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill);
+            ArrangeFrames(height, Math.Max(0, title));
+        }
+        else
+        {
+            var rects = smart
+                ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, height, Margin, Spacing)
+                : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
+            for (int i = 0; i < Cells.Count && i < rects.Count; i++)
+            {
+                var rect = rects[i];
+                Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill);
+            }
+        }
+
+        foreach (var cell in Cells)
+        {
+            cell.Label = CollageLayouts.LabelFor(_selectedLayout.Id, cell.Index, texts);
         }
 
         UpdateDividers(layout, height, Math.Max(0, title), columnWeights, rowWeights);
@@ -1249,6 +1298,143 @@ public sealed class CollageViewModel : ObservableObject
         OnPropertyChanged(nameof(PreviewScale));
         OnPropertyChanged(nameof(PreviewWidth));
         OnPropertyChanged(nameof(PreviewHeight));
+    }
+
+    /// <summary>
+    /// The area of the images in the free layout: the collage without the margin and the title band
+    /// </summary>
+    private Int32Rect FreeformArea(int height, int top)
+    {
+        int margin = Math.Max(0, Math.Min(Margin, Math.Min(CollageWidth, height) / 4));
+        return new Int32Rect(margin, top + margin, Math.Max(1, CollageWidth - 2 * margin), Math.Max(1, height - 2 * margin));
+    }
+
+    private Int32Rect FreeformArea()
+    {
+        int title = Math.Max(0, Math.Min(TitleHeight, CollageHeight - MinSide));
+        return FreeformArea(CollageHeight - title, title);
+    }
+
+    /// <summary>
+    /// Free layout: every placeholder where its frame is, in the shape of its image
+    /// </summary>
+    private void ArrangeFrames(int height, int top)
+    {
+        var area = FreeformArea(height, top);
+        var ratios = ImageRatios();
+        foreach (var cell in Cells)
+        {
+            var frame = FrameAt(cell.Index) ?? CollageFrame.Default(cell.Index, Cells.Count, area.Width, area.Height);
+            cell.Arrange(frame.ToRect(ratios[cell.Index], area), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, frame);
+        }
+    }
+
+    private CollageFrame? FrameAt(int index) => index < _frames.Count ? _frames[index] : null;
+
+    /// <summary>
+    /// The image of the free layout was moved, resized or tilted (merged into one undo step while the same is changed)
+    /// </summary>
+    private void OnFrameChanged(CollageCellViewModel cell, CollageFrame frame)
+    {
+        if (!IsFreeform || Nullable.Equals(FrameAt(cell.Index), frame))
+        {
+            return;
+        }
+
+        RecordUndo($"Frame:{cell.Index}");
+        while (_frames.Count <= cell.Index)
+        {
+            _frames.Add(null);
+        }
+
+        _frames[cell.Index] = frame;
+        ArrangeCells();
+    }
+
+    /// <summary>
+    /// Move the image of the free layout, in pixels of the collage
+    /// </summary>
+    internal void MoveFrame(CollageCellViewModel cell, Vector pixels)
+    {
+        if (cell?.Frame is { } frame)
+        {
+            OnFrameChanged(cell, frame.MovedBy(pixels, FreeformArea()));
+        }
+    }
+
+    /// <summary>
+    /// Make the image of the free layout larger (factor above 1) or smaller, around its center
+    /// </summary>
+    internal void ResizeFrame(CollageCellViewModel cell, double factor)
+    {
+        if (cell?.Frame is { } frame && factor > 0)
+        {
+            OnFrameChanged(cell, frame.WithSize(frame.Size * factor));
+        }
+    }
+
+    /// <summary>
+    /// Tilt the image of the free layout further, positive is clockwise
+    /// </summary>
+    internal void TiltFrame(CollageCellViewModel cell, double degrees)
+    {
+        if (cell?.Frame is { } frame)
+        {
+            OnFrameChanged(cell, frame.WithAngle(frame.Angle + degrees));
+        }
+    }
+
+    /// <summary>
+    /// Free layout: the image goes over (to the end of the placeholders) or under (to the start) all others, with its frame, shape and
+    /// look. The placeholders are drawn in their order.
+    /// </summary>
+    /// <returns>the placeholder which has the image now</returns>
+    internal CollageCellViewModel MoveToLayer(CollageCellViewModel cell, bool toFront)
+    {
+        if (cell == null || !IsFreeform || Cells.Count < 2)
+        {
+            return cell;
+        }
+
+        int target = toFront ? Cells.Count - 1 : 0;
+        if (cell.Index == target)
+        {
+            return cell;
+        }
+
+        RecordUndo();
+        // The frames which weren't moved yet are kept where they are shown
+        var area = FreeformArea();
+        for (int i = 0; i < Cells.Count; i++)
+        {
+            while (_frames.Count <= i)
+            {
+                _frames.Add(null);
+            }
+
+            _frames[i] ??= CollageFrame.Default(i, Cells.Count, area.Width, area.Height);
+        }
+
+        MoveItem(_placements, cell.Index, target);
+        MoveItem(_shapes, cell.Index, target);
+        MoveItem(_frames, cell.Index, target);
+        RebuildCells();
+        var moved = Cells[target];
+        SelectedCell = moved;
+        return moved;
+    }
+
+    private static void MoveItem<T>(List<T> list, int from, int to)
+    {
+        int count = Math.Max(from, to) + 1;
+        while (list.Count < count)
+        {
+            list.Add(default);
+        }
+
+        var item = list[from];
+        list.RemoveAt(from);
+        list.Insert(to, item);
     }
 
     private double[] _columnWeights;
@@ -1262,7 +1448,7 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// The columns and rows can be resized: not with the smart layout (it follows the images) and not with 1:1 (the images decide)
     /// </summary>
-    private bool UsesDividers => !_selectedLayout.IsSmart && !_configuration.OriginalSize;
+    private bool UsesDividers => !_selectedLayout.IsSmart && !IsFreeform && !UsesOriginalSize;
 
     private void UpdateDividers(CollageLayout layout, int height, int top, IReadOnlyList<double> columnWeights, IReadOnlyList<double> rowWeights)
     {
@@ -1400,7 +1586,7 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private void UpdateUse()
     {
-        if (_configuration.OriginalSize || _selectedLayout.IsSmart)
+        if (UsesOriginalSize || _selectedLayout.IsSmart || IsFreeform)
         {
             // Another image can need larger placeholders, or placeholders of another shape
             ArrangeCells();

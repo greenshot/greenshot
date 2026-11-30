@@ -130,6 +130,59 @@ public sealed class CollageCellViewModel : ObservableObject
 
     public int Number => Index + 1;
 
+    private CollageFrame? _frame;
+
+    /// <summary>
+    /// Called with the new frame when the image of the free layout is moved, resized or tilted: the collage keeps it by the number of the
+    /// placeholder and arranges the placeholder again
+    /// </summary>
+    internal Action<CollageCellViewModel, CollageFrame> FrameChanged { get; set; }
+
+    /// <summary>
+    /// In the free layout: where the image is, how large and how far tilted; null in the other layouts
+    /// </summary>
+    internal CollageFrame? Frame => _frame;
+
+    /// <summary>
+    /// The image can be moved, resized and tilted freely
+    /// </summary>
+    public bool IsFreeform => _frame != null;
+
+    /// <summary>
+    /// Tilted clockwise in degrees, 0 outside the free layout
+    /// </summary>
+    public double Angle => _frame?.Angle ?? 0;
+
+    /// <summary>
+    /// The tilt in whole degrees, for the slider
+    /// </summary>
+    public int Tilt
+    {
+        get => (int)Math.Round(Angle);
+        set
+        {
+            if (_frame is { } frame && value != Tilt)
+            {
+                FrameChanged?.Invoke(this, frame.WithAngle(value));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The size in percent of the shorter side of the collage, for the slider
+    /// </summary>
+    public int FrameSize
+    {
+        get => (int)Math.Round((_frame?.Size ?? 0) * 100);
+        set
+        {
+            if (_frame is { } frame && value != FrameSize)
+            {
+                FrameChanged?.Invoke(this, frame.WithSize(value / 100d));
+            }
+        }
+    }
+
     /// <summary>
     /// The image in the placeholder with its zoom and offset, null when it is empty
     /// </summary>
@@ -445,8 +498,22 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="rect">pixels of the collage</param>
     /// <param name="scale">pixels of the preview per pixel of the collage</param>
     /// <param name="cornerRadius">in pixels of the collage</param>
-    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0, bool blurredFill = false)
+    /// <param name="frame">in the free layout where the image is, tilted around its center; null in the other layouts</param>
+    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0, bool blurredFill = false, CollageFrame? frame = null)
     {
+        if (!Nullable.Equals(_frame, frame))
+        {
+            bool wasFreeform = IsFreeform;
+            _frame = frame;
+            OnPropertyChanged(nameof(Angle));
+            OnPropertyChanged(nameof(Tilt));
+            OnPropertyChanged(nameof(FrameSize));
+            if (wasFreeform != IsFreeform)
+            {
+                OnPropertyChanged(nameof(IsFreeform));
+            }
+        }
+
         _shadow = Math.Max(0, shadow);
         _blurredFill = blurredFill;
         _rect = rect;

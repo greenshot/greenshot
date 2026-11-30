@@ -210,5 +210,66 @@ namespace Greenshot.Tests.Collage
             // A divider which doesn't exist changes nothing
             Assert.Equal(new[] { 1d, 1d }, CollageGeometry.MoveDivider(null, 2, 1, 50, 300));
         }
+
+        [Fact]
+        public void Frame_HasTheShapeOfItsImage_CenteredInTheArea()
+        {
+            var area = new Int32Rect(10, 20, 400, 200);
+            var frame = new CollageFrame(0.5, 0.5, 0.5, 0);
+
+            // The longer side is half of the shorter side of the area: 100 pixels
+            var landscape = frame.ToRect(2, area);
+            Assert.Equal(new Int32Rect(160, 95, 100, 50), landscape);
+            var portrait = frame.ToRect(0.5, area);
+            Assert.Equal(50, portrait.Width);
+            Assert.Equal(100, portrait.Height);
+        }
+
+        [Fact]
+        public void Frame_KeepsItsValuesInRange()
+        {
+            var frame = new CollageFrame(-1, 3, 100, 540);
+
+            Assert.Equal(0, frame.CenterX);
+            Assert.Equal(1, frame.CenterY);
+            Assert.Equal(CollageFrame.MaxSize, frame.Size);
+            Assert.Equal(180, frame.Angle);
+            Assert.Equal(-90, CollageFrame.NormalizeAngle(270));
+            Assert.Equal(0.5, new CollageFrame(double.NaN, 0.5, 0.5, 0).CenterX);
+        }
+
+        [Fact]
+        public void Frame_MovedByPixels_MovesItsCenter()
+        {
+            var area = new Int32Rect(0, 0, 400, 200);
+
+            var moved = new CollageFrame(0.5, 0.5, 0.5, 10).MovedBy(new Vector(40, -20), area);
+
+            Assert.Equal(0.6, moved.CenterX, 6);
+            Assert.Equal(0.4, moved.CenterY, 6);
+            Assert.Equal(10, moved.Angle);
+        }
+
+        [Fact]
+        public void DefaultFrames_AreInsideTheArea_Overlap_AndAreTilted()
+        {
+            foreach (int count in new[] { 1, 2, 3, 5, 8, 13 })
+            {
+                var frames = Enumerable.Range(0, count).Select(i => CollageFrame.Default(i, count, 1200, 800)).ToList();
+                Assert.All(frames, frame => Assert.InRange(frame.CenterX, 0.05, 0.95));
+                Assert.All(frames, frame => Assert.InRange(frame.CenterY, 0.05, 0.95));
+                Assert.Equal(count, frames.Select(frame => (frame.CenterX, frame.CenterY)).Distinct().Count());
+                if (count > 1)
+                {
+                    Assert.Contains(frames, frame => frame.Angle != 0);
+                }
+            }
+
+            // Two images side by side, a bit larger than their half so they overlap
+            var area = new Int32Rect(0, 0, 1200, 800);
+            var left = CollageFrame.Default(0, 2, 1200, 800).ToRect(1, area);
+            var right = CollageFrame.Default(1, 2, 1200, 800).ToRect(1, area);
+            Assert.True(left.X + left.Width > right.X, $"{left} and {right} don't overlap");
+        }
     }
 }
