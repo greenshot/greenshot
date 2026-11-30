@@ -445,10 +445,10 @@ internal static class CollageFile
             return false;
         }
 
-        a = text.Length == 7 ? (byte)255 : (byte)(value >> 24);
-        r = (byte)(value >> 16);
-        g = (byte)(value >> 8);
-        b = (byte)value;
+        a = text.Length == 7 ? (byte)255 : (byte)((value >> 24) & 0xFF);
+        r = (byte)((value >> 16) & 0xFF);
+        g = (byte)((value >> 8) & 0xFF);
+        b = (byte)(value & 0xFF);
         return true;
     }
 
