@@ -95,6 +95,42 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
+        public void TitleCaptionAndStepNumbers_AreDrawn_AndCanBeUndone()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            int top = viewModel.Cells[0].Rect.Y;
+
+            viewModel.Title = "Steps";
+            Assert.True(viewModel.HasTitle);
+            // The title takes a band above the placeholders
+            Assert.True(viewModel.Cells[0].Rect.Y > top);
+            Assert.Equal("Steps", viewModel.CreateDefinition().Title);
+
+            viewModel.SealUndo();
+            viewModel.Cells[1].Caption = "Click OK";
+            Assert.Equal("Click OK", viewModel.CreateDefinition().Images[1].Caption);
+
+            viewModel.SealUndo();
+            viewModel.StepNumbers = true;
+            Assert.Equal(new[] { 1, 2, 0, 0 }, viewModel.Cells.Select(cell => cell.Step));
+            // The numbers follow the placeholders with an image
+            viewModel.Swap(viewModel.Cells[1], viewModel.Cells[3]);
+            Assert.Equal(new[] { 1, 0, 0, 2 }, viewModel.Cells.Select(cell => cell.Step));
+            Assert.Equal("Click OK", viewModel.Cells[3].Caption);
+
+            viewModel.Undo();
+            viewModel.Undo();
+            Assert.False(configuration.StepNumbers);
+            Assert.Equal(0, viewModel.Cells[0].Step);
+            viewModel.Undo();
+            Assert.Equal(string.Empty, viewModel.Cells[1].Caption);
+            viewModel.Undo();
+            Assert.False(viewModel.HasTitle);
+            Assert.Equal(top, viewModel.Cells[0].Rect.Y);
+        }
+
+        [Fact]
         public void MovingASlider_IsOneUndoStep_UntilItIsSealed()
         {
             var viewModel = CreateViewModel(out var configuration);

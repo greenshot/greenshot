@@ -220,6 +220,8 @@ internal static class CollageFile
             Margin = state.Margin,
             CornerRadius = state.CornerRadius,
             BackgroundColor = ToText(state.BackgroundColor),
+            Title = state.Title,
+            StepNumbers = state.StepNumbers,
             Placeholders = new List<PlaceholderDocument>(),
         };
         for (int i = 0; i < count; i++)
@@ -241,6 +243,7 @@ internal static class CollageFile
                     placeholder.OffsetX = placement.Offset.X;
                     placeholder.OffsetY = placement.Offset.Y;
                     placeholder.Rotation = placement.Rotation;
+                    placeholder.Caption = placement.Caption;
                 }
             }
 
@@ -388,6 +391,7 @@ internal static class CollageFile
                         Zoom = CollageGeometry.ClampZoom(placeholder.Zoom ?? 1),
                         Offset = new Vector(Finite(placeholder.OffsetX), Finite(placeholder.OffsetY)),
                         Rotation = CollageImages.NormalizeRotation(placeholder.Rotation ?? 0),
+                        Caption = string.IsNullOrWhiteSpace(placeholder.Caption) ? null : placeholder.Caption,
                     };
                 }
             }
@@ -416,7 +420,8 @@ internal static class CollageFile
         return new CollageState(images.Where(image => image != null).ToList(), placements, layout,
             ClampSide(document.Width, current.Width), ClampSide(document.Height, current.Height),
             Math.Max(0, document.Spacing ?? current.Spacing), Math.Max(0, document.Margin ?? current.Margin), Math.Max(0, document.CornerRadius ?? current.CornerRadius),
-            ParseDrawingColor(document.BackgroundColor, current.BackgroundColor), document.OriginalSize ?? current.OriginalSize, shapes, background);
+            ParseDrawingColor(document.BackgroundColor, current.BackgroundColor), document.OriginalSize ?? current.OriginalSize, shapes, background,
+            withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers);
     }
 
     private static int ClampSide(int? value, int fallback) => value is { } side ? Math.Max(CollageViewModel.MinSide, Math.Min(CollageRenderer.MaxSide, side)) : fallback;
@@ -516,6 +521,13 @@ internal sealed class CollageDocument
 
     public string BackgroundColor { get; set; }
 
+    /// <summary>
+    /// The title above the placeholders, null for none
+    /// </summary>
+    public string Title { get; set; }
+
+    public bool? StepNumbers { get; set; }
+
     public List<PlaceholderDocument> Placeholders { get; set; }
 
     /// <summary>
@@ -551,6 +563,11 @@ internal sealed class PlaceholderDocument
     public int? BorderWidth { get; set; }
 
     public string BorderColor { get; set; }
+
+    /// <summary>
+    /// Only in a collage: the text on the bottom of the image
+    /// </summary>
+    public string Caption { get; set; }
 }
 
 internal sealed class ImageDocument

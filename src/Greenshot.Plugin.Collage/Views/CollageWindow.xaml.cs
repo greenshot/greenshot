@@ -122,7 +122,8 @@ public partial class CollageWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!e.IsRepeat)
+        // Typing a title or caption is one undo step until another click or key outside the text field
+        if (!e.IsRepeat && Keyboard.FocusedElement is not TextBox)
         {
             _viewModel.SealUndo();
         }

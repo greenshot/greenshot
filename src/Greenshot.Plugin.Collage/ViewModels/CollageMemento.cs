@@ -37,8 +37,10 @@ internal sealed class CollageState
 {
     public CollageState(IReadOnlyList<CollageImageViewModel> images, IReadOnlyList<PlacementState> placements, string layout, int width, int height,
         int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes,
-        CollageImageViewModel backgroundImage)
+        CollageImageViewModel backgroundImage, string title = null, bool stepNumbers = false)
     {
+        Title = title;
+        StepNumbers = stepNumbers;
         BackgroundImage = backgroundImage;
         Shapes = shapes;
         Images = images;
@@ -82,6 +84,13 @@ internal sealed class CollageState
     public IReadOnlyList<CollageShape> Shapes { get; }
 
     public CollageImageViewModel BackgroundImage { get; }
+
+    /// <summary>
+    /// The title above the placeholders, null for none; only for this collage
+    /// </summary>
+    public string Title { get; }
+
+    public bool StepNumbers { get; }
 }
 
 /// <summary>
@@ -98,6 +107,7 @@ internal sealed class PlacementState
         BorderWidth = placement.BorderWidth;
         BorderColor = placement.BorderColor;
         Rotation = placement.Rotation;
+        Caption = placement.Caption;
     }
 
     public CollageImageViewModel Image { get; }
@@ -114,6 +124,8 @@ internal sealed class PlacementState
 
     public int Rotation { get; }
 
+    public string Caption { get; }
+
     public CollagePlacement ToPlacement() => new(Image)
     {
         Zoom = Zoom,
@@ -122,6 +134,7 @@ internal sealed class PlacementState
         BorderWidth = BorderWidth,
         BorderColor = BorderColor,
         Rotation = Rotation,
+        Caption = Caption,
     };
 }
 

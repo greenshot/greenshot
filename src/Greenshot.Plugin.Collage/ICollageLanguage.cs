@@ -721,4 +721,34 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Cancel
     /// </summary>
     string CloseCancel { get; }
+
+    /// <summary>
+    /// Title:
+    /// </summary>
+    string CollageTitle { get; }
+
+    /// <summary>
+    /// A title above the images, in a band of its own; only for this collage
+    /// </summary>
+    string CollageTitleTooltip { get; }
+
+    /// <summary>
+    /// Step numbers on the images
+    /// </summary>
+    string StepNumbers { get; }
+
+    /// <summary>
+    /// Every image shows its number (1, 2, 3, ... in the order of the placeholders) in its top left corner, e.g. for the steps of a task
+    /// </summary>
+    string StepNumbersTooltip { get; }
+
+    /// <summary>
+    /// Caption:
+    /// </summary>
+    string Caption { get; }
+
+    /// <summary>
+    /// A text on the bottom of the image, it moves with the image
+    /// </summary>
+    string CaptionTooltip { get; }
 }

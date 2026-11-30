@@ -149,6 +149,8 @@ public sealed class CollageCellViewModel : ObservableObject
             OnPropertyChanged(nameof(Image));
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(HasImage));
+            OnPropertyChanged(nameof(Caption));
+            OnPropertyChanged(nameof(HasStep));
             OnPropertyChanged(nameof(Preview));
             OnPropertyChanged(nameof(AccessibleName));
             OnPropertyChanged(nameof(Rotation));
@@ -213,6 +215,65 @@ public sealed class CollageCellViewModel : ObservableObject
             NotifyLook();
         }
     }
+
+    /// <summary>
+    /// The text on the bottom of the image, moves with the image; empty for none
+    /// </summary>
+    public string Caption
+    {
+        get => _placement?.Caption ?? string.Empty;
+        set
+        {
+            string caption = string.IsNullOrWhiteSpace(value) ? null : value;
+            if (_placement == null || string.Equals(_placement.Caption, caption, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            OnChanging(nameof(Caption));
+            _placement.Caption = caption;
+            OnPropertyChanged();
+            UpdateImageGeometry();
+        }
+    }
+
+    private int _step;
+
+    /// <summary>
+    /// The step number shown on the image, 0 for none
+    /// </summary>
+    public int Step
+    {
+        get => _step;
+        internal set
+        {
+            if (SetField(ref _step, value))
+            {
+                OnPropertyChanged(nameof(HasStep));
+                OnPropertyChanged(nameof(StepText));
+            }
+        }
+    }
+
+    public bool HasStep => _step > 0 && _placement != null;
+
+    public string StepText => _step.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+    public bool HasCaption => _placement != null && CollageText.HasText(_placement.Caption);
+
+    /// <summary>
+    /// The band of the caption relative to the placeholder in pixels of the preview
+    /// </summary>
+    public Rect CaptionBand { get; private set; }
+
+    public double CaptionFontSize { get; private set; } = 1;
+
+    /// <summary>
+    /// The circle of the step number relative to the placeholder in pixels of the preview
+    /// </summary>
+    public Rect StepBadge { get; private set; }
+
+    public double StepFontSize { get; private set; } = 1;
 
     public Brush BorderBrush
     {
@@ -467,6 +528,17 @@ public sealed class CollageCellViewModel : ObservableObject
         // The same outline and border as in the result, scaled to the preview
         ShapeGeometry = CollageShapes.Create(_shape, VisibleRect, CollageGeometry.ClampRadius(_cornerRadius, visible) * _scale);
         PreviewBorderStroke = 2 * CollageRenderer.BorderWidth(BorderWidth, visible) * _scale;
+        var band = CollageText.CaptionBand(visible);
+        CaptionBand = new Rect(band.X * _scale, band.Y * _scale, band.Width * _scale, band.Height * _scale);
+        CaptionFontSize = Math.Max(1, CollageText.CaptionFontSize(visible) * _scale);
+        var badge = visible.Width > 0 && visible.Height > 0 ? CollageText.StepBadge(visible) : new Rect(0, 0, 0, 0);
+        StepBadge = new Rect(badge.X * _scale, badge.Y * _scale, badge.Width * _scale, badge.Height * _scale);
+        StepFontSize = Math.Max(1, CollageText.StepFontSize(badge) * _scale);
+        OnPropertyChanged(nameof(CaptionBand));
+        OnPropertyChanged(nameof(CaptionFontSize));
+        OnPropertyChanged(nameof(HasCaption));
+        OnPropertyChanged(nameof(StepBadge));
+        OnPropertyChanged(nameof(StepFontSize));
         OnPropertyChanged(nameof(ImageLeft));
         OnPropertyChanged(nameof(ImageTop));
         OnPropertyChanged(nameof(ImageWidth));

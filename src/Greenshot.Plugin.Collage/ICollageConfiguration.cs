@@ -64,4 +64,8 @@ public interface ICollageConfiguration : IIniSection
     [Description("True: the images are shown in their own size (1:1) and the size of the collage follows from them, Width and Height are not used then")]
     [DefaultValue(false)]
     bool OriginalSize { get; set; }
+
+    [Description("True: every image shows its number (1, 2, 3, ... in the order of the placeholders) in its top left corner")]
+    [DefaultValue(false)]
+    bool StepNumbers { get; set; }
 }

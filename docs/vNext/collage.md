@@ -54,7 +54,7 @@ The right click menu of an image (or **Shift+F10**) has *Use as background*, *Sa
 ### Place the images
 
 - **Drag an image into a placeholder**, or select it and press **Enter** on a placeholder. The image that was there stays in the row at the top.
-- **Swap two placeholders**: drag the number in the corner of one onto another, or **Ctrl+arrow** to swap with the placeholder before or after.
+- **Swap two placeholders**: drag the number at the top of one onto another, or **Ctrl+arrow** to swap with the placeholder before or after.
 - **Empty a placeholder**: the **x** at its top right, drag its number back to the row of images, or **Delete**.
 - *Fill empty placeholders* puts an image into every empty placeholder: first the images which aren't used yet, then the images used
   least, again (e.g. after switching to a layout with more placeholders than images). It is only enabled when a placeholder is empty.
@@ -66,7 +66,7 @@ An image fits into its placeholder, keeping its aspect ratio: the background sho
 
 - **Mouse wheel** over the placeholder, or **+** and **-**: zoom in and out, the point under the mouse stays where it is.
 - An image with space around it, or larger than its placeholder, is **moved with the mouse**, or with **Shift+arrow**. A larger image
-  always covers the placeholder; a smaller one can be moved in the space around it. Drag the number in the corner to swap placeholders.
+  always covers the placeholder; a smaller one can be moved in the space around it. Drag the number at the top to swap placeholders.
 - **R** turns the image a quarter to the right, **Shift+R** to the left (also in the right click menu and under *Selected placeholder*).
 - **0** fits the image again, **F** zooms it to fill the placeholder (cut at two sides).
 
@@ -79,7 +79,8 @@ Select a placeholder with an image: *Selected placeholder* on the right gives it
 - a **shape**: rectangle (with the rounded corners of *Look*), ellipse, diamond, hexagon, star or heart. The shape belongs to the
   placeholder, it stays when images are swapped; the visible part of the image is cut to it and the border follows it,
 - an **effect**: *Black and white* or *Sepia*,
-- a **border** on the edge of the image, with its width and color (choosing a color gives a border of 4 pixels when it had none).
+- a **border** on the edge of the image, with its width and color (choosing a color gives a border of 4 pixels when it had none),
+- a **caption**: a line of text on a dark band at the bottom of the image, cut to its shape. It moves with the image.
 
 *Apply to all placeholders* gives every placeholder the shape, and every image the effect and border, of the selected one. Border and effect move with the image when
 placeholders are swapped; an image placed into a placeholder takes over the border and effect of the image it replaces.
@@ -101,6 +102,10 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 10000 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
+- **Title**: a line of text in a band of its own above the placeholders, dark on a light background and white on a dark one or on a
+  background image. It belongs to this collage only.
+- **Step numbers on the images**: every image shows its number in a circle in its top left corner, 1, 2, 3, ... over the placeholders
+  with an image, in their order (swapping changes the numbers). Kept in greenshot.ini (`StepNumbers`).
 - **Background image**: one of the images of the row covers the whole collage behind the placeholders (keeping its aspect ratio, cut at two
   sides). *Use as background* in the right click menu of an image (or **B**) chooses it, *Choose...* adds an image file to the row as
   background; the image is marked *Background*. *Smart* and *A placeholder for every image* make no placeholder for it.
@@ -111,7 +116,8 @@ The layout, size and look are kept in greenshot.ini for the next collage.
 
 ### What to do with it
 
-- **Open in editor**: the background is the capture, every image an element of its own, so you can still move, resize or annotate them.
+- **Open in editor**: the background is the capture, every image an element of its own, so you can still move, resize or annotate them;
+  title, captions and step numbers are text elements.
 - **Save as...**: the file dialog of Greenshot with its image formats (the Greenshot format keeps every image as an element), plus
   - *Collage layout* (`.json`): layout, size, look, and the shape, effect and border of every placeholder, without images,
   - *Collage with images* (`.zip`): the same JSON with the images, which image is in which placeholder with its zoom, position and
@@ -147,8 +153,10 @@ change the text.
   "margin": 16,
   "cornerRadius": 0,
   "backgroundColor": "#FFFFFFFF",
+  "title": "How to export",
+  "stepNumbers": true,
   "placeholders": [
-    { "shape": "Rectangle", "image": 0, "zoom": 1.5, "offsetX": -20, "offsetY": 0, "rotation": 90, "effect": "None", "borderWidth": 0, "borderColor": "#FFFFFFFF" },
+    { "shape": "Rectangle", "image": 0, "zoom": 1.5, "offsetX": -20, "offsetY": 0, "rotation": 90, "effect": "None", "borderWidth": 0, "borderColor": "#FFFFFFFF", "caption": "Open the menu" },
     { "shape": "Heart" }
   ],
   "images": [
@@ -174,6 +182,7 @@ Margin=16
 CornerRadius=0
 BackgroundColor=White
 OriginalSize=False
+StepNumbers=False
 ```
 
 ---
@@ -188,6 +197,7 @@ OriginalSize=False
 | `Layouts/CollageSmartLayout` | The smart layout: a slicing tree over the images in their order (as in "Blocked Recursive Image Composition", HP Labs). For every part height = width × P + Q (spacing included), so a tree gives exact placeholders in the shape of the images. Dynamic programming over runs of images keeps 12 trees of different shapes per run; the best whole tree fills the most area with images of similar size. |
 | `Files/CollageFile` | The layout (JSON) and collage (zip) files: writes a `CollageState` with System.Text.Json, reads it back into one (`ToState`), applied by `CollageViewModel.ApplyFile` as an undo step. |
 | `Destinations/CollageIconProvider` | The icon of the destination and the tray entry, drawn in every size (`collage:icon`). |
+| `Rendering/CollageText` | Title band, caption band and step circle in pixels of the collage (sizes follow the collage and the image), used by the preview, the renderer and the text elements for the editor. |
 | `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder; with "1:1" zoom 1 is the image in its own size and `SizeForOriginal` gives the collage size. Used by the preview and the result, so both are the same. |
 | `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |

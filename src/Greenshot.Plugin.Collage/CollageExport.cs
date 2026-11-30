@@ -78,6 +78,8 @@ internal static class CollageExport
                 }
             }
 
+            AddTexts(surface, collage);
+
             // Not saved yet: closing the editor asks
             surface.Modified = true;
             return surface;
@@ -87,6 +89,51 @@ internal static class CollageExport
             surface.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Title, captions and step numbers as text elements, so they can still be changed in the editor
+    /// </summary>
+    private static void AddTexts(ISurface surface, CollageDefinition collage)
+    {
+        var family = new System.Drawing.FontFamily(CollageText.FontFamilyName);
+        var band = collage.TitleBand;
+        if (!band.IsEmpty)
+        {
+            var color = collage.BackgroundImage != null ? System.Windows.Media.Colors.White : CollageText.TextColorOn(collage.Background);
+            AddText(surface, collage.Title, band, family, CollageText.TitleFontSize(collage.Width, collage.Height), true, color, System.Windows.Media.Colors.Transparent);
+        }
+
+        foreach (var placed in collage.Images)
+        {
+            if (placed.Visible.IsEmpty)
+            {
+                continue;
+            }
+
+            if (CollageText.HasText(placed.Caption))
+            {
+                AddText(surface, placed.Caption, CollageText.CaptionBand(placed.Visible), family, CollageText.CaptionFontSize(placed.Visible), false,
+                    System.Windows.Media.Colors.White, CollageText.CaptionBandColor);
+            }
+
+            if (placed.Step > 0)
+            {
+                var badge = CollageText.StepBadge(placed.Visible);
+                AddText(surface, placed.Step.ToString(System.Globalization.CultureInfo.InvariantCulture), badge, family, CollageText.StepFontSize(badge), true,
+                    System.Windows.Media.Colors.White, CollageText.StepFillColor);
+            }
+        }
+    }
+
+    private static void AddText(ISurface surface, string text, System.Windows.Rect rect, System.Drawing.FontFamily family, double size, bool bold,
+        System.Windows.Media.Color color, System.Windows.Media.Color fill)
+    {
+        var container = surface.AddTextContainer(text, (int)Math.Round(rect.X), (int)Math.Round(rect.Y), family, (float)size, false, bold, false, 0,
+            System.Drawing.Color.FromArgb(color.A, color.R, color.G, color.B), System.Drawing.Color.FromArgb(fill.A, fill.R, fill.G, fill.B));
+        // Where the collage has it: the text is centered in it
+        container.Width = (int)Math.Round(rect.Width);
+        container.Height = Math.Max(container.Height, (int)Math.Round(rect.Height));
     }
 
     /// <summary>

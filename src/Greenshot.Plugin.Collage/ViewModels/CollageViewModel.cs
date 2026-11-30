@@ -300,6 +300,92 @@ public sealed class CollageViewModel : ObservableObject
         }
     }
 
+    private string _title;
+
+    /// <summary>
+    /// The title above the placeholders, empty for none; only for this collage, it isn't kept in greenshot.ini
+    /// </summary>
+    public string Title
+    {
+        get => _title ?? string.Empty;
+        set
+        {
+            string title = string.IsNullOrWhiteSpace(value) ? null : value;
+            if (string.Equals(_title, title, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            RecordUndo(nameof(Title));
+            _title = title;
+            NotifyTitle();
+            ArrangeCells();
+        }
+    }
+
+    private void NotifyTitle()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(HasTitle));
+        OnPropertyChanged(nameof(PreviewTitleHeight));
+        OnPropertyChanged(nameof(PreviewTitleFontSize));
+        OnPropertyChanged(nameof(TitleBrush));
+    }
+
+    public bool HasTitle => CollageText.HasText(_title);
+
+    /// <summary>
+    /// The height of the title band above the placeholders, in pixels of the collage
+    /// </summary>
+    private int TitleHeight => CollageText.TitleHeight(_title, CollageWidth, CollageHeight);
+
+    public double PreviewTitleHeight => TitleHeight * _previewScale;
+
+    public double PreviewTitleFontSize => Math.Max(1, CollageText.TitleFontSize(CollageWidth, CollageHeight) * _previewScale);
+
+    public Brush TitleBrush
+    {
+        get
+        {
+            var color = _configuration.BackgroundColor;
+            var brush = new SolidColorBrush(_backgroundImage != null ? Colors.White : CollageText.TextColorOn(Color.FromArgb(color.A, color.R, color.G, color.B)));
+            brush.Freeze();
+            return brush;
+        }
+    }
+
+    /// <summary>
+    /// Every image shows its number in the order of the placeholders, e.g. for the steps of a task
+    /// </summary>
+    public bool StepNumbers
+    {
+        get => _configuration.StepNumbers;
+        set
+        {
+            if (_configuration.StepNumbers == value)
+            {
+                return;
+            }
+
+            RecordUndo();
+            _configuration.StepNumbers = value;
+            OnPropertyChanged();
+            UpdateSteps();
+        }
+    }
+
+    /// <summary>
+    /// The numbers of the images: 1, 2, 3, ... over the placeholders with an image
+    /// </summary>
+    private void UpdateSteps()
+    {
+        int step = 0;
+        foreach (var cell in Cells)
+        {
+            cell.Step = _configuration.StepNumbers && !cell.IsEmpty ? ++step : 0;
+        }
+    }
+
     /// <summary>
     /// Width, height and the preset can be changed: not when the images decide the size
     /// </summary>
@@ -337,6 +423,7 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.BackgroundColor = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(BackgroundBrush));
+            OnPropertyChanged(nameof(TitleBrush));
         }
     }
 
@@ -412,6 +499,7 @@ public sealed class CollageViewModel : ObservableObject
         OnPropertyChanged(nameof(BackgroundImage));
         OnPropertyChanged(nameof(BackgroundPreview));
         OnPropertyChanged(nameof(HasBackgroundImage));
+        OnPropertyChanged(nameof(TitleBrush));
     }
 
     public BitmapSource BackgroundPreview => _backgroundImage?.Preview;
@@ -801,9 +889,10 @@ public sealed class CollageViewModel : ObservableObject
         var color = _configuration.BackgroundColor;
         var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
             .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
-                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape))
+                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.Placement.Caption, cell.Step))
             .ToList();
-        return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image);
+        return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
+            _title);
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
@@ -947,7 +1036,7 @@ public sealed class CollageViewModel : ObservableObject
         Images.ToList(),
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
-        _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage);
+        _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers);
 
     /// <summary>
     /// What was read from a collage (everything) or layout (the images stay) file, can be undone
@@ -995,6 +1084,10 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.CornerRadius = state.CornerRadius;
             _configuration.BackgroundColor = state.BackgroundColor;
             _configuration.OriginalSize = state.OriginalSize;
+            _configuration.StepNumbers = state.StepNumbers;
+            _title = state.Title;
+            NotifyTitle();
+            OnPropertyChanged(nameof(StepNumbers));
             OnPropertyChanged(nameof(SelectedLayout));
             OnPropertyChanged(nameof(Spacing));
             OnPropertyChanged(nameof(Margin));
@@ -1078,6 +1171,13 @@ public sealed class CollageViewModel : ObservableObject
         var extent = !_configuration.OriginalSize ? null
             : smart ? SmartSizeForOriginal()
             : CollageGeometry.SizeForOriginal(layout, ImageSizeAt, Margin, Spacing, CollageRenderer.MaxSide);
+        if (extent is { } images && CollageText.HasText(_title))
+        {
+            // The title band comes on top of what the images need
+            int band = CollageText.TitleHeight(_title, (int)images.Width, (int)images.Height);
+            extent = new Size(images.Width, Math.Min(CollageRenderer.MaxSide, images.Height + band));
+        }
+
         if (extent != _originalExtent)
         {
             _originalExtent = extent;
@@ -1085,14 +1185,20 @@ public sealed class CollageViewModel : ObservableObject
         }
 
         _previewScale = Math.Min(_previewAreaWidth / CollageWidth, _previewAreaHeight / CollageHeight);
+        // The title takes a band above the placeholders
+        int title = Math.Min(TitleHeight, CollageHeight - MinSide);
+        int height = CollageHeight - Math.Max(0, title);
         var rects = smart
-            ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, CollageHeight, Margin, Spacing)
-            : CollageGeometry.Calculate(layout, CollageWidth, CollageHeight, Margin, Spacing);
+            ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, height, Margin, Spacing)
+            : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing);
         for (int i = 0; i < Cells.Count && i < rects.Count; i++)
         {
-            Cells[i].Arrange(rects[i], _previewScale, CornerRadius);
+            var rect = rects[i];
+            Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius);
         }
 
+        OnPropertyChanged(nameof(PreviewTitleHeight));
+        OnPropertyChanged(nameof(PreviewTitleFontSize));
         OnPropertyChanged(nameof(PreviewScale));
         OnPropertyChanged(nameof(PreviewWidth));
         OnPropertyChanged(nameof(PreviewHeight));
@@ -1119,6 +1225,7 @@ public sealed class CollageViewModel : ObservableObject
 
         OnPropertyChanged(nameof(HasPlacedImages));
         OnPropertyChanged(nameof(HasEmptyPlaceholders));
+        UpdateSteps();
     }
 
     private void UpdateLayoutTiles()

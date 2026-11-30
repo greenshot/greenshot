@@ -64,6 +64,11 @@ internal sealed class CollagePlacement
     public int Rotation { get; set; }
 
     /// <summary>
+    /// The text on the bottom of the image, null for none; moves with the image
+    /// </summary>
+    public string Caption { get; set; }
+
+    /// <summary>
     /// The width of the image as it is shown: turned by 90 or 270 degrees width and height change places
     /// </summary>
     public int PixelWidth => Rotation % 180 == 0 ? Image.Data.Image.PixelWidth : Image.Data.Image.PixelHeight;

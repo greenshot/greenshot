@@ -70,6 +70,9 @@ namespace Greenshot.Tests.Collage
             original.Cells[1].BorderWidth = 5;
             original.Cells[1].BorderColor = Colors.Red;
             original.Cells[1].Shape = CollageShape.Heart;
+            original.Cells[1].Caption = "Step two";
+            original.Title = "How to";
+            original.StepNumbers = true;
 
             using var stream = new MemoryStream();
             CollageFile.WriteCollage(stream, original.CaptureState());
@@ -90,6 +93,10 @@ namespace Greenshot.Tests.Collage
             Assert.Equal(5, opened.Cells[1].BorderWidth);
             Assert.Equal(Colors.Red, opened.Cells[1].BorderColor);
             Assert.Equal(CollageShape.Heart, opened.Cells[1].Shape);
+            Assert.Equal("Step two", opened.Cells[1].Caption);
+            Assert.Equal("How to", opened.Title);
+            Assert.True(opened.StepNumbers);
+            Assert.Equal(2, opened.Cells[1].Step);
             Assert.Equal(30, opened.Images[1].Data.Image.PixelWidth);
             // The images are kept in the zip now
             Assert.False(opened.HasImagesNotKept);

@@ -51,9 +51,10 @@ internal static class CollageRenderer
         using (var context = visual.RenderOpen())
         {
             DrawBackground(context, collage);
+            DrawTitle(context, collage);
             foreach (var placed in collage.Images)
             {
-                DrawImage(context, placed, collage, 0, 0);
+                DrawImage(context, placed, collage, 0, 0, withTexts: true);
             }
         }
 
@@ -85,6 +86,22 @@ internal static class CollageRenderer
     }
 
     /// <summary>
+    /// The title in the band above the placeholders, readable on the background color (with a shadow on a background image)
+    /// </summary>
+    private static void DrawTitle(DrawingContext context, CollageDefinition collage)
+    {
+        var band = collage.TitleBand;
+        if (band.IsEmpty || band.Height <= 0)
+        {
+            return;
+        }
+
+        var color = collage.BackgroundImage != null ? Colors.White : CollageText.TextColorOn(collage.Background);
+        Color? shadow = collage.BackgroundImage != null ? Color.FromArgb(0xB0, 0, 0, 0) : null;
+        CollageText.DrawCentered(context, collage.Title, band, CollageText.TitleFontSize(collage.Width, collage.Height), color, true, shadow);
+    }
+
+    /// <summary>
     /// Where an image covers the area: as small as possible while covering it, centered (like UniformToFill)
     /// </summary>
     internal static Rect CoverRect(int imageWidth, int imageHeight, double width, double height)
@@ -109,6 +126,7 @@ internal static class CollageRenderer
             {
                 DrawBackground(context, collage);
             }
+
 
             return ToBitmap(visual, collage.Width, collage.Height, IsOpaque(collage));
         }
@@ -151,7 +169,8 @@ internal static class CollageRenderer
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            DrawImage(context, placed, collage, -left, -top);
+            // The texts are elements of their own in the editor
+            DrawImage(context, placed, collage, -left, -top, withTexts: false);
         }
 
         // Fitted images are not always on whole pixels: the edge pixels are partly transparent then, also without rounded corners
@@ -159,7 +178,7 @@ internal static class CollageRenderer
         return ToBitmap(visual, bounds.Width, bounds.Height, opaque);
     }
 
-    private static void DrawImage(DrawingContext context, PlacedImage placed, CollageDefinition collage, double offsetX, double offsetY)
+    private static void DrawImage(DrawingContext context, PlacedImage placed, CollageDefinition collage, double offsetX, double offsetY, bool withTexts)
     {
         var image = placed.Image;
         var destination = placed.Placed;
@@ -197,7 +216,27 @@ internal static class CollageRenderer
             context.DrawGeometry(null, new Pen(new SolidColorBrush(placed.BorderColor), 2 * width), shape);
         }
 
+        // The caption is cut to the shape like the image
+        if (withTexts && CollageText.HasText(placed.Caption))
+        {
+            var band = CollageText.CaptionBand(visible);
+            context.DrawRectangle(new SolidColorBrush(CollageText.CaptionBandColor), null, band);
+            CollageText.DrawCentered(context, placed.Caption, band, CollageText.CaptionFontSize(visible), Colors.White, false);
+        }
+
         context.Pop();
+        if (withTexts && placed.Step > 0)
+        {
+            DrawStep(context, placed.Step, CollageText.StepBadge(visible));
+        }
+    }
+
+    private static void DrawStep(DrawingContext context, int step, Rect badge)
+    {
+        var center = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
+        double ring = Math.Max(1, badge.Width / 14);
+        context.DrawEllipse(new SolidColorBrush(CollageText.StepFillColor), new Pen(Brushes.White, ring), center, badge.Width / 2 - ring / 2, badge.Height / 2 - ring / 2);
+        CollageText.DrawCentered(context, step.ToString(System.Globalization.CultureInfo.InvariantCulture), badge, CollageText.StepFontSize(badge), Colors.White, true);
     }
 
     /// <summary>
@@ -259,9 +298,13 @@ internal sealed class PlacedImage
     /// <param name="borderWidth">the border on the edge of the image in pixels, 0 for none</param>
     /// <param name="borderColor">the color of the border</param>
     /// <param name="shape">the shape the visible part is cut to</param>
+    /// <param name="caption">the text on the bottom of the image, null for none</param>
+    /// <param name="step">the step number on the top left corner, 0 for none</param>
     public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default,
-        CollageShape shape = CollageShape.Rectangle)
+        CollageShape shape = CollageShape.Rectangle, string caption = null, int step = 0)
     {
+        Caption = caption;
+        Step = Math.Max(0, step);
         Shape = shape;
         BorderWidth = Math.Max(0, borderWidth);
         BorderColor = borderColor;
@@ -290,6 +333,10 @@ internal sealed class PlacedImage
     public Color BorderColor { get; }
 
     public CollageShape Shape { get; }
+
+    public string Caption { get; }
+
+    public int Step { get; }
 }
 
 /// <summary>
@@ -298,8 +345,11 @@ internal sealed class PlacedImage
 internal sealed class CollageDefinition
 {
     /// <param name="backgroundImage">covers the collage over the background color, null for none</param>
-    public CollageDefinition(int width, int height, Color background, int cornerRadius, IReadOnlyList<PlacedImage> images, BitmapSource backgroundImage = null)
+    /// <param name="title">the title above the placeholders, null for none</param>
+    public CollageDefinition(int width, int height, Color background, int cornerRadius, IReadOnlyList<PlacedImage> images, BitmapSource backgroundImage = null,
+        string title = null)
     {
+        Title = title;
         BackgroundImage = backgroundImage;
         Width = Math.Max(1, Math.Min(width, CollageRenderer.MaxSide));
         Height = Math.Max(1, Math.Min(height, CollageRenderer.MaxSide));
@@ -319,4 +369,11 @@ internal sealed class CollageDefinition
     public int CornerRadius { get; }
 
     public IReadOnlyList<PlacedImage> Images { get; }
+
+    public string Title { get; }
+
+    /// <summary>
+    /// Where the title is: the full width, above the placeholders; empty without a title
+    /// </summary>
+    public Rect TitleBand => CollageText.HasText(Title) ? new Rect(0, 0, Width, CollageText.TitleHeight(Title, Width, Height)) : Rect.Empty;
 }
