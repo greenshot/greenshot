@@ -1,0 +1,144 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System.Linq;
+using System.Windows;
+using Greenshot.Plugin.Collage.Layouts;
+using Xunit;
+
+namespace Greenshot.Tests.Collage
+{
+    /// <summary>
+    /// The layouts of the collage and where their placeholders and images are, in pixels. Pure arithmetic, no WPF window.
+    /// </summary>
+    public sealed class CollageGeometryTests
+    {
+        [Fact]
+        public void Calculate_KeepsTheMarginAndTheSpacing_ExactlyInPixels()
+        {
+            var rects = CollageGeometry.Calculate(CollageLayout.Grid("test", 3, 1), 1000, 400, 20, 10);
+
+            Assert.Equal(3, rects.Count);
+            Assert.Equal(20, rects[0].X);
+            Assert.Equal(20, rects[0].Y);
+            Assert.Equal(360, rects[0].Height);
+            Assert.Equal(10, rects[1].X - (rects[0].X + rects[0].Width));
+            Assert.Equal(10, rects[2].X - (rects[1].X + rects[1].Width));
+            Assert.Equal(1000 - 20, rects[2].X + rects[2].Width);
+        }
+
+        [Fact]
+        public void Calculate_SpannedPlaceholder_CoversTheSpacingBetweenItsCells()
+        {
+            var layout = CollageLayouts.Fixed.Single(l => l.Id == "one_left_two_right");
+
+            var rects = CollageGeometry.Calculate(layout, 1000, 1000, 0, 10);
+
+            // The large one on the left is as high as the two on the right with the spacing between them
+            Assert.Equal(rects[1].Y, rects[0].Y);
+            Assert.Equal(rects[2].Y + rects[2].Height, rects[0].Y + rects[0].Height);
+            Assert.Equal(10, rects[2].Y - (rects[1].Y + rects[1].Height));
+        }
+
+        [Fact]
+        public void Calculate_TooSmallCollage_KeepsRoomForTheImages()
+        {
+            var rects = CollageGeometry.Calculate(CollageLayout.Grid("test", 2, 2), 50, 50, 100, 100);
+
+            Assert.All(rects, rect => Assert.True(rect.Width > 0 && rect.Height > 0));
+        }
+
+        [Fact]
+        public void Auto_HasAPlaceholderForEveryImage_AndFillsTheLastRow()
+        {
+            foreach (int count in Enumerable.Range(1, 17))
+            {
+                var layout = CollageLayouts.Auto(count);
+                Assert.Equal(count, layout.Cells.Count);
+                // Every row is filled from the left to the right edge
+                foreach (var row in layout.Cells.GroupBy(cell => cell.Row))
+                {
+                    Assert.Equal(layout.Columns, row.Sum(cell => cell.ColumnSpan));
+                }
+            }
+        }
+
+        [Fact]
+        public void Get_UnknownId_IsTheAutomaticLayout()
+        {
+            Assert.Equal(CollageLayouts.AutoId, CollageLayouts.Get("from_an_old_version", 3).Id);
+            Assert.Equal("grid_2x2", CollageLayouts.Get("GRID_2X2", 3).Id);
+        }
+
+        [Fact]
+        public void FixedLayouts_HaveUniqueIds_AndCoverTheirGrid()
+        {
+            Assert.Equal(CollageLayouts.Fixed.Count, CollageLayouts.Fixed.Select(l => l.Id).Distinct().Count());
+            foreach (var layout in CollageLayouts.Fixed)
+            {
+                // No gaps and no overlaps: the placeholders cover every cell of the grid once
+                Assert.Equal(layout.Columns * layout.Rows, layout.Cells.Sum(cell => cell.ColumnSpan * cell.RowSpan));
+            }
+        }
+
+        [Fact]
+        public void PlaceImage_Fits_KeepingTheAspectRatio_Centered()
+        {
+            var cell = new Int32Rect(0, 0, 400, 200);
+
+            var placed = CollageGeometry.PlaceImage(cell, 100, 100);
+
+            Assert.Equal(new Rect(100, 0, 200, 200), placed);
+        }
+
+        [Fact]
+        public void ClampOffset_ZoomedImage_AlwaysCoversThePlaceholder()
+        {
+            var cell = new Int32Rect(0, 0, 200, 200);
+
+            // Zoom 2: the image is 400 x 400, it can move 100 pixels to each side
+            var offset = CollageGeometry.ClampOffset(cell, 100, 100, 2, 500, -500);
+
+            Assert.Equal(new Vector(100, -100), offset);
+        }
+
+        [Fact]
+        public void ClampOffset_SmallImage_StaysInsideThePlaceholder()
+        {
+            var cell = new Int32Rect(0, 0, 400, 200);
+
+            // Fitted the image is 200 x 200: 100 pixels to each side, not up or down
+            var offset = CollageGeometry.ClampOffset(cell, 100, 100, 1, 300, 50);
+
+            Assert.Equal(new Vector(100, 0), offset);
+        }
+
+        [Fact]
+        public void VisibleImage_IsCutAtThePlaceholder()
+        {
+            var cell = new Int32Rect(10, 10, 100, 100);
+
+            var visible = CollageGeometry.VisibleImage(cell, 100, 100, 2, 0, 0);
+
+            Assert.Equal(new Rect(10, 10, 100, 100), visible);
+        }
+    }
+}

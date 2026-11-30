@@ -1,0 +1,128 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Windows.Media.Imaging;
+using Greenshot.Base.Core;
+using Greenshot.Base.Core.Enums;
+using Greenshot.Base.Core.FileFormatHandlers;
+using Greenshot.Base.Interfaces;
+
+namespace Greenshot.Plugin.Collage.Rendering;
+
+/// <summary>
+/// An image of the collage: the image itself, for the result, and a smaller preview for the window
+/// </summary>
+internal sealed class CollageImageData
+{
+    public CollageImageData(string name, BitmapSource image, BitmapSource preview)
+    {
+        Name = name;
+        Image = image ?? throw new ArgumentNullException(nameof(image));
+        Preview = preview ?? image;
+    }
+
+    public string Name { get; }
+
+    /// <summary>
+    /// The image in its own size, frozen
+    /// </summary>
+    public BitmapSource Image { get; }
+
+    /// <summary>
+    /// The image for the window, at most <see cref="CollageImages.PreviewSize"/> pixels on its longer side, frozen
+    /// </summary>
+    public BitmapSource Preview { get; }
+}
+
+/// <summary>
+/// Reads the images of the collage with the file format handlers of Greenshot, so every format Greenshot opens can be used.
+/// Thread safe: the results are frozen, files are read on the thread pool.
+/// </summary>
+internal static class CollageImages
+{
+    /// <summary>
+    /// The longer side of the preview: sharp enough for a large collage window, small enough to draw fast
+    /// </summary>
+    public const int PreviewSize = 640;
+
+    /// <summary>
+    /// The extensions of the image files which can be added, e.g. ".png"
+    /// </summary>
+    public static IReadOnlyCollection<string> SupportedExtensions() =>
+        SimpleServiceProvider.Current.GetAllInstances<IFileFormatHandler>().ExtensionsFor(FileFormatHandlerActions.LoadFromStream).ToList();
+
+    /// <summary>
+    /// Read an image file
+    /// </summary>
+    /// <returns>the image, null when the file has no image Greenshot can read</returns>
+    public static CollageImageData FromFile(string path)
+    {
+        using var image = ImageIO.LoadImage(path);
+        return image == null ? null : FromImage(image, Path.GetFileNameWithoutExtension(path));
+    }
+
+    /// <summary>
+    /// Copy an image, the caller keeps and disposes it
+    /// </summary>
+    public static CollageImageData FromImage(Image image, string name)
+    {
+        if (image == null || image.Width == 0 || image.Height == 0)
+        {
+            return null;
+        }
+
+        var full = image.ToBitmapSource() ?? throw new InvalidDataException($"The image {name} can't be converted");
+        return new CollageImageData(name, full, CreatePreview(image));
+    }
+
+    private static BitmapSource CreatePreview(Image image)
+    {
+        double factor = Math.Min(PreviewSize / (double)image.Width, PreviewSize / (double)image.Height);
+        if (factor >= 1)
+        {
+            return null;
+        }
+
+        int width = Math.Max(1, (int)Math.Round(image.Width * factor));
+        int height = Math.Max(1, (int)Math.Round(image.Height * factor));
+        using var preview = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        using (var graphics = Graphics.FromImage(preview))
+        {
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            graphics.CompositingMode = CompositingMode.SourceCopy;
+            using var attributes = new ImageAttributes();
+            // No half transparent border from the pixels outside the image
+            attributes.SetWrapMode(WrapMode.TileFlipXY);
+            graphics.DrawImage(image, new Rectangle(0, 0, width, height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
+        }
+
+        preview.SetResolution(96, 96);
+        return preview.ToBitmapSource();
+    }
+}

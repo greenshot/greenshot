@@ -1,0 +1,110 @@
+# Collage
+
+A collage puts several images into one: screenshots of the steps of a task, a before and after, a set of product pictures.
+You collect the images, choose a layout, drag the images into its placeholders, zoom and move them there, and give the
+collage its size and look. The result is saved, copied, or opened in the editor, where every image is still an element of its own.
+The plugin is `Greenshot.Plugin.Collage`, a **beta** feature of the full Greenshot (not in Greenshot Light).
+
+- [For users](#for-users)
+- [For developers](#for-developers)
+
+---
+
+## For users
+
+### Turn it on
+
+The collage is only there for beta testers: in the settings, *Expert*, check *Enable beta-test features*
+(`BetaTester=True` in `[Core]` of greenshot.ini). The installer has it as *Collage plug-in (beta)*, in the full and the custom installation.
+
+### Open the collage window
+
+- *Collage...* in the menu of the tray icon.
+- Send a capture to the destination **Add to collage**: from the destination picker, from the export menu of the editor, or
+  as one of the destinations in the settings. The window opens when it isn't shown and the capture is added to it.
+
+There is one collage window. Closing it discards the collage: save or open it in the editor first.
+
+### Collect the images
+
+The images are in the row at the top. Add them with
+
+- *Add files...*: every image format Greenshot opens,
+- dropping files from Explorer or an image from a browser onto the window,
+- *Paste* or **Ctrl+V**: the image of the clipboard,
+- *Capture region*: the window hides, you select a region, the capture is added,
+- the destination *Add to collage*, see above.
+
+A new image goes into the first empty placeholder. A dot at the top right of an image shows that it is in a placeholder.
+*Remove* (**Delete**) takes the selected image out of the collage, *Remove all* starts again.
+
+### Place the images
+
+- **Drag an image into a placeholder**, or select it and press **Enter** on a placeholder. The image that was there stays in the row at the top.
+- **Swap two placeholders**: drag the number in the corner of one onto another, or **Ctrl+arrow** to swap with the placeholder before or after.
+- **Empty a placeholder**: drag its number back to the row of images, or **Delete**.
+- *Fill empty placeholders* puts the images which aren't used yet into the empty placeholders.
+- The right click menu of a placeholder (or **Shift+F10**) has all of this too.
+
+### Zoom and move an image
+
+An image fits into its placeholder, keeping its aspect ratio: the background shows at two sides when the shapes differ.
+
+- **Mouse wheel** over the placeholder, or **+** and **-**: zoom in and out, the point under the mouse stays where it is.
+- An image larger than its placeholder is **moved with the mouse**, or with **Shift+arrow**. It always covers the placeholder then;
+  a smaller image can be moved inside it.
+- **0** fits the image again, **F** zooms it to fill the placeholder (cut at two sides).
+
+Zoom and position move with the image when placeholders are swapped.
+
+### Layout, size and look
+
+- **Layout**: the first one, *A placeholder for every image*, grows with the images; the others have a fixed number of placeholders.
+  Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
+- **Size**: width and height in pixels (16 to 10000), a preset, or *Swap width and height*.
+- **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
+  transparency gives a collage with transparency.
+
+The layout, size and look are kept in greenshot.ini for the next collage.
+
+### What to do with it
+
+- **Open in editor**: the background is the capture, every image an element of its own, so you can still move, resize or annotate them.
+- **Save as...**: the file dialog of Greenshot with its formats.
+- **Copy**: to the clipboard.
+
+### greenshot.ini
+
+```ini
+[Collage]
+Layout=auto
+Width=1920
+Height=1080
+Spacing=16
+Margin=16
+CornerRadius=0
+BackgroundColor=White
+```
+
+---
+
+## For developers
+
+| Part | What it does |
+|---|---|
+| `CollagePlugin` | Registers the texts, the `[Collage]` section, the destination (only for beta testers) and the tray menu entry; owns the one window. |
+| `Layouts/CollageLayout`, `CollageCell` | A layout is a grid of equal columns and rows, a placeholder covers one or more cells (like a WPF `Grid` with spans). |
+| `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
+| `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder. Used by the preview and the result, so both are the same. |
+| `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |
+| `Rendering/CollageImages` | Reads files with the file format handlers of Greenshot, makes a preview of at most 640 pixels for the window. |
+| `CollageExport` | Makes a surface (flat, or the background with an image element per placeholder) and exports it to a destination; the surface is disposed unless the editor keeps it. |
+| `Destinations/CollageDestination` | *Add to collage*: renders the capture as PNG would (with its elements) and adds it to the window. |
+| `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
+
+Tests: `Greenshot.Tests/Collage/CollageGeometryTests`.
+
+### Next steps (not built yet)
+
+- Own layouts, shared like the recipes in a catalog, defined in JSON with a schema.
+- Placeholders of other shapes (ellipse, polygon, ...), which the grid model can't describe; the JSON format will need free positions and shapes.

@@ -1,5 +1,6 @@
 #include "atlassian.iss"
 #include "box.iss"
+#include "collage.iss"
 ; The custom uploader is not delivered yet: uncomment the next line and remove GreenshotDeliverPlugin from its csproj
 ;#include "customuploader.iss"
 #include "dropbox.iss"

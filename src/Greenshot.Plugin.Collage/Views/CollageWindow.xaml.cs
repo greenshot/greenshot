@@ -1,0 +1,826 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Dapplo.Windows.Clipboard;
+using Greenshot.Base;
+using Greenshot.Base.Controls;
+using Greenshot.Base.Core;
+using Greenshot.Base.Core.Export;
+using Greenshot.Base.Interfaces;
+using Greenshot.Base.Languages;
+using Greenshot.Base.Recipes;
+using Greenshot.Base.Recipes.Pipeline;
+using Greenshot.Base.Threading;
+using Greenshot.Base.Wpf;
+using Greenshot.Editor.Views;
+using Greenshot.Plugin.Collage.Destinations;
+using Greenshot.Plugin.Collage.Rendering;
+using Greenshot.Plugin.Collage.ViewModels;
+using log4net;
+using ComDataObject = System.Runtime.InteropServices.ComTypes.IDataObject;
+
+namespace Greenshot.Plugin.Collage.Views;
+
+/// <summary>
+/// The collage window: the collected images on top, the placeholders of the layout below, layout, size and look on the right.
+/// Images are dragged into placeholders, placeholders onto each other (swap, with the number in the corner) or back to the images (empty).
+/// In a placeholder the image fits, the mouse wheel or + and - zoom it, a zoomed image is moved with the mouse or Shift and the arrows.
+/// </summary>
+public partial class CollageWindow : Window
+{
+    private static readonly ILog Log = LogManager.GetLogger(typeof(CollageWindow));
+
+    /// <summary>
+    /// The marker of a drag inside the window, the dragged item is kept in a field: a drag is synchronous
+    /// </summary>
+    private const string InternalDragFormat = "Greenshot.Collage.Item";
+
+    /// <summary>
+    /// Pixels of the preview a key press moves the image
+    /// </summary>
+    private const double MoveStep = 10;
+
+    private readonly CollageViewModel _viewModel;
+    private Point _dragStart;
+    private CollageImageViewModel _pressedImage;
+    private CollageCellViewModel _pressedCell;
+    private CollageImageViewModel _draggedImage;
+    private CollageCellViewModel _draggedCell;
+    private CollageCellViewModel _movingCell;
+    private Point _moveLast;
+
+    internal CollageWindow(CollageViewModel viewModel)
+    {
+        _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        DataContext = viewModel;
+        InitializeComponent();
+        try
+        {
+            Icon = GreenshotResources.GetGreenshotIcon().ToBitmapSource();
+        }
+        catch (Exception ex)
+        {
+            Log.Debug("Could not set the window icon", ex);
+        }
+
+        PreviewKeyDown += OnPreviewKeyDown;
+        DragOver += OnDragOver;
+        Drop += OnDrop;
+        Loaded += (s, e) => AddFilesButton.Focus();
+        Closed += (s, e) => _viewModel.Detach();
+    }
+
+    private static ICollageLanguage CollageTexts => Texts.Get<ICollageLanguage>();
+
+    /// <summary>
+    /// Add images (e.g. a capture), the last one gets the keyboard
+    /// </summary>
+    internal void AddImages(IReadOnlyList<CollageImageData> images)
+    {
+        if (_viewModel.AddImages(images).Count > 0)
+        {
+            FocusSelectedImage();
+        }
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        // In a text field Ctrl+V pastes text
+        if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && Keyboard.FocusedElement is not TextBox)
+        {
+            AsyncCommand.Run(PasteAsync, "Paste an image into the collage");
+            e.Handled = true;
+        }
+    }
+
+    #region the images
+
+    private void AddFiles_Click(object sender, RoutedEventArgs e)
+    {
+        string patterns = string.Join(";", CollageImages.SupportedExtensions().OrderBy(extension => extension).Select(extension => "*" + extension));
+        var files = FileDialogs.PickFilesToOpen(this, $"{CollageTexts.ImageFiles} ({patterns})|{patterns}", CollageTexts.AddFilesTitle);
+        if (files.Count > 0)
+        {
+            AsyncCommand.Run(() => AddFilesAsync(files, null), "Add files to the collage");
+        }
+    }
+
+    private void Paste_Click(object sender, RoutedEventArgs e) => AsyncCommand.Run(PasteAsync, "Paste an image into the collage");
+
+    private async Task PasteAsync()
+    {
+        using var image = await ClipboardService.Current.GetImageAsync();
+        if (image == null)
+        {
+            _viewModel.StatusText = CollageTexts.NoClipboardImage;
+            return;
+        }
+
+        AddImages(new[] { CollageImages.FromImage(image, DateTime.Now.ToString("T", CultureInfo.CurrentCulture)) });
+    }
+
+    /// <summary>
+    /// A region capture which goes into the collage, the window is hidden meanwhile so it isn't captured
+    /// </summary>
+    private void Capture_Click(object sender, RoutedEventArgs e) => AsyncCommand.Run(CaptureAsync, "Capture a region for the collage");
+
+    private async Task CaptureAsync()
+    {
+        var pipeline = SimpleServiceProvider.Current.GetInstance<ICapturePipeline>(isOptional: true);
+        if (pipeline == null)
+        {
+            return;
+        }
+
+        var recipe = new CaptureRecipe("collage_capture_region", CollageTexts.Capture)
+            .AddNode(RecipeStepConfig.CreateSource("acquire", CaptureSourceType.Region))
+            .AddNode(RecipeStepConfig.CreateSelection("select", Greenshot.Base.Interfaces.CaptureMode.Region))
+            .AddNode(RecipeStepConfig.CreateDestinations("export", new[] { CollageDestination.DesignationName }));
+        recipe.Flow = new RecipeFlowConfig("acquire")
+            .AddTransition("acquire", "select")
+            .AddTransition("select", "export");
+        Hide();
+        try
+        {
+            // The window is gone from the screen before the capture is taken
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await pipeline.ExecuteAsync(recipe);
+        }
+        finally
+        {
+            Show();
+            Activate();
+        }
+    }
+
+    private void RemoveImage_Click(object sender, RoutedEventArgs e) => RemoveSelectedImage();
+
+    private void RemoveAll_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.RemoveAll();
+        AddFilesButton.Focus();
+    }
+
+    private void FillEmpty_Click(object sender, RoutedEventArgs e) => _viewModel.FillEmpty();
+
+    private void RemoveSelectedImage()
+    {
+        _viewModel.Remove(_viewModel.SelectedImage);
+        if (_viewModel.HasImages)
+        {
+            FocusSelectedImage();
+        }
+        else
+        {
+            AddFilesButton.Focus();
+        }
+    }
+
+    private void ImageList_KeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Delete:
+                RemoveSelectedImage();
+                e.Handled = true;
+                break;
+            case Key.Enter when _viewModel.SelectedImage != null:
+                // Into the selected placeholder, else the first empty one
+                var cell = _viewModel.SelectedCell ?? _viewModel.Cells.FirstOrDefault(c => c.IsEmpty);
+                _viewModel.Place(_viewModel.SelectedImage, cell);
+                FocusCell(cell);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void ImageList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(null);
+        _pressedImage = ItemAt<CollageImageViewModel>(ImageList, e.OriginalSource);
+    }
+
+    private void ImageList_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _pressedImage == null || !IsDragDistance(e.GetPosition(null)))
+        {
+            return;
+        }
+
+        _draggedImage = _pressedImage;
+        _pressedImage = null;
+        try
+        {
+            DragDrop.DoDragDrop(ImageList, new DataObject(InternalDragFormat, InternalDragFormat), DragDropEffects.Copy);
+        }
+        finally
+        {
+            _draggedImage = null;
+            ClearDropTargets();
+        }
+    }
+
+    /// <summary>
+    /// A placeholder dragged here is emptied, files and images from other programs are added
+    /// </summary>
+    private void ImageList_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = _draggedCell != null ? DragDropEffects.Move : ExternalEffects(e);
+        e.Handled = true;
+    }
+
+    private void ImageList_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (_draggedCell != null)
+        {
+            _viewModel.Clear(_draggedCell);
+            return;
+        }
+
+        AddExternal(e.Data, null);
+    }
+
+    private void FocusSelectedImage()
+    {
+        var image = _viewModel.SelectedImage;
+        if (image == null)
+        {
+            return;
+        }
+
+        ImageList.ScrollIntoView(image);
+        ImageList.UpdateLayout();
+        (ImageList.ItemContainerGenerator.ContainerFromItem(image) as ListBoxItem)?.Focus();
+    }
+
+    #endregion
+
+    #region the placeholders
+
+    private void PreviewArea_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var padding = PreviewArea.Padding;
+        var border = PreviewArea.BorderThickness;
+        _viewModel.SetPreviewArea(e.NewSize.Width - padding.Left - padding.Right - border.Left - border.Right,
+            e.NewSize.Height - padding.Top - padding.Bottom - border.Top - border.Bottom);
+    }
+
+    private void CellList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(null);
+        var cell = ItemAt<CollageCellViewModel>(CellList, e.OriginalSource);
+        _pressedCell = null;
+        if (cell == null)
+        {
+            return;
+        }
+
+        if (!IsOnSwapGrip(e.OriginalSource) && cell.CanMoveImage)
+        {
+            // A zoomed image is moved with the mouse
+            _movingCell = cell;
+            _moveLast = e.GetPosition(CellList);
+            FocusCell(cell);
+            CellList.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
+        if (!cell.IsEmpty)
+        {
+            _pressedCell = cell;
+        }
+    }
+
+    private void CellList_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        if (_movingCell != null)
+        {
+            var position = e.GetPosition(CellList);
+            var delta = position - _moveLast;
+            _moveLast = position;
+            if (_movingCell.Scale > 0)
+            {
+                _movingCell.MoveImage(delta / _movingCell.Scale);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (_pressedCell == null || !IsDragDistance(e.GetPosition(null)))
+        {
+            return;
+        }
+
+        _draggedCell = _pressedCell;
+        _pressedCell = null;
+        try
+        {
+            DragDrop.DoDragDrop(CellList, new DataObject(InternalDragFormat, InternalDragFormat), DragDropEffects.Move);
+        }
+        finally
+        {
+            _draggedCell = null;
+            ClearDropTargets();
+        }
+    }
+
+    private void CellList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _pressedCell = null;
+        if (_movingCell != null)
+        {
+            _movingCell = null;
+            CellList.ReleaseMouseCapture();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// The wheel zooms the image of the placeholder under the mouse, the point under the mouse stays there
+    /// </summary>
+    private void CellList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        var cell = ItemAt<CollageCellViewModel>(CellList, e.OriginalSource);
+        if (cell == null || cell.IsEmpty || cell.Scale <= 0)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(CellList);
+        var center = new Vector((position.X - cell.Left - cell.Width / 2) / cell.Scale, (position.Y - cell.Top - cell.Height / 2) / cell.Scale);
+        cell.ZoomBy(e.Delta > 0 ? CollageCellViewModel.ZoomStep : 1 / CollageCellViewModel.ZoomStep, center);
+        FocusCell(cell);
+        e.Handled = true;
+    }
+
+    private void CellList_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var cell = _viewModel.SelectedCell;
+        if (cell == null || e.OriginalSource is not ListBoxItem)
+        {
+            return;
+        }
+
+        var modifiers = Keyboard.Modifiers;
+        double step = cell.Scale > 0 ? MoveStep / cell.Scale : MoveStep;
+        e.Handled = true;
+        switch (e.Key)
+        {
+            case Key.Enter when modifiers == ModifierKeys.None:
+                PlaceSelectedImage(cell);
+                break;
+            case Key.Delete or Key.Back when modifiers == ModifierKeys.None:
+                _viewModel.Clear(cell);
+                break;
+            case Key.Left or Key.Up when modifiers == ModifierKeys.Control:
+                SwapWith(cell, -1);
+                break;
+            case Key.Right or Key.Down when modifiers == ModifierKeys.Control:
+                SwapWith(cell, 1);
+                break;
+            case Key.Left when modifiers == ModifierKeys.Shift:
+                cell.MoveImage(new Vector(-step, 0));
+                break;
+            case Key.Right when modifiers == ModifierKeys.Shift:
+                cell.MoveImage(new Vector(step, 0));
+                break;
+            case Key.Up when modifiers == ModifierKeys.Shift:
+                cell.MoveImage(new Vector(0, -step));
+                break;
+            case Key.Down when modifiers == ModifierKeys.Shift:
+                cell.MoveImage(new Vector(0, step));
+                break;
+            case Key.Left or Key.Up when modifiers == ModifierKeys.None:
+                FocusCell(_viewModel.Neighbour(cell, -1) ?? cell);
+                break;
+            case Key.Right or Key.Down when modifiers == ModifierKeys.None:
+                FocusCell(_viewModel.Neighbour(cell, 1) ?? cell);
+                break;
+            case Key.OemPlus or Key.Add:
+                cell.ZoomBy(CollageCellViewModel.ZoomStep);
+                break;
+            case Key.OemMinus or Key.Subtract:
+                cell.ZoomBy(1 / CollageCellViewModel.ZoomStep);
+                break;
+            case Key.D0 or Key.NumPad0 when modifiers == ModifierKeys.None:
+                cell.ZoomToFit();
+                break;
+            case Key.F when modifiers == ModifierKeys.None:
+                cell.ZoomToFill();
+                break;
+            default:
+                e.Handled = false;
+                break;
+        }
+    }
+
+    private void PlaceSelectedImage(CollageCellViewModel cell)
+    {
+        if (_viewModel.SelectedImage != null)
+        {
+            _viewModel.Place(_viewModel.SelectedImage, cell);
+        }
+    }
+
+    /// <summary>
+    /// The image goes to the placeholder before or after, the keyboard follows it
+    /// </summary>
+    private void SwapWith(CollageCellViewModel cell, int direction)
+    {
+        var other = _viewModel.Neighbour(cell, direction);
+        if (other == null)
+        {
+            return;
+        }
+
+        _viewModel.Swap(cell, other);
+        FocusCell(other);
+    }
+
+    /// <summary>
+    /// The menu of a placeholder (right click, Shift+F10 or the menu key), in the theme of Greenshot
+    /// </summary>
+    private void CellList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        e.Handled = true;
+        var cell = ItemAt<CollageCellViewModel>(CellList, e.OriginalSource) ?? _viewModel.SelectedCell;
+        if (cell == null)
+        {
+            return;
+        }
+
+        FocusCell(cell);
+        var texts = CollageTexts;
+        var menu = ThemedMenu.CreateContextMenu();
+        AddMenuItem(menu, texts.Place, _viewModel.SelectedImage != null, () => PlaceSelectedImage(cell));
+        AddMenuItem(menu, texts.EmptyPlaceholder, !cell.IsEmpty, () => _viewModel.Clear(cell));
+        menu.Items.Add(ThemedMenu.CreateSeparator());
+        AddMenuItem(menu, texts.ZoomIn, !cell.IsEmpty, () => cell.ZoomBy(CollageCellViewModel.ZoomStep));
+        AddMenuItem(menu, texts.ZoomOut, !cell.IsEmpty, () => cell.ZoomBy(1 / CollageCellViewModel.ZoomStep));
+        AddMenuItem(menu, texts.ZoomFit, !cell.IsEmpty, cell.ZoomToFit);
+        AddMenuItem(menu, texts.ZoomFill, !cell.IsEmpty, cell.ZoomToFill);
+        menu.Items.Add(ThemedMenu.CreateSeparator());
+        AddMenuItem(menu, texts.SwapPrevious, _viewModel.Neighbour(cell, -1) != null, () => SwapWith(cell, -1));
+        AddMenuItem(menu, texts.SwapNext, _viewModel.Neighbour(cell, 1) != null, () => SwapWith(cell, 1));
+        menu.PlacementTarget = CellList.ItemContainerGenerator.ContainerFromItem(cell) as UIElement ?? CellList;
+        menu.IsOpen = true;
+    }
+
+    private static void AddMenuItem(ContextMenu menu, string text, bool enabled, Action action)
+    {
+        var item = ThemedMenu.CreateItem(text, null, action);
+        item.IsEnabled = enabled;
+        menu.Items.Add(item);
+    }
+
+    private void CellList_DragOver(object sender, DragEventArgs e)
+    {
+        var target = ItemAt<CollageCellViewModel>(CellList, e.OriginalSource);
+        SetDropTarget(target);
+        if (_draggedImage != null)
+        {
+            e.Effects = target != null ? DragDropEffects.Copy : DragDropEffects.None;
+        }
+        else if (_draggedCell != null)
+        {
+            e.Effects = target != null && target != _draggedCell ? DragDropEffects.Move : DragDropEffects.None;
+        }
+        else
+        {
+            e.Effects = ExternalEffects(e);
+        }
+
+        e.Handled = true;
+    }
+
+    private void CellList_DragLeave(object sender, DragEventArgs e) => ClearDropTargets();
+
+    private void CellList_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        ClearDropTargets();
+        var target = ItemAt<CollageCellViewModel>(CellList, e.OriginalSource);
+        if (_draggedImage != null)
+        {
+            _viewModel.Place(_draggedImage, target);
+        }
+        else if (_draggedCell != null)
+        {
+            _viewModel.Swap(_draggedCell, target);
+        }
+        else
+        {
+            AddExternal(e.Data, target);
+            return;
+        }
+
+        if (target != null)
+        {
+            FocusCell(target);
+        }
+    }
+
+    private void SetDropTarget(CollageCellViewModel target)
+    {
+        foreach (var cell in _viewModel.Cells)
+        {
+            cell.IsDropTarget = cell == target;
+        }
+    }
+
+    private void ClearDropTargets() => SetDropTarget(null);
+
+    private void FocusCell(CollageCellViewModel cell)
+    {
+        if (cell == null)
+        {
+            return;
+        }
+
+        _viewModel.SelectedCell = cell;
+        CellList.UpdateLayout();
+        (CellList.ItemContainerGenerator.ContainerFromItem(cell) as ListBoxItem)?.Focus();
+    }
+
+    private static bool IsOnSwapGrip(object source)
+    {
+        for (var current = source as DependencyObject; current != null && current is not ListBoxItem; current = current is Visual ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
+        {
+            if (current is FrameworkElement { Tag: "SwapGrip" })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    #endregion
+
+    #region drops from other programs
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = _draggedImage != null || _draggedCell != null ? DragDropEffects.None : ExternalEffects(e);
+        e.Handled = true;
+    }
+
+    private void OnDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (_draggedImage == null && _draggedCell == null)
+        {
+            AddExternal(e.Data, null);
+        }
+    }
+
+    private static DragDropEffects ExternalEffects(DragEventArgs e) =>
+        CanReadExternal(e.Data) && (e.AllowedEffects & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None;
+
+    /// <summary>
+    /// Files from Explorer, or an image (e.g. from a browser)
+    /// </summary>
+    private static bool CanReadExternal(IDataObject data)
+    {
+        try
+        {
+            if (data == null || data.GetDataPresent(InternalDragFormat))
+            {
+                return false;
+            }
+
+            if (data.GetDataPresent(DataFormats.FileDrop))
+            {
+                return true;
+            }
+
+            if (data is not ComDataObject comDataObject)
+            {
+                return false;
+            }
+
+            using var reader = new DataObjectReader(comDataObject);
+            return ClipboardHelper.ContainsImage(reader);
+        }
+        catch (Exception ex)
+        {
+            // A source which can't give its data
+            Log.Debug("The dragged data can't be read", ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Add what another program dropped; the first image goes into the placeholder it was dropped on
+    /// </summary>
+    private void AddExternal(IDataObject data, CollageCellViewModel target)
+    {
+        try
+        {
+            // The data object is only valid during the drop: read it now
+            var paths = (data?.GetData(DataFormats.FileDrop) as string[] ?? Array.Empty<string>()).Where(path => !string.IsNullOrEmpty(path)).ToList();
+            if (paths.Count > 0)
+            {
+                AsyncCommand.Run(() => AddFilesAsync(paths, target), "Add dropped files to the collage");
+                return;
+            }
+
+            if (data is not ComDataObject comDataObject)
+            {
+                return;
+            }
+
+            using var reader = new DataObjectReader(comDataObject);
+            using var bitmap = ClipboardHelper.GetFirstImage(reader);
+            if (bitmap != null)
+            {
+                AddAndPlace(new[] { CollageImages.FromImage(bitmap, DateTime.Now.ToString("T", CultureInfo.CurrentCulture)) }, target);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("The dropped data can't be read", ex);
+        }
+    }
+
+    private async Task AddFilesAsync(IReadOnlyList<string> paths, CollageCellViewModel target)
+    {
+        var (images, problems) = await LoadFilesAsync(paths);
+        AddAndPlace(images, target);
+        if (problems.Count > 0)
+        {
+            _viewModel.StatusText = string.Join(Environment.NewLine, problems);
+        }
+    }
+
+    private void AddAndPlace(IReadOnlyList<CollageImageData> images, CollageCellViewModel target)
+    {
+        var added = _viewModel.AddImages(images);
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        if (target != null && _viewModel.Cells.Contains(target) && target.Image != added[0])
+        {
+            _viewModel.Place(added[0], target);
+            FocusCell(target);
+        }
+        else
+        {
+            FocusSelectedImage();
+        }
+    }
+
+    /// <summary>
+    /// Read the files on the thread pool, big images take a while
+    /// </summary>
+    private static async Task<(IReadOnlyList<CollageImageData> Images, IReadOnlyList<string> Problems)> LoadFilesAsync(IReadOnlyList<string> paths)
+    {
+        await ThreadPoolSwitch.SwitchToThreadPoolAsync();
+        var images = new List<CollageImageData>();
+        var problems = new List<string>();
+        foreach (var path in paths)
+        {
+            try
+            {
+                var image = CollageImages.FromFile(path);
+                if (image != null)
+                {
+                    images.Add(image);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Could not add {path} to the collage", ex);
+                problems.Add(string.Format(CollageTexts.AddFailed, System.IO.Path.GetFileName(path), ex.Message));
+            }
+        }
+
+        return (images, problems);
+    }
+
+    #endregion
+
+    #region size, look and the result
+
+    private void NumberBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && sender is TextBox textBox)
+        {
+            BindingOperations.GetBindingExpression(textBox, TextBox.TextProperty)?.UpdateSource();
+            e.Handled = true;
+        }
+    }
+
+    private void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PresetBox.SelectedItem is not SizePreset preset)
+        {
+            return;
+        }
+
+        _viewModel.ApplyPreset(preset);
+        // The box only chooses, the size is in the fields above it
+        Dispatcher.InvokeAsync(() => PresetBox.SelectedIndex = -1).Task.FireAndLog("Reset the size preset", Log);
+    }
+
+    private void SwapSize_Click(object sender, RoutedEventArgs e) => _viewModel.SwapSize();
+
+    private void Background_Click(object sender, RoutedEventArgs e)
+    {
+        var colorPicker = new ColorPickerWindow
+        {
+            SelectedColor = _viewModel.BackgroundColor,
+            Owner = this
+        };
+        if (colorPicker.ShowDialog() == true)
+        {
+            _viewModel.BackgroundColor = colorPicker.SelectedColor;
+        }
+    }
+
+    private void OpenInEditor_Click(object sender, RoutedEventArgs e) =>
+        AsyncCommand.Run(() => ExportAsync(CollageExport.Editor, editable: true), "Open the collage in the editor");
+
+    private void Save_Click(object sender, RoutedEventArgs e) =>
+        AsyncCommand.Run(() => ExportAsync(nameof(WellKnownDestinations.FileDialog), editable: false), "Save the collage");
+
+    private void Copy_Click(object sender, RoutedEventArgs e) =>
+        AsyncCommand.Run(() => ExportAsync(nameof(WellKnownDestinations.Clipboard), editable: false), "Copy the collage");
+
+    private async Task ExportAsync(string designation, bool editable)
+    {
+        if (!_viewModel.HasPlacedImages)
+        {
+            _viewModel.StatusText = CollageTexts.NothingPlaced;
+            return;
+        }
+
+        ISurface surface;
+        try
+        {
+            var collage = _viewModel.CreateDefinition();
+            surface = editable ? CollageExport.CreateEditableSurface(collage) : CollageExport.CreateFlatSurface(collage);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not make the collage", ex);
+            _viewModel.StatusText = string.Format(CollageTexts.ExportFailed, ex.Message);
+            return;
+        }
+
+        var result = await CollageExport.ExportAsync(designation, surface);
+        if (result != null)
+        {
+            string target = DestinationHelper.GetDestination(designation)?.Descriptor?.DisplayName ?? designation;
+            _viewModel.StatusText = ExportResultHandler.GetMessage(result, result.Target ?? target) ?? _viewModel.StatusText;
+        }
+    }
+
+    #endregion
+
+    private bool IsDragDistance(Point position) =>
+        Math.Abs(position.X - _dragStart.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+        Math.Abs(position.Y - _dragStart.Y) >= SystemParameters.MinimumVerticalDragDistance;
+
+    private static T ItemAt<T>(ItemsControl list, object source) where T : class =>
+        source is DependencyObject element ? (ItemsControl.ContainerFromElement(list, element) as ListBoxItem)?.DataContext as T : null;
+}

@@ -1,0 +1,379 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+using System.ComponentModel;
+using Dapplo.Ini.Internationalization.Attributes;
+
+namespace Greenshot.Plugin.Collage;
+
+/// <summary>
+/// The texts of the [Collage] section of greenshot.collage.{ietf}.ini, the English text is shown per property.
+/// Add a key to the en-US file and a property here.
+/// </summary>
+[IniLanguageSection("Collage", ModuleName = "collage")]
+public interface ICollageLanguage : INotifyPropertyChanged
+{
+    /// <summary>
+    /// Collage...
+    /// </summary>
+    string Menu { get; }
+
+    /// <summary>
+    /// Collage
+    /// </summary>
+    string Title { get; }
+
+    /// <summary>
+    /// Add to collage
+    /// </summary>
+    string Destination { get; }
+
+    /// <summary>
+    /// Images
+    /// </summary>
+    string Images { get; }
+
+    /// <summary>
+    /// Drag an image into a placeholder, or select it and press Enter on a placeholder. Drag the number of a placeholder onto another to swap them.
+    /// </summary>
+    string ImagesHint { get; }
+
+    /// <summary>
+    /// No images yet: add files, drop files or images here, paste an image with Ctrl+V or capture a region. A capture can also be sent here with the destination "Add to collage".
+    /// </summary>
+    string NoImages { get; }
+
+    /// <summary>
+    /// Add files...
+    /// </summary>
+    string AddFiles { get; }
+
+    /// <summary>
+    /// Add images to the collage
+    /// </summary>
+    string AddFilesTitle { get; }
+
+    /// <summary>
+    /// Image files
+    /// </summary>
+    string ImageFiles { get; }
+
+    /// <summary>
+    /// Paste
+    /// </summary>
+    string Paste { get; }
+
+    /// <summary>
+    /// Add the image of the clipboard (Ctrl+V)
+    /// </summary>
+    string PasteTooltip { get; }
+
+    /// <summary>
+    /// Capture region
+    /// </summary>
+    string Capture { get; }
+
+    /// <summary>
+    /// Capture a region of the screen and add it to the collage
+    /// </summary>
+    string CaptureTooltip { get; }
+
+    /// <summary>
+    /// Remove
+    /// </summary>
+    string RemoveImage { get; }
+
+    /// <summary>
+    /// Remove the selected image from the collage (Delete)
+    /// </summary>
+    string RemoveImageTooltip { get; }
+
+    /// <summary>
+    /// Remove all
+    /// </summary>
+    string RemoveAll { get; }
+
+    /// <summary>
+    /// Remove all images from the collage
+    /// </summary>
+    string RemoveAllTooltip { get; }
+
+    /// <summary>
+    /// Placeholders
+    /// </summary>
+    string Placeholders { get; }
+
+    /// <summary>
+    /// Drop an image here
+    /// </summary>
+    string PlaceholderEmpty { get; }
+
+    /// <summary>
+    /// Placeholder {0}: {1}
+    /// </summary>
+    string PlaceholderFilled { get; }
+
+    /// <summary>
+    /// Placeholder {0}: empty
+    /// </summary>
+    string PlaceholderUnfilled { get; }
+
+    /// <summary>
+    /// Place the selected image
+    /// </summary>
+    string Place { get; }
+
+    /// <summary>
+    /// Place the image selected above into this placeholder (Enter)
+    /// </summary>
+    string PlaceTooltip { get; }
+
+    /// <summary>
+    /// Empty the placeholder
+    /// </summary>
+    string EmptyPlaceholder { get; }
+
+    /// <summary>
+    /// The image stays in the list above (Delete)
+    /// </summary>
+    string EmptyPlaceholderTooltip { get; }
+
+    /// <summary>
+    /// Swap with the previous placeholder (Ctrl+Left)
+    /// </summary>
+    string SwapPrevious { get; }
+
+    /// <summary>
+    /// Swap with the next placeholder (Ctrl+Right)
+    /// </summary>
+    string SwapNext { get; }
+
+    /// <summary>
+    /// Zoom in (+ or mouse wheel)
+    /// </summary>
+    string ZoomIn { get; }
+
+    /// <summary>
+    /// Zoom out (- or mouse wheel)
+    /// </summary>
+    string ZoomOut { get; }
+
+    /// <summary>
+    /// Fit the image into the placeholder (0)
+    /// </summary>
+    string ZoomFit { get; }
+
+    /// <summary>
+    /// Fill the placeholder with the image (F)
+    /// </summary>
+    string ZoomFill { get; }
+
+    /// <summary>
+    /// Zoom with the mouse wheel, + and -; move a zoomed image with the mouse or Shift and the arrow keys.
+    /// </summary>
+    string PlaceholderHint { get; }
+
+    /// <summary>
+    /// Drag onto another placeholder to swap them
+    /// </summary>
+    string DragToSwap { get; }
+
+    /// <summary>
+    /// Fill empty placeholders
+    /// </summary>
+    string FillEmpty { get; }
+
+    /// <summary>
+    /// Place the images which aren't used yet into the empty placeholders
+    /// </summary>
+    string FillEmptyTooltip { get; }
+
+    /// <summary>
+    /// Layout
+    /// </summary>
+    string Layout { get; }
+
+    /// <summary>
+    /// A placeholder for every image
+    /// </summary>
+    string LayoutAuto { get; }
+
+    /// <summary>
+    /// Two side by side
+    /// </summary>
+    string LayoutTwoColumns { get; }
+
+    /// <summary>
+    /// Two above each other
+    /// </summary>
+    string LayoutTwoRows { get; }
+
+    /// <summary>
+    /// Three side by side
+    /// </summary>
+    string LayoutThreeColumns { get; }
+
+    /// <summary>
+    /// One large on the left, two on the right
+    /// </summary>
+    string LayoutOneLeftTwoRight { get; }
+
+    /// <summary>
+    /// One large on top, two below
+    /// </summary>
+    string LayoutOneTopTwoBottom { get; }
+
+    /// <summary>
+    /// Grid of two by two
+    /// </summary>
+    string LayoutGrid2x2 { get; }
+
+    /// <summary>
+    /// One large on the left, three on the right
+    /// </summary>
+    string LayoutOneLeftThreeRight { get; }
+
+    /// <summary>
+    /// One large on top, three below
+    /// </summary>
+    string LayoutOneTopThreeBottom { get; }
+
+    /// <summary>
+    /// Grid of three by two
+    /// </summary>
+    string LayoutGrid3x2 { get; }
+
+    /// <summary>
+    /// One in the middle, six around it
+    /// </summary>
+    string LayoutOneCenterSixAround { get; }
+
+    /// <summary>
+    /// Grid of three by three
+    /// </summary>
+    string LayoutGrid3x3 { get; }
+
+    /// <summary>
+    /// Size
+    /// </summary>
+    string Size { get; }
+
+    /// <summary>
+    /// Width:
+    /// </summary>
+    string Width { get; }
+
+    /// <summary>
+    /// Height:
+    /// </summary>
+    string Height { get; }
+
+    /// <summary>
+    /// Preset:
+    /// </summary>
+    string SizePreset { get; }
+
+    /// <summary>
+    /// Swap width and height
+    /// </summary>
+    string SwapSize { get; }
+
+    /// <summary>
+    /// Look
+    /// </summary>
+    string Look { get; }
+
+    /// <summary>
+    /// Spacing:
+    /// </summary>
+    string Spacing { get; }
+
+    /// <summary>
+    /// Margin:
+    /// </summary>
+    string Margin { get; }
+
+    /// <summary>
+    /// Rounded corners:
+    /// </summary>
+    string CornerRadius { get; }
+
+    /// <summary>
+    /// Background:
+    /// </summary>
+    string Background { get; }
+
+    /// <summary>
+    /// Choose the background color
+    /// </summary>
+    string ChooseBackground { get; }
+
+    /// <summary>
+    /// {0} px
+    /// </summary>
+    string Pixels { get; }
+
+    /// <summary>
+    /// Open in editor
+    /// </summary>
+    string OpenInEditor { get; }
+
+    /// <summary>
+    /// Open the collage in the editor, every image is an element of its own there
+    /// </summary>
+    string OpenInEditorTooltip { get; }
+
+    /// <summary>
+    /// Save as...
+    /// </summary>
+    string Save { get; }
+
+    /// <summary>
+    /// Copy
+    /// </summary>
+    string Copy { get; }
+
+    /// <summary>
+    /// Added {0} image(s) to the collage.
+    /// </summary>
+    string Added { get; }
+
+    /// <summary>
+    /// Could not add "{0}": {1}
+    /// </summary>
+    string AddFailed { get; }
+
+    /// <summary>
+    /// The clipboard has no image.
+    /// </summary>
+    string NoClipboardImage { get; }
+
+    /// <summary>
+    /// Place at least one image into a placeholder first.
+    /// </summary>
+    string NothingPlaced { get; }
+
+    /// <summary>
+    /// The collage could not be made: {0}
+    /// </summary>
+    string ExportFailed { get; }
+}
