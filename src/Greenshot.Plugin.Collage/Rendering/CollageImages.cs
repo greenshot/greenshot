@@ -102,6 +102,24 @@ internal sealed class CollageImageData
         return result;
     }
 
+    private readonly Dictionary<(CollageEffect Effect, int Rotation), BitmapSource> _blurred = new();
+
+    /// <summary>
+    /// A small, blurred and slightly darker copy of the image with the effect and rotation, for the space around it in its placeholder:
+    /// drawn large it is a soft blur. Made once and kept. On the UI thread.
+    /// </summary>
+    public BitmapSource BlurredFill(CollageEffect effect, int rotation)
+    {
+        rotation = CollageImages.NormalizeRotation(rotation);
+        if (!_blurred.TryGetValue((effect, rotation), out var result))
+        {
+            result = CollageImages.Blur(Transformed(effect, rotation, preview: true));
+            _blurred[(effect, rotation)] = result;
+        }
+
+        return result;
+    }
+
     private readonly Dictionary<(CollageEffect Effect, int Rotation, bool Preview), BitmapSource> _rotated = new();
 
     /// <summary>
@@ -186,6 +204,76 @@ internal static class CollageImages
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The longer side of the blurred fill: drawn large it gives a soft blur
+    /// </summary>
+    private const int BlurSize = 32;
+
+    /// <summary>
+    /// A small blurred, slightly darker copy of the image, frozen
+    /// </summary>
+    internal static BitmapSource Blur(BitmapSource image)
+    {
+        double factor = Math.Min(1, BlurSize / (double)Math.Max(image.PixelWidth, image.PixelHeight));
+        BitmapSource small = factor < 1 ? new TransformedBitmap(image, new System.Windows.Media.ScaleTransform(factor, factor)) : image;
+        var converted = new FormatConvertedBitmap(small, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+        int width = converted.PixelWidth;
+        int height = converted.PixelHeight;
+        var pixels = new byte[width * height * 4];
+        converted.CopyPixels(pixels, width * 4, 0);
+        // Three box blurs are close to a gaussian blur
+        for (int pass = 0; pass < 3; pass++)
+        {
+            pixels = BoxBlur(pixels, width, height, 2, horizontal: true);
+            pixels = BoxBlur(pixels, width, height, 2, horizontal: false);
+        }
+
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = (byte)(pixels[i] * 0.85);
+            pixels[i + 1] = (byte)(pixels[i + 1] * 0.85);
+            pixels[i + 2] = (byte)(pixels[i + 2] * 0.85);
+            // Opaque: the blur fills the space
+            pixels[i + 3] = 255;
+        }
+
+        var result = BitmapSource.Create(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, pixels, width * 4);
+        result.Freeze();
+        return result;
+    }
+
+    private static byte[] BoxBlur(byte[] source, int width, int height, int radius, bool horizontal)
+    {
+        var target = new byte[source.Length];
+        int length = horizontal ? width : height;
+        int lines = horizontal ? height : width;
+        for (int line = 0; line < lines; line++)
+        {
+            for (int position = 0; position < length; position++)
+            {
+                int b = 0, g = 0, r = 0, count = 0;
+                for (int k = -radius; k <= radius; k++)
+                {
+                    // The edge pixels repeat
+                    int p = Math.Max(0, Math.Min(length - 1, position + k));
+                    int index = horizontal ? (line * width + p) * 4 : (p * width + line) * 4;
+                    b += source[index];
+                    g += source[index + 1];
+                    r += source[index + 2];
+                    count++;
+                }
+
+                int targetIndex = horizontal ? (line * width + position) * 4 : (position * width + line) * 4;
+                target[targetIndex] = (byte)(b / count);
+                target[targetIndex + 1] = (byte)(g / count);
+                target[targetIndex + 2] = (byte)(r / count);
+                target[targetIndex + 3] = 255;
+            }
+        }
+
+        return target;
     }
 
     /// <summary>

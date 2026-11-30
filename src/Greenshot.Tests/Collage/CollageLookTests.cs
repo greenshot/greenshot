@@ -69,5 +69,21 @@ namespace Greenshot.Tests.Collage
             // The image itself stays as it is
             Assert.Equal(System.Drawing.Color.FromArgb(255, 255, 0, 0).ToArgb(), PixelAt(withShadow, 50, 50).ToArgb());
         }
+
+        [Fact]
+        public void BlurredFill_FillsTheSpaceAroundTheImage_WithItsColors()
+        {
+            // A wide red image in a square placeholder: bars above and below
+            var cell = new Int32Rect(0, 0, 100, 100);
+            var red = Solid(100, 40, Colors.Red);
+            var plain = new CollageDefinition(100, 100, Colors.White, 0, new[] { new PlacedImage(cell, red, 1, new Vector()) });
+            var filled = new CollageDefinition(100, 100, Colors.White, 0,
+                new[] { new PlacedImage(cell, red, 1, new Vector(), blurredFill: CollageImages.Blur(red)) });
+
+            Assert.Equal(System.Drawing.Color.White.ToArgb(), PixelAt(plain, 50, 5).ToArgb());
+            var bar = PixelAt(filled, 50, 5);
+            // Darker red: the blurred copy, not the white background
+            Assert.True(bar.R > 150 && bar.G < 60 && bar.B < 60, $"the bar is {bar}");
+        }
     }
 }

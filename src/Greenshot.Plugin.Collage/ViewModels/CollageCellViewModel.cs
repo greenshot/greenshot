@@ -239,6 +239,19 @@ public sealed class CollageCellViewModel : ObservableObject
 
     private int _step;
     private int _shadow;
+    private bool _blurredFill;
+
+    /// <summary>
+    /// The blurred copy of the image around it, null without
+    /// </summary>
+    public bool HasFill => _blurredFill && _placement != null;
+
+    /// <summary>
+    /// The shadow of the image itself: with the blurred fill the fill casts it, like in the result
+    /// </summary>
+    public System.Windows.Media.Effects.Effect ImageShadowEffect => HasFill ? null : ShadowEffect;
+
+    public BitmapSource FillPreview => _blurredFill && _placement != null ? _placement.Image.Data.BlurredFill(_placement.Effect, _placement.Rotation) : null;
 
     /// <summary>
     /// The shadow behind the image in the preview, null for none
@@ -404,9 +417,10 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="rect">pixels of the collage</param>
     /// <param name="scale">pixels of the preview per pixel of the collage</param>
     /// <param name="cornerRadius">in pixels of the collage</param>
-    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0)
+    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0, bool blurredFill = false)
     {
         _shadow = Math.Max(0, shadow);
+        _blurredFill = blurredFill;
         _rect = rect;
         _scale = scale;
         _cornerRadius = cornerRadius;
@@ -532,17 +546,22 @@ public sealed class CollageCellViewModel : ObservableObject
         ImageWidth = placed.Width * _scale;
         ImageHeight = placed.Height * _scale;
         VisibleRect = new Rect(visible.X * _scale, visible.Y * _scale, visible.Width * _scale, visible.Height * _scale);
-        // The same outline and border as in the result, scaled to the preview
-        ShapeGeometry = CollageShapes.Create(_shape, VisibleRect, CollageGeometry.ClampRadius(_cornerRadius, visible) * _scale);
-        PreviewBorderStroke = 2 * CollageRenderer.BorderWidth(BorderWidth, visible) * _scale;
-        var band = CollageText.CaptionBand(visible);
+        // The same outline and border as in the result, scaled to the preview; with the blurred fill the whole placeholder
+        var outline = _blurredFill && _placement != null && _rect.Width > 0 && _rect.Height > 0 ? new Rect(0, 0, _rect.Width, _rect.Height) : visible;
+        var outlineRect = new Rect(outline.X * _scale, outline.Y * _scale, outline.Width * _scale, outline.Height * _scale);
+        ShapeGeometry = CollageShapes.Create(_shape, outlineRect, CollageGeometry.ClampRadius(_cornerRadius, outline) * _scale);
+        PreviewBorderStroke = 2 * CollageRenderer.BorderWidth(BorderWidth, outline) * _scale;
+        var band = CollageText.CaptionBand(outline);
         CaptionBand = new Rect(band.X * _scale, band.Y * _scale, band.Width * _scale, band.Height * _scale);
-        CaptionFontSize = Math.Max(1, CollageText.CaptionFontSize(visible) * _scale);
-        var badge = visible.Width > 0 && visible.Height > 0 ? CollageText.StepBadge(visible) : new Rect(0, 0, 0, 0);
+        CaptionFontSize = Math.Max(1, CollageText.CaptionFontSize(outline) * _scale);
+        var badge = outline.Width > 0 && outline.Height > 0 ? CollageText.StepBadge(outline) : new Rect(0, 0, 0, 0);
         StepBadge = new Rect(badge.X * _scale, badge.Y * _scale, badge.Width * _scale, badge.Height * _scale);
         StepFontSize = Math.Max(1, CollageText.StepFontSize(badge) * _scale);
         ShadowEffect = _shadow > 0 && _placement != null ? CollageRenderer.CreateShadow(_shadow * _scale) : null;
         OnPropertyChanged(nameof(ShadowEffect));
+        OnPropertyChanged(nameof(FillPreview));
+        OnPropertyChanged(nameof(HasFill));
+        OnPropertyChanged(nameof(ImageShadowEffect));
         OnPropertyChanged(nameof(CaptionBand));
         OnPropertyChanged(nameof(CaptionFontSize));
         OnPropertyChanged(nameof(HasCaption));

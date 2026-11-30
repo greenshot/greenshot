@@ -106,20 +106,21 @@ internal static class CollageExport
 
         foreach (var placed in collage.Images)
         {
-            if (placed.Visible.IsEmpty)
+            var outline = placed.Outline;
+            if (outline.IsEmpty)
             {
                 continue;
             }
 
             if (CollageText.HasText(placed.Caption))
             {
-                AddText(surface, placed.Caption, CollageText.CaptionBand(placed.Visible), family, CollageText.CaptionFontSize(placed.Visible), false,
+                AddText(surface, placed.Caption, CollageText.CaptionBand(outline), family, CollageText.CaptionFontSize(outline), false,
                     System.Windows.Media.Colors.White, CollageText.CaptionBandColor);
             }
 
             if (placed.Step > 0)
             {
-                var badge = CollageText.StepBadge(placed.Visible);
+                var badge = CollageText.StepBadge(outline);
                 AddText(surface, placed.Step.ToString(System.Globalization.CultureInfo.InvariantCulture), badge, family, CollageText.StepFontSize(badge), true,
                     System.Windows.Media.Colors.White, CollageText.StepFillColor);
             }

@@ -72,4 +72,8 @@ public interface ICollageConfiguration : IIniSection
     [Description("The size of the shadow behind every image in pixels, 0 for none")]
     [DefaultValue(0)]
     int Shadow { get; set; }
+
+    [Description("True: the space around an image which doesn't fill its placeholder shows a blurred copy of the image instead of the background")]
+    [DefaultValue(false)]
+    bool BlurredFill { get; set; }
 }

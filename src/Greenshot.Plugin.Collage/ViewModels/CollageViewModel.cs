@@ -415,6 +415,26 @@ public sealed class CollageViewModel : ObservableObject
         set => SetLook(nameof(Shadow), Shadow, value, () => _configuration.Shadow = Math.Max(0, value));
     }
 
+    /// <summary>
+    /// The space around an image shows a blurred copy of it instead of the background
+    /// </summary>
+    public bool BlurredFill
+    {
+        get => _configuration.BlurredFill;
+        set
+        {
+            if (_configuration.BlurredFill == value)
+            {
+                return;
+            }
+
+            RecordUndo();
+            _configuration.BlurredFill = value;
+            OnPropertyChanged();
+            ArrangeCells();
+        }
+    }
+
     public int CornerRadius
     {
         get => Math.Max(0, _configuration.CornerRadius);
@@ -902,7 +922,8 @@ public sealed class CollageViewModel : ObservableObject
         var color = _configuration.BackgroundColor;
         var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
             .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
-                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.Placement.Caption, cell.Step))
+                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.Placement.Caption, cell.Step,
+                _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null))
             .ToList();
         return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
             _title, Shadow);
@@ -1050,7 +1071,7 @@ public sealed class CollageViewModel : ObservableObject
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
         _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers,
-        _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow);
+        _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow, _configuration.BlurredFill);
 
     /// <summary>
     /// What was read from a collage (everything) or layout (the images stay) file, can be undone
@@ -1097,6 +1118,8 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.Margin = state.Margin;
             _configuration.CornerRadius = state.CornerRadius;
             _configuration.Shadow = state.Shadow;
+            _configuration.BlurredFill = state.BlurredFill;
+            OnPropertyChanged(nameof(BlurredFill));
             OnPropertyChanged(nameof(Shadow));
             _configuration.BackgroundColor = state.BackgroundColor;
             _configuration.OriginalSize = state.OriginalSize;
@@ -1214,7 +1237,7 @@ public sealed class CollageViewModel : ObservableObject
         for (int i = 0; i < Cells.Count && i < rects.Count; i++)
         {
             var rect = rects[i];
-            Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow);
+            Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill);
         }
 
         UpdateDividers(layout, height, Math.Max(0, title), columnWeights, rowWeights);

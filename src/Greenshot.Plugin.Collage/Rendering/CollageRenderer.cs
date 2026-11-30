@@ -202,7 +202,7 @@ internal static class CollageRenderer
     /// <returns>Bitmap with alpha where the shape or the edges need it, else 24 bits; null when nothing is visible; the caller owns it</returns>
     public static System.Drawing.Bitmap RenderElement(PlacedImage placed, CollageDefinition collage, out Int32Rect bounds)
     {
-        var visible = placed.Visible;
+        var visible = placed.Outline;
         if (visible.IsEmpty)
         {
             bounds = Int32Rect.Empty;
@@ -234,7 +234,7 @@ internal static class CollageRenderer
         }
 
         // Fitted images are not always on whole pixels: the edge pixels are partly transparent then, also without rounded corners
-        bool opaque = extent == 0 && !HasAlpha(placed.Image.Format) && placed.Shape == CollageShape.Rectangle && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
+        bool opaque = extent == 0 && (placed.BlurredFill != null || !HasAlpha(placed.Image.Format)) && placed.Shape == CollageShape.Rectangle && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
         return ToBitmap(visual, bounds.Width, bounds.Height, opaque);
     }
 
@@ -242,7 +242,8 @@ internal static class CollageRenderer
     {
         var image = placed.Image;
         var destination = placed.Placed;
-        var visible = placed.Visible;
+        // The outline: the visible part of the image, or the whole placeholder with the blurred fill around the image
+        var visible = placed.Outline;
         if (visible.IsEmpty)
         {
             return;
@@ -252,6 +253,13 @@ internal static class CollageRenderer
         visible.Offset(offsetX, offsetY);
         var shape = CollageShapes.Create(placed.Shape, visible, CollageGeometry.ClampRadius(collage.CornerRadius, visible));
         context.PushClip(shape);
+        if (placed.BlurredFill is { } fill)
+        {
+            var cover = CoverRect(fill.PixelWidth, fill.PixelHeight, visible.Width, visible.Height);
+            cover.Offset(visible.X, visible.Y);
+            context.DrawImage(fill, cover);
+        }
+
         if (IsUnscaled(image, destination))
         {
             // Drawn in its own size on whole pixels (e.g. "1:1"): copying the pixels gives the same result as resampling them, much faster
@@ -369,8 +377,9 @@ internal sealed class PlacedImage
     /// <param name="caption">the text on the bottom of the image, null for none</param>
     /// <param name="step">the step number on the top left corner, 0 for none</param>
     public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default,
-        CollageShape shape = CollageShape.Rectangle, string caption = null, int step = 0)
+        CollageShape shape = CollageShape.Rectangle, string caption = null, int step = 0, BitmapSource blurredFill = null)
     {
+        BlurredFill = blurredFill;
         Caption = caption;
         Step = Math.Max(0, step);
         Shape = shape;
@@ -405,6 +414,16 @@ internal sealed class PlacedImage
     public string Caption { get; }
 
     public int Step { get; }
+
+    /// <summary>
+    /// Fills the space around the image in its placeholder, null for the background
+    /// </summary>
+    public BitmapSource BlurredFill { get; }
+
+    /// <summary>
+    /// What is drawn and cut to the shape: the visible part of the image, with the blurred fill the whole placeholder
+    /// </summary>
+    public Rect Outline => BlurredFill != null && Cell.Width > 0 && Cell.Height > 0 ? new Rect(Cell.X, Cell.Y, Cell.Width, Cell.Height) : Visible;
 }
 
 /// <summary>

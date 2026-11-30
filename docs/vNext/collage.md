@@ -107,6 +107,8 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   transparency gives a collage with transparency.
 - **Shadow**: a soft shadow behind every image, to the bottom right, in pixels (0 for none). It follows the shape of the image, an image
   over another one shadows it. In the editor the shadow is part of the image element.
+- **Blurred image around the images**: the space around an image which doesn't fill its placeholder shows a blurred, slightly darker
+  copy of the image instead of the background; shape, border, caption and step number then follow the whole placeholder.
 - **Title**: a line of text in a band of its own above the placeholders, dark on a light background and white on a dark one or on a
   background image. It belongs to this collage only.
 - **Step numbers on the images**: every image shows its number in a circle in its top left corner, 1, 2, 3, ... over the placeholders
@@ -189,6 +191,7 @@ BackgroundColor=White
 OriginalSize=False
 StepNumbers=False
 Shadow=0
+BlurredFill=False
 ```
 
 ---

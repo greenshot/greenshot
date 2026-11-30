@@ -766,4 +766,14 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// A soft shadow behind every image, to the bottom right
     /// </summary>
     string ShadowTooltip { get; }
+
+    /// <summary>
+    /// Blurred image around the images
+    /// </summary>
+    string BlurredFill { get; }
+
+    /// <summary>
+    /// The space around an image which doesn't fill its placeholder shows a blurred copy of it instead of the background
+    /// </summary>
+    string BlurredFillTooltip { get; }
 }
