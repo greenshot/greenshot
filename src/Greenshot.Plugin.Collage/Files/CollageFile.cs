@@ -322,11 +322,15 @@ internal static class CollageFile
                 continue;
             }
 
-            using var entryStream = entry.Open();
-            using var memory = new MemoryStream();
-            entryStream.CopyTo(memory);
+            var bytes = ReadLimited(entry);
+            if (bytes == null)
+            {
+                images.Add(null);
+                continue;
+            }
+
             string name = string.IsNullOrWhiteSpace(image.Name) ? Path.GetFileNameWithoutExtension(image.File) : image.Name;
-            var data = CollageImages.FromBytes(memory.ToArray(), Path.GetExtension(image.File), name);
+            var data = CollageImages.FromBytes(bytes, Path.GetExtension(image.File), name);
             if (data != null)
             {
                 data.CollageFilePath = path;
@@ -336,6 +340,28 @@ internal static class CollageFile
         }
 
         return new CollageFileContent(document, images);
+    }
+
+    /// <summary>
+    /// The bytes of the entry, null when it is larger than an image may be: the size in the zip can be wrong, so it is counted while reading
+    /// </summary>
+    private static byte[] ReadLimited(ZipArchiveEntry entry)
+    {
+        using var entryStream = entry.Open();
+        using var memory = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = entryStream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (memory.Length + read > MaxImageBytes)
+            {
+                return null;
+            }
+
+            memory.Write(buffer, 0, read);
+        }
+
+        return memory.ToArray();
     }
 
     /// <exception cref="InvalidDataException">the text isn't a collage or layout of Greenshot</exception>

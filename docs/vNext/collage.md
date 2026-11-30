@@ -236,7 +236,7 @@ BlurredFill=False
 | `ViewModels/CollageMemento` | Undo with the `IMemento` of Greenshot: a memento keeps a copy of everything the window can change (`CollageState`); restoring it returns the memento of the state before, which is the redo. Changes with the same key directly after each other merge (slider, wheel, drag) until the window seals the step on the next click or key. `CollageViewModel.UndoStep()` makes several changes one step. |
 | `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
 
-Tests: `Greenshot.Tests/Collage/CollageGeometryTests`, `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes), `CollageSmartLayoutTests`, `CollageShapesTests`.
+Tests: `Greenshot.Tests/Collage/CollageGeometryTests` (also frames and shape arrangements), `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes, free layout), `CollageSmartLayoutTests`, `CollageShapesTests`, `CollageFileTests`, `CollageLookTests`.
 
 ### Next steps (not built yet)
 
