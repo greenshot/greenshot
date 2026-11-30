@@ -98,11 +98,14 @@ public static class CollageShapes
             points[i] = (0.5 + radius * Math.Cos(angle), 0.5 + radius * Math.Sin(angle));
         }
 
-        // The outer points don't reach the bottom of the rectangle: move them down so the star fills its height
+        // The outer points don't reach the edges of the rectangle: stretch the star so it fills its width and height
         double top = points[0].Y;
         double bottom = points[4].Y;
+        double left = points[8].X;
+        double right = points[2].X;
         for (int i = 0; i < points.Length; i++)
         {
+            points[i].X = (points[i].X - left) / (right - left);
             points[i].Y = (points[i].Y - top) / (bottom - top);
         }
 
