@@ -53,7 +53,8 @@ namespace Greenshot.Plugin.Collage.Views;
 /// <summary>
 /// The collage window: the collected images on top, the placeholders of the layout below, layout, size and look on the right.
 /// Images are dragged into placeholders, placeholders onto each other (swap, with the number in the corner) or back to the images (empty).
-/// In a placeholder the image fits, the mouse wheel or + and - zoom it, a zoomed image is moved with the mouse or Shift and the arrows.
+/// In a placeholder the image fits, the mouse wheel or + and - zoom it, R turns it; an image with space around it or larger than its
+/// placeholder is moved with the mouse or Shift and the arrows.
 /// </summary>
 public partial class CollageWindow : Window
 {
@@ -330,7 +331,7 @@ public partial class CollageWindow : Window
 
         if (!IsOnSwapGrip(e.OriginalSource) && cell.CanMoveImage)
         {
-            // A zoomed image is moved with the mouse
+            // An image with space around it, or larger than its placeholder, is moved with the mouse
             _movingCell = cell;
             _moveLast = e.GetPosition(CellList);
             FocusCell(cell);
@@ -473,6 +474,12 @@ public partial class CollageWindow : Window
             case Key.F when modifiers == ModifierKeys.None:
                 cell.ZoomToFill();
                 break;
+            case Key.R when modifiers == ModifierKeys.None:
+                cell.Rotate(90);
+                break;
+            case Key.R when modifiers == ModifierKeys.Shift:
+                cell.Rotate(-90);
+                break;
             default:
                 e.Handled = false;
                 break;
@@ -524,6 +531,9 @@ public partial class CollageWindow : Window
         AddMenuItem(menu, texts.ZoomOut, !cell.IsEmpty, () => cell.ZoomBy(1 / CollageCellViewModel.ZoomStep));
         AddMenuItem(menu, texts.ZoomFit, !cell.IsEmpty, cell.ZoomToFit);
         AddMenuItem(menu, texts.ZoomFill, !cell.IsEmpty, cell.ZoomToFill);
+        menu.Items.Add(ThemedMenu.CreateSeparator());
+        AddMenuItem(menu, texts.RotateLeft, !cell.IsEmpty, () => cell.Rotate(-90));
+        AddMenuItem(menu, texts.RotateRight, !cell.IsEmpty, () => cell.Rotate(90));
         menu.Items.Add(ThemedMenu.CreateSeparator());
         AddMenuItem(menu, texts.SwapPrevious, _viewModel.Neighbour(cell, -1) != null, () => SwapWith(cell, -1));
         AddMenuItem(menu, texts.SwapNext, _viewModel.Neighbour(cell, 1) != null, () => SwapWith(cell, 1));
@@ -840,6 +850,10 @@ public partial class CollageWindow : Window
     }
 
     private void ApplyToAll_Click(object sender, RoutedEventArgs e) => _viewModel.ApplyLookToAll();
+
+    private void RotateLeft_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedCell?.Rotate(-90);
+
+    private void RotateRight_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedCell?.Rotate(90);
 
     private void OpenInEditor_Click(object sender, RoutedEventArgs e) =>
         AsyncCommand.Run(() => ExportAsync(CollageExport.Editor, editable: true), "Open the collage in the editor");

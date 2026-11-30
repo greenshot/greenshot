@@ -125,7 +125,7 @@ namespace Greenshot.Tests.Collage
             var viewModel = CreateViewModel(out var configuration);
             configuration.Margin = 10;
             configuration.Spacing = 10;
-            viewModel.AddImages(new[] { Image("a", 400, 300), Image("b", 200, 500) });
+            viewModel.AddImages(new[] { Image("a", 400, 300), Image("b", 200, 500), Image("c", 100, 100) });
 
             viewModel.OriginalSize = true;
 
@@ -133,11 +133,38 @@ namespace Greenshot.Tests.Collage
             Assert.Equal(2 * 10 + 10 + 2 * 400, viewModel.CollageWidth);
             Assert.Equal(2 * 10 + 10 + 2 * 500, viewModel.CollageHeight);
             var definition = viewModel.CreateDefinition();
+            // The largest image of each direction is shown 1:1, the other one is fitted into its placeholder of 400 x 500
             Assert.Equal(new Size(400, 300), definition.Images[0].Placed.Size);
             Assert.Equal(new Size(200, 500), definition.Images[1].Placed.Size);
+            // A smaller image fills its placeholder as always
+            Assert.Equal(new Size(400, 400), definition.Images[2].Placed.Size);
 
             viewModel.Undo();
             Assert.Equal(1920, viewModel.CollageWidth);
+        }
+    
+        [Fact]
+        public void Rotate_SwapsWidthAndHeight_ShapeStaysWithThePlaceholder_BothCanBeUndone()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            var cell = viewModel.Cells[0];
+
+            cell.Rotate(90);
+            cell.Shape = CollageShape.Ellipse;
+            viewModel.Swap(viewModel.Cells[0], viewModel.Cells[1]);
+
+            Assert.Equal(CollageShape.Ellipse, viewModel.Cells[0].Shape);
+            Assert.Equal(90, viewModel.Cells[1].Rotation);
+            Assert.Equal(30, viewModel.Cells[1].Placement.PixelWidth);
+            Assert.Equal(40, viewModel.Cells[1].Placement.PixelHeight);
+            Assert.Equal(CollageShape.Ellipse, viewModel.CreateDefinition().Images[0].Shape);
+
+            viewModel.Undo();
+            viewModel.Undo();
+            Assert.Equal(CollageShape.Rectangle, viewModel.Cells[0].Shape);
+            viewModel.Undo();
+            Assert.Equal(0, viewModel.Cells[0].Rotation);
         }
     }
 }

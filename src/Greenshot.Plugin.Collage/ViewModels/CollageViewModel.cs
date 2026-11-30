@@ -53,6 +53,8 @@ public sealed class CollageViewModel : ObservableObject
     private readonly ICollageConfiguration _configuration;
     // The image of every placeholder by its number, also of placeholders the current layout doesn't have: switching back brings them back
     private readonly List<CollagePlacement> _placements = new();
+    // The shape of every placeholder by its number, like the placements
+    private readonly List<CollageShape> _shapes = new();
     private CollageLayoutViewModel _selectedLayout;
     private CollageImageViewModel _selectedImage;
     private CollageCellViewModel _selectedCell;
@@ -94,11 +96,21 @@ public sealed class CollageViewModel : ObservableObject
         new SizePreset(1080, 1350), new SizePreset(1080, 1920), new SizePreset(1200, 628), new SizePreset(2480, 3508),
     };
 
-    public IReadOnlyList<EffectOption> Effects { get; } = new[]
+    public IReadOnlyList<Choice<CollageEffect>> Effects { get; } = new[]
     {
-        new EffectOption(CollageEffect.None, texts => texts.EffectNone),
-        new EffectOption(CollageEffect.Grayscale, texts => texts.EffectGrayscale),
-        new EffectOption(CollageEffect.Sepia, texts => texts.EffectSepia),
+        new Choice<CollageEffect>(CollageEffect.None, texts => texts.EffectNone),
+        new Choice<CollageEffect>(CollageEffect.Grayscale, texts => texts.EffectGrayscale),
+        new Choice<CollageEffect>(CollageEffect.Sepia, texts => texts.EffectSepia),
+    };
+
+    public IReadOnlyList<Choice<CollageShape>> Shapes { get; } = new[]
+    {
+        new Choice<CollageShape>(CollageShape.Rectangle, texts => texts.ShapeRectangle),
+        new Choice<CollageShape>(CollageShape.Ellipse, texts => texts.ShapeEllipse),
+        new Choice<CollageShape>(CollageShape.Diamond, texts => texts.ShapeDiamond),
+        new Choice<CollageShape>(CollageShape.Hexagon, texts => texts.ShapeHexagon),
+        new Choice<CollageShape>(CollageShape.Star, texts => texts.ShapeStar),
+        new Choice<CollageShape>(CollageShape.Heart, texts => texts.ShapeHeart),
     };
 
     public bool HasImages => Images.Count > 0;
@@ -170,6 +182,12 @@ public sealed class CollageViewModel : ObservableObject
         {
             cell.Placement.CopyLookFrom(source);
             cell.NotifyLook();
+        }
+
+        foreach (var cell in Cells)
+        {
+            cell.SetShape(_selectedCell.Shape);
+            SetShapeAt(cell.Index, _selectedCell.Shape);
         }
     }
 
@@ -374,7 +392,7 @@ public sealed class CollageViewModel : ObservableObject
             Images.Add(image);
         }
 
-        if (_selectedLayout.IsAuto)
+        if (_selectedLayout.GrowsWithImages)
         {
             UpdateLayoutTiles();
             RebuildCells();
@@ -504,7 +522,7 @@ public sealed class CollageViewModel : ObservableObject
         RecordUndo();
         int index = Images.IndexOf(image);
         Images.Remove(image);
-        if (_selectedLayout.IsAuto)
+        if (_selectedLayout.GrowsWithImages)
         {
             // Every image has a placeholder: the others move up
             _placements.RemoveAll(placement => placement?.Image == image);
@@ -547,15 +565,27 @@ public sealed class CollageViewModel : ObservableObject
     {
         var color = _configuration.BackgroundColor;
         var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
-            .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Image.Data.WithEffect(cell.Placement.Effect, preview: false), cell.Placement.Zoom,
-                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, OriginalSize))
+            .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
+                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape))
             .ToList();
         return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed);
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
 
-    private Size? ImageSizeAt(int index) => PlacementAt(index)?.Image.Data.Image is { } image ? new Size(image.PixelWidth, image.PixelHeight) : null;
+    private Size? ImageSizeAt(int index) => PlacementAt(index) is { } placement ? new Size(placement.PixelWidth, placement.PixelHeight) : null;
+
+    private CollageShape ShapeAt(int index) => index < _shapes.Count ? _shapes[index] : CollageShape.Rectangle;
+
+    private void SetShapeAt(int index, CollageShape shape)
+    {
+        while (_shapes.Count <= index)
+        {
+            _shapes.Add(CollageShape.Rectangle);
+        }
+
+        _shapes[index] = shape;
+    }
 
     public bool CanUndo => _undo.Count > 0;
 
@@ -681,7 +711,7 @@ public sealed class CollageViewModel : ObservableObject
         Images.ToList(),
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
-        _configuration.BackgroundColor, _configuration.OriginalSize);
+        _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList());
 
     /// <summary>
     /// Bring back the collage as it was, see <see cref="CollageMemento"/>
@@ -700,6 +730,8 @@ public sealed class CollageViewModel : ObservableObject
 
             _placements.Clear();
             _placements.AddRange(state.Placements.Select(placement => placement?.ToPlacement()));
+            _shapes.Clear();
+            _shapes.AddRange(state.Shapes);
             _selectedLayout = Layouts.FirstOrDefault(layout => layout.Id == state.Layout) ?? _selectedLayout;
             _configuration.Layout = _selectedLayout.Id;
             _configuration.Width = state.Width;
@@ -762,7 +794,13 @@ public sealed class CollageViewModel : ObservableObject
             Cells.Clear();
             for (int i = 0; i < count; i++)
             {
-                Cells.Add(new CollageCellViewModel(i) { Changing = OnCellChanging });
+                Cells.Add(new CollageCellViewModel(i)
+                {
+                    Changing = OnCellChanging,
+                    ShapeChanged = cell => SetShapeAt(cell.Index, cell.Shape),
+                    // A turned image has another shape
+                    Rotated = cell => UpdateUse()
+                });
             }
 
             SelectedCell = Cells.Count == 0 ? null : Cells[Math.Min(selected, Cells.Count - 1)];
@@ -771,6 +809,7 @@ public sealed class CollageViewModel : ObservableObject
         ArrangeCells(layout);
         foreach (var cell in Cells)
         {
+            cell.SetShape(ShapeAt(cell.Index));
             cell.Placement = PlacementAt(cell.Index);
         }
 
@@ -781,9 +820,10 @@ public sealed class CollageViewModel : ObservableObject
 
     private void ArrangeCells(CollageLayout layout)
     {
-        var extent = _configuration.OriginalSize
-            ? CollageGeometry.SizeForOriginal(layout, ImageSizeAt, Margin, Spacing, CollageRenderer.MaxSide)
-            : null;
+        bool smart = _selectedLayout.IsSmart;
+        var extent = !_configuration.OriginalSize ? null
+            : smart ? SmartSizeForOriginal()
+            : CollageGeometry.SizeForOriginal(layout, ImageSizeAt, Margin, Spacing, CollageRenderer.MaxSide);
         if (extent != _originalExtent)
         {
             _originalExtent = extent;
@@ -791,10 +831,12 @@ public sealed class CollageViewModel : ObservableObject
         }
 
         _previewScale = Math.Min(_previewAreaWidth / CollageWidth, _previewAreaHeight / CollageHeight);
-        var rects = CollageGeometry.Calculate(layout, CollageWidth, CollageHeight, Margin, Spacing);
+        var rects = smart
+            ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, CollageHeight, Margin, Spacing)
+            : CollageGeometry.Calculate(layout, CollageWidth, CollageHeight, Margin, Spacing);
         for (int i = 0; i < Cells.Count && i < rects.Count; i++)
         {
-            Cells[i].Arrange(rects[i], _previewScale, CornerRadius, _configuration.OriginalSize);
+            Cells[i].Arrange(rects[i], _previewScale, CornerRadius);
         }
 
         OnPropertyChanged(nameof(PreviewScale));
@@ -807,10 +849,11 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private void UpdateUse()
     {
-        if (_configuration.OriginalSize)
+        if (_configuration.OriginalSize || _selectedLayout.IsSmart)
         {
-            // Another image can need larger placeholders
+            // Another image can need larger placeholders, or placeholders of another shape
             ArrangeCells();
+            UpdateLayoutTiles();
         }
 
         OnPropertyChanged(nameof(HasSelectedImage));
@@ -825,10 +868,59 @@ public sealed class CollageViewModel : ObservableObject
 
     private void UpdateLayoutTiles()
     {
+        var ratios = ImageRatios();
         foreach (var layout in Layouts)
         {
-            layout.UpdateTiles(Images.Count, CollageWidth / (double)CollageHeight);
+            layout.UpdateTiles(Images.Count, CollageWidth / (double)CollageHeight, ratios);
         }
+    }
+
+    /// <summary>
+    /// Width / height of the image of every placeholder (turned), a square for an empty one: the smart layout makes placeholders of that shape
+    /// </summary>
+    private IReadOnlyList<double> ImageRatios() =>
+        Enumerable.Range(0, Cells.Count).Select(index => ImageSizeAt(index) is { } size ? size.Width / size.Height : 1).ToList();
+
+    /// <summary>
+    /// The size of the smart layout in which the image which is made smallest is shown 1:1: the size is grown by that factor, a few
+    /// times because the arrangement can change with the size
+    /// </summary>
+    private Size? SmartSizeForOriginal()
+    {
+        var ratios = ImageRatios();
+        if (!Enumerable.Range(0, Cells.Count).Any(index => ImageSizeAt(index) != null))
+        {
+            return null;
+        }
+
+        double width = ClampSide(_configuration.Width);
+        double height = ClampSide(_configuration.Height);
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            var rects = CollageSmartLayout.Calculate(ratios, (int)width, (int)height, Margin, Spacing);
+            double factor = 0;
+            for (int i = 0; i < rects.Count; i++)
+            {
+                if (ImageSizeAt(i) is { } size && rects[i].Width > 0)
+                {
+                    factor = Math.Max(factor, size.Width / rects[i].Width);
+                }
+            }
+
+            if (factor <= 0 || Math.Abs(factor - 1) < 0.002)
+            {
+                break;
+            }
+
+            // Margin and spacing stay, the images grow
+            double margin = 2 * Margin;
+            double largest = Math.Max((width - margin) * factor, (height - margin) * factor);
+            double limit = largest + margin > CollageRenderer.MaxSide ? (CollageRenderer.MaxSide - margin) / largest : 1;
+            width = Math.Max(MinSide, Math.Ceiling((width - margin) * factor * limit + margin));
+            height = Math.Max(MinSide, Math.Ceiling((height - margin) * factor * limit + margin));
+        }
+
+        return new Size(Math.Min(CollageRenderer.MaxSide, width), Math.Min(CollageRenderer.MaxSide, height));
     }
 
     private void OnLanguageChanged(object sender, PropertyChangedEventArgs e)
@@ -846,6 +938,11 @@ public sealed class CollageViewModel : ObservableObject
         foreach (var effect in Effects)
         {
             effect.UpdateName();
+        }
+
+        foreach (var shape in Shapes)
+        {
+            shape.UpdateName();
         }
     }
 
@@ -874,19 +971,19 @@ public sealed class SizePreset
 }
 
 /// <summary>
-/// An effect to choose, with its name in the language of the user
+/// A value to choose (an effect, a shape), with its name in the language of the user
 /// </summary>
-public sealed class EffectOption : ObservableObject
+public sealed class Choice<T> : ObservableObject
 {
     private readonly Func<ICollageLanguage, string> _name;
 
-    internal EffectOption(CollageEffect value, Func<ICollageLanguage, string> name)
+    internal Choice(T value, Func<ICollageLanguage, string> name)
     {
         Value = value;
         _name = name;
     }
 
-    public CollageEffect Value { get; }
+    public T Value { get; }
 
     public string Name => _name(Texts.Get<ICollageLanguage>());
 

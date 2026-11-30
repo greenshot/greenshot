@@ -79,6 +79,32 @@ internal sealed class CollageImageData
 
         return result;
     }
+
+    private readonly Dictionary<(CollageEffect Effect, int Rotation, bool Preview), BitmapSource> _rotated = new();
+
+    /// <summary>
+    /// The image or its preview with an effect, turned clockwise by 0, 90, 180 or 270 degrees; made once and kept. On the UI thread.
+    /// </summary>
+    public BitmapSource Transformed(CollageEffect effect, int rotation, bool preview)
+    {
+        var image = WithEffect(effect, preview);
+        rotation = CollageImages.NormalizeRotation(rotation);
+        if (rotation == 0)
+        {
+            return image;
+        }
+
+        if (!_rotated.TryGetValue((effect, rotation, preview), out var result))
+        {
+            // A real bitmap: the TransformedBitmap would turn the pixels again every time it is drawn
+            var turned = new WriteableBitmap(new TransformedBitmap(image, new System.Windows.Media.RotateTransform(rotation)));
+            turned.Freeze();
+            result = turned;
+            _rotated[(effect, rotation, preview)] = result;
+        }
+
+        return result;
+    }
 }
 
 /// <summary>
@@ -91,6 +117,11 @@ internal static class CollageImages
     /// The longer side of the preview: sharp enough for a large collage window, small enough to draw fast
     /// </summary>
     public const int PreviewSize = 640;
+
+    /// <summary>
+    /// 0, 90, 180 or 270 for any number of quarter turns, also negative ones
+    /// </summary>
+    public static int NormalizeRotation(int rotation) => ((rotation / 90 % 4) + 4) % 4 * 90;
 
     /// <summary>
     /// The extensions of the image files which can be added, e.g. ".png"

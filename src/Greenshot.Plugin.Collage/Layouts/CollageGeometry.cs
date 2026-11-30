@@ -100,44 +100,35 @@ public static class CollageGeometry
     /// <param name="zoom">1: the image fits into the placeholder, larger values make it bigger</param>
     /// <param name="offsetX">pixels the image is moved from the center of the placeholder, see <see cref="ClampOffset"/></param>
     /// <param name="offsetY">pixels the image is moved from the center of the placeholder</param>
-    /// <param name="originalSize">true: zoom 1 is the image in its own size (made smaller only when it doesn't fit), see <see cref="BaseScale"/></param>
     /// <returns>the rectangle of the whole image, it can be larger than the placeholder</returns>
-    public static Rect PlaceImage(Int32Rect cell, int imageWidth, int imageHeight, double zoom = 1, double offsetX = 0, double offsetY = 0, bool originalSize = false)
+    public static Rect PlaceImage(Int32Rect cell, int imageWidth, int imageHeight, double zoom = 1, double offsetX = 0, double offsetY = 0)
     {
         if (imageWidth <= 0 || imageHeight <= 0 || cell.Width <= 0 || cell.Height <= 0)
         {
             return new Rect(cell.X, cell.Y, cell.Width, cell.Height);
         }
 
-        var size = ImageSize(cell, imageWidth, imageHeight, zoom, originalSize);
+        var size = ImageSize(cell, imageWidth, imageHeight, zoom);
         return new Rect(cell.X + (cell.Width - size.Width) / 2 + offsetX, cell.Y + (cell.Height - size.Height) / 2 + offsetY, size.Width, size.Height);
     }
 
     /// <summary>
-    /// The scale of the image at zoom 1: fitted into the placeholder; in its own size when <paramref name="originalSize"/> is set and it fits
+    /// The scale of the image at zoom 1: fitted into the placeholder
     /// </summary>
-    public static double BaseScale(Int32Rect cell, int imageWidth, int imageHeight, bool originalSize = false)
-    {
-        if (imageWidth <= 0 || imageHeight <= 0)
-        {
-            return 1;
-        }
-
-        double fit = Math.Min(cell.Width / (double)imageWidth, cell.Height / (double)imageHeight);
-        return originalSize ? Math.Min(1, fit) : fit;
-    }
+    public static double FitScale(Int32Rect cell, int imageWidth, int imageHeight) =>
+        imageWidth <= 0 || imageHeight <= 0 ? 1 : Math.Min(cell.Width / (double)imageWidth, cell.Height / (double)imageHeight);
 
     /// <summary>
-    /// The size of the image in the placeholder: fitted (or in its own size), times the zoom
+    /// The size of the image in the placeholder: fitted, times the zoom
     /// </summary>
-    public static Size ImageSize(Int32Rect cell, int imageWidth, int imageHeight, double zoom, bool originalSize = false)
+    public static Size ImageSize(Int32Rect cell, int imageWidth, int imageHeight, double zoom)
     {
         if (imageWidth <= 0 || imageHeight <= 0)
         {
             return new Size(cell.Width, cell.Height);
         }
 
-        double scale = BaseScale(cell, imageWidth, imageHeight, originalSize) * ClampZoom(zoom);
+        double scale = FitScale(cell, imageWidth, imageHeight) * ClampZoom(zoom);
         return new Size(imageWidth * scale, imageHeight * scale);
     }
 
@@ -147,9 +138,9 @@ public static class CollageGeometry
     /// How far the image can be moved: a larger image always covers the placeholder in that direction, a smaller one stays inside it
     /// </summary>
     /// <returns>the offset which keeps the image there</returns>
-    public static Vector ClampOffset(Int32Rect cell, int imageWidth, int imageHeight, double zoom, double offsetX, double offsetY, bool originalSize = false)
+    public static Vector ClampOffset(Int32Rect cell, int imageWidth, int imageHeight, double zoom, double offsetX, double offsetY)
     {
-        var size = ImageSize(cell, imageWidth, imageHeight, zoom, originalSize);
+        var size = ImageSize(cell, imageWidth, imageHeight, zoom);
         double maxX = Math.Abs(size.Width - cell.Width) / 2;
         double maxY = Math.Abs(size.Height - cell.Height) / 2;
         return new Vector(Math.Max(-maxX, Math.Min(maxX, offsetX)), Math.Max(-maxY, Math.Min(maxY, offsetY)));
@@ -158,9 +149,9 @@ public static class CollageGeometry
     /// <summary>
     /// The visible part of the image: where it is in the placeholder, cut at the placeholder
     /// </summary>
-    public static Rect VisibleImage(Int32Rect cell, int imageWidth, int imageHeight, double zoom = 1, double offsetX = 0, double offsetY = 0, bool originalSize = false)
+    public static Rect VisibleImage(Int32Rect cell, int imageWidth, int imageHeight, double zoom = 1, double offsetX = 0, double offsetY = 0)
     {
-        var placed = PlaceImage(cell, imageWidth, imageHeight, zoom, offsetX, offsetY, originalSize);
+        var placed = PlaceImage(cell, imageWidth, imageHeight, zoom, offsetX, offsetY);
         placed.Intersect(new Rect(cell.X, cell.Y, cell.Width, cell.Height));
         return placed.IsEmpty ? Rect.Empty : placed;
     }
@@ -171,8 +162,8 @@ public static class CollageGeometry
     public static double ClampRadius(double radius, Rect rect) => rect.IsEmpty ? 0 : Math.Max(0, Math.Min(radius, Math.Min(rect.Width, rect.Height) / 2));
 
     /// <summary>
-    /// The size of a collage in which every image fits into its placeholder in its own size ("1:1"): the largest image decides the size of the
-    /// columns and rows, the other placeholders follow the layout.
+    /// The size of a collage in which the images keep their own size ("1:1"): the largest image decides the size of the columns and rows,
+    /// the other placeholders follow the layout and their (smaller) images are fitted into them as always.
     /// </summary>
     /// <param name="layout">CollageLayout</param>
     /// <param name="imageSize">the size of the image of a placeholder by its index, null for an empty placeholder</param>

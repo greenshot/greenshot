@@ -43,8 +43,8 @@ public sealed class CollageCellViewModel : ObservableObject
     private Int32Rect _rect;
     private double _scale = 1;
     private int _cornerRadius;
-    private bool _originalSize;
     private bool _isDropTarget;
+    private CollageShape _shape;
 
     internal CollageCellViewModel(int index)
     {
@@ -59,6 +59,74 @@ public sealed class CollageCellViewModel : ObservableObject
     internal Action<CollageCellViewModel, string> Changing { get; set; }
 
     private void OnChanging(string what) => Changing?.Invoke(this, what);
+
+    /// <summary>
+    /// Called after the shape changed, the collage keeps it by the number of the placeholder
+    /// </summary>
+    internal Action<CollageCellViewModel> ShapeChanged { get; set; }
+
+    /// <summary>
+    /// Called after the image was turned: width and height of the image changed places
+    /// </summary>
+    internal Action<CollageCellViewModel> Rotated { get; set; }
+
+    /// <summary>
+    /// The shape of the placeholder, it stays when images are swapped
+    /// </summary>
+    public CollageShape Shape
+    {
+        get => _shape;
+        set
+        {
+            if (_shape == value)
+            {
+                return;
+            }
+
+            OnChanging(nameof(Shape));
+            SetShape(value);
+            ShapeChanged?.Invoke(this);
+        }
+    }
+
+    /// <summary>
+    /// The shape without an undo step, e.g. when the placeholder is made
+    /// </summary>
+    internal void SetShape(CollageShape shape)
+    {
+        if (_shape == shape)
+        {
+            return;
+        }
+
+        _shape = shape;
+        OnPropertyChanged(nameof(Shape));
+        UpdateImageGeometry();
+    }
+
+    /// <summary>
+    /// Turned clockwise by 0, 90, 180 or 270 degrees
+    /// </summary>
+    public int Rotation => _placement?.Rotation ?? 0;
+
+    /// <summary>
+    /// Turn the image by quarter turns, positive is clockwise; it fits into the placeholder again with the same zoom
+    /// </summary>
+    internal void Rotate(int degrees)
+    {
+        if (_placement == null || degrees % 360 == 0)
+        {
+            return;
+        }
+
+        OnChanging(nameof(Rotation));
+        _placement.Rotation = CollageImages.NormalizeRotation(_placement.Rotation + degrees);
+        _placement.Offset = new Vector();
+        OnPropertyChanged(nameof(Rotation));
+        OnPropertyChanged(nameof(Preview));
+        UpdateImageGeometry();
+        Rotated?.Invoke(this);
+    }
 
     public int Number => Index + 1;
 
@@ -82,6 +150,7 @@ public sealed class CollageCellViewModel : ObservableObject
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(Preview));
             OnPropertyChanged(nameof(AccessibleName));
+            OnPropertyChanged(nameof(Rotation));
             NotifyLook();
             UpdateImageGeometry();
         }
@@ -155,9 +224,9 @@ public sealed class CollageCellViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The border in pixels of the preview
+    /// The pen of the border in pixels of the preview: twice the border, the outer half is cut by the shape like in the result
     /// </summary>
-    public Thickness PreviewBorderThickness => new Thickness(BorderWidth * _scale);
+    public double PreviewBorderStroke { get; private set; }
 
     /// <summary>
     /// Effect or border changed, e.g. by "apply to all"
@@ -168,15 +237,15 @@ public sealed class CollageCellViewModel : ObservableObject
         OnPropertyChanged(nameof(BorderWidth));
         OnPropertyChanged(nameof(BorderColor));
         OnPropertyChanged(nameof(BorderBrush));
-        OnPropertyChanged(nameof(PreviewBorderThickness));
         OnPropertyChanged(nameof(Preview));
+        UpdateImageGeometry();
     }
 
     public CollageImageViewModel Image => _placement?.Image;
 
     public bool IsEmpty => _placement == null;
 
-    public BitmapSource Preview => _placement?.Image.Data.WithEffect(_placement.Effect, preview: true);
+    public BitmapSource Preview => _placement?.Source(preview: true);
 
     /// <summary>
     /// Where the placeholder is in the collage, in pixels of the collage
@@ -221,10 +290,10 @@ public sealed class CollageCellViewModel : ObservableObject
     /// </summary>
     public Rect VisibleRect { get; private set; }
 
-    public CornerRadius ImageCornerRadius { get; private set; }
 
     /// <summary>
-    /// Is the image larger than the placeholder: then it can be moved with the mouse
+    /// Does the image differ from the placeholder in width or height: larger, it can be moved to show another part; smaller, it can be
+    /// moved in the space around it. Then it is moved with the mouse.
     /// </summary>
     public bool CanMoveImage
     {
@@ -235,8 +304,8 @@ public sealed class CollageCellViewModel : ObservableObject
                 return false;
             }
 
-            var size = CollageGeometry.ImageSize(_rect, _placement.Image.Data.Image.PixelWidth, _placement.Image.Data.Image.PixelHeight, _placement.Zoom, _originalSize);
-            return size.Width > _rect.Width + 0.5 || size.Height > _rect.Height + 0.5;
+            var size = CollageGeometry.ImageSize(_rect, _placement.PixelWidth, _placement.PixelHeight, _placement.Zoom);
+            return Math.Abs(size.Width - _rect.Width) > 0.5 || Math.Abs(size.Height - _rect.Height) > 0.5;
         }
     }
 
@@ -265,19 +334,16 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="rect">pixels of the collage</param>
     /// <param name="scale">pixels of the preview per pixel of the collage</param>
     /// <param name="cornerRadius">in pixels of the collage</param>
-    /// <param name="originalSize">true: zoom 1 is the image in its own size</param>
-    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, bool originalSize)
+    internal void Arrange(Int32Rect rect, double scale, int cornerRadius)
     {
         _rect = rect;
         _scale = scale;
         _cornerRadius = cornerRadius;
-        _originalSize = originalSize;
         ClampOffset();
         OnPropertyChanged(nameof(Left));
         OnPropertyChanged(nameof(Top));
         OnPropertyChanged(nameof(Width));
         OnPropertyChanged(nameof(Height));
-        OnPropertyChanged(nameof(PreviewBorderThickness));
         UpdateImageGeometry();
     }
 
@@ -336,9 +402,10 @@ public sealed class CollageCellViewModel : ObservableObject
         }
 
         OnChanging("Zoom");
-        var image = _placement.Image.Data.Image;
-        double fill = Math.Max(_rect.Width / (double)image.PixelWidth, _rect.Height / (double)image.PixelHeight);
-        _placement.Zoom = CollageGeometry.ClampZoom(fill / CollageGeometry.BaseScale(_rect, image.PixelWidth, image.PixelHeight, _originalSize));
+        int width = _placement.PixelWidth;
+        int height = _placement.PixelHeight;
+        double fill = Math.Max(_rect.Width / (double)width, _rect.Height / (double)height);
+        _placement.Zoom = CollageGeometry.ClampZoom(fill / CollageGeometry.FitScale(_rect, width, height));
         _placement.Offset = new Vector();
         UpdateImageGeometry();
     }
@@ -367,8 +434,7 @@ public sealed class CollageCellViewModel : ObservableObject
             return;
         }
 
-        var image = _placement.Image.Data.Image;
-        _placement.Offset = CollageGeometry.ClampOffset(_rect, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y, _originalSize);
+        _placement.Offset = CollageGeometry.ClampOffset(_rect, _placement.PixelWidth, _placement.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y);
     }
 
     private void UpdateImageGeometry()
@@ -382,9 +448,8 @@ public sealed class CollageCellViewModel : ObservableObject
         }
         else
         {
-            var image = _placement.Image.Data.Image;
-            placed = CollageGeometry.PlaceImage(origin, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y, _originalSize);
-            visible = CollageGeometry.VisibleImage(origin, image.PixelWidth, image.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y, _originalSize);
+            placed = CollageGeometry.PlaceImage(origin, _placement.PixelWidth, _placement.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y);
+            visible = CollageGeometry.VisibleImage(origin, _placement.PixelWidth, _placement.PixelHeight, _placement.Zoom, _placement.Offset.X, _placement.Offset.Y);
             if (visible.IsEmpty)
             {
                 visible = new Rect(0, 0, 0, 0);
@@ -396,32 +461,27 @@ public sealed class CollageCellViewModel : ObservableObject
         ImageWidth = placed.Width * _scale;
         ImageHeight = placed.Height * _scale;
         VisibleRect = new Rect(visible.X * _scale, visible.Y * _scale, visible.Width * _scale, visible.Height * _scale);
-        ImageCornerRadius = new CornerRadius(CollageGeometry.ClampRadius(_cornerRadius, visible) * _scale);
+        // The same outline and border as in the result, scaled to the preview
+        ShapeGeometry = CollageShapes.Create(_shape, VisibleRect, CollageGeometry.ClampRadius(_cornerRadius, visible) * _scale);
+        PreviewBorderStroke = 2 * CollageRenderer.BorderWidth(BorderWidth, visible) * _scale;
         OnPropertyChanged(nameof(ImageLeft));
         OnPropertyChanged(nameof(ImageTop));
         OnPropertyChanged(nameof(ImageWidth));
         OnPropertyChanged(nameof(ImageHeight));
         OnPropertyChanged(nameof(VisibleRect));
-        OnPropertyChanged(nameof(VisibleLeft));
-        OnPropertyChanged(nameof(VisibleTop));
-        OnPropertyChanged(nameof(VisibleWidth));
-        OnPropertyChanged(nameof(VisibleHeight));
-        OnPropertyChanged(nameof(ImageViewport));
-        OnPropertyChanged(nameof(ImageCornerRadius));
+        OnPropertyChanged(nameof(ImageBounds));
+        OnPropertyChanged(nameof(ShapeGeometry));
+        OnPropertyChanged(nameof(PreviewBorderStroke));
         OnPropertyChanged(nameof(CanMoveImage));
     }
 
-    public double VisibleLeft => VisibleRect.X;
-
-    public double VisibleTop => VisibleRect.Y;
-
-    public double VisibleWidth => VisibleRect.Width;
-
-    public double VisibleHeight => VisibleRect.Height;
+    /// <summary>
+    /// The outline of the visible part of the image in the shape of the placeholder, relative to the placeholder in pixels of the preview
+    /// </summary>
+    public Geometry ShapeGeometry { get; private set; } = Geometry.Empty;
 
     /// <summary>
-    /// The whole image relative to the visible part, in pixels of the preview: the viewport of the image brush which paints the visible part
-    /// with its rounded corners
+    /// The whole image relative to the placeholder, in pixels of the preview: the viewport of the image brush which fills the shape
     /// </summary>
-    public Rect ImageViewport => new Rect(ImageLeft - VisibleRect.X, ImageTop - VisibleRect.Y, Math.Max(0, ImageWidth), Math.Max(0, ImageHeight));
+    public Rect ImageBounds => new Rect(ImageLeft, ImageTop, Math.Max(0, ImageWidth), Math.Max(0, ImageHeight));
 }

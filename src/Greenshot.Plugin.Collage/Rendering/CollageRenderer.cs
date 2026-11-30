@@ -29,7 +29,7 @@ using Greenshot.Plugin.Collage.Layouts;
 namespace Greenshot.Plugin.Collage.Rendering;
 
 /// <summary>
-/// Draws a collage with WPF: the background, then every placed image clipped to its placeholder with the rounded corners.
+/// Draws a collage with WPF: the background, then every placed image clipped to its placeholder and cut to its shape.
 /// The preview in the collage window uses the same geometry (<see cref="CollageGeometry"/>), so what is shown is what is made.
 /// Runs on the UI thread (WPF drawing).
 /// </summary>
@@ -107,7 +107,7 @@ internal static class CollageRenderer
         }
 
         // Fitted images are not always on whole pixels: the edge pixels are partly transparent then, also without rounded corners
-        bool opaque = !HasAlpha(placed.Image.Format) && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
+        bool opaque = !HasAlpha(placed.Image.Format) && placed.Shape == CollageShape.Rectangle && collage.CornerRadius == 0 && (placed.BorderWidth == 0 || placed.BorderColor.A == 255) && visible.X == left && visible.Y == top && visible.Right == right && visible.Bottom == bottom;
         return ToBitmap(visual, bounds.Width, bounds.Height, opaque);
     }
 
@@ -123,29 +123,23 @@ internal static class CollageRenderer
 
         destination.Offset(offsetX, offsetY);
         visible.Offset(offsetX, offsetY);
-        double radius = CollageGeometry.ClampRadius(collage.CornerRadius, visible);
-        context.PushClip(new RectangleGeometry(visible, radius, radius));
+        var shape = CollageShapes.Create(placed.Shape, visible, CollageGeometry.ClampRadius(collage.CornerRadius, visible));
+        context.PushClip(shape);
         context.DrawImage(image, destination);
+        // The border lies inside the outline: a pen twice as wide on the outline, the outer half is cut by the clip
+        double width = BorderWidth(placed.BorderWidth, visible);
+        if (width > 0)
+        {
+            context.DrawGeometry(null, new Pen(new SolidColorBrush(placed.BorderColor), 2 * width), shape);
+        }
+
         context.Pop();
-        DrawBorder(context, placed, visible, radius);
     }
 
     /// <summary>
-    /// The border lies inside the edge of the visible image, like the border of a WPF Border in the preview
+    /// The width of the border, at most half of the shorter side of the visible image
     /// </summary>
-    private static void DrawBorder(DrawingContext context, PlacedImage placed, Rect visible, double radius)
-    {
-        double width = Math.Min(placed.BorderWidth, Math.Min(visible.Width, visible.Height) / 2);
-        if (width <= 0)
-        {
-            return;
-        }
-
-        var inner = new Rect(visible.X + width / 2, visible.Y + width / 2, visible.Width - width, visible.Height - width);
-        double innerRadius = Math.Max(0, radius - width / 2);
-        var pen = new Pen(new SolidColorBrush(placed.BorderColor), width);
-        context.DrawRoundedRectangle(null, pen, inner, innerRadius, innerRadius);
-    }
+    internal static double BorderWidth(int borderWidth, Rect visible) => visible.IsEmpty ? 0 : Math.Max(0, Math.Min(borderWidth, Math.Min(visible.Width, visible.Height) / 2));
 
     /// <summary>
     /// Can the image have transparent pixels: then its element keeps the transparency (an element has no background behind it)
@@ -178,15 +172,17 @@ internal sealed class PlacedImage
     /// <param name="offset">moved from the center of the placeholder, in pixels of the collage</param>
     /// <param name="borderWidth">the border on the edge of the image in pixels, 0 for none</param>
     /// <param name="borderColor">the color of the border</param>
-    /// <param name="originalSize">true: zoom 1 is the image in its own size, see <see cref="CollageGeometry.BaseScale"/></param>
-    public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default, bool originalSize = false)
+    /// <param name="shape">the shape the visible part is cut to</param>
+    public PlacedImage(Int32Rect cell, BitmapSource image, double zoom, Vector offset, int borderWidth = 0, Color borderColor = default,
+        CollageShape shape = CollageShape.Rectangle)
     {
+        Shape = shape;
         BorderWidth = Math.Max(0, borderWidth);
         BorderColor = borderColor;
         Cell = cell;
         Image = image ?? throw new ArgumentNullException(nameof(image));
-        Placed = CollageGeometry.PlaceImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y, originalSize);
-        Visible = CollageGeometry.VisibleImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y, originalSize);
+        Placed = CollageGeometry.PlaceImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y);
+        Visible = CollageGeometry.VisibleImage(cell, image.PixelWidth, image.PixelHeight, zoom, offset.X, offset.Y);
     }
 
     public Int32Rect Cell { get; }
@@ -206,6 +202,8 @@ internal sealed class PlacedImage
     public int BorderWidth { get; }
 
     public Color BorderColor { get; }
+
+    public CollageShape Shape { get; }
 }
 
 /// <summary>

@@ -164,17 +164,16 @@
                                                         <TextBlock Text="{wpf:Text Collage.PlaceholderEmpty}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap"
                                                                    TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6"
                                                                    Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibility}}"/>
-                                                        <!-- The image: the visible part with the rounded corners, painted with the whole image -->
+                                                        <!-- The image: the visible part cut to the shape, filled with the whole image; the border inside the outline -->
                                                         <Canvas ClipToBounds="True">
-                                                            <Border Canvas.Left="{Binding VisibleLeft}" Canvas.Top="{Binding VisibleTop}"
-                                                                    Width="{Binding VisibleWidth}" Height="{Binding VisibleHeight}"
-                                                                    CornerRadius="{Binding ImageCornerRadius}"
-                                                                    BorderBrush="{Binding BorderBrush}" BorderThickness="{Binding PreviewBorderThickness}">
-                                                                <Border.Background>
-                                                                    <ImageBrush ImageSource="{Binding Preview}" Viewport="{Binding ImageViewport}" ViewportUnits="Absolute"
+                                                            <Path Data="{Binding ShapeGeometry}">
+                                                                <Path.Fill>
+                                                                    <ImageBrush ImageSource="{Binding Preview}" Viewport="{Binding ImageBounds}" ViewportUnits="Absolute"
                                                                                 Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                                </Border.Background>
-                                                            </Border>
+                                                                </Path.Fill>
+                                                            </Path>
+                                                            <Path Data="{Binding ShapeGeometry}" Clip="{Binding ShapeGeometry}" IsHitTestVisible="False"
+                                                                  Stroke="{Binding BorderBrush}" StrokeThickness="{Binding PreviewBorderStroke}"/>
                                                         </Canvas>
                                                         <!-- The number: drag it onto another placeholder to swap them -->
                                                         <Border x:Name="SwapGrip" Tag="SwapGrip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4" Padding="6,1"
@@ -346,17 +345,29 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.Effect}" Target="{Binding ElementName=EffectBox}" Margin="0,0,8,0"/>
-                                        <ComboBox x:Name="EffectBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Effects}"
+                                        <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.Shape}" Target="{Binding ElementName=ShapeBox}" Margin="0,0,8,0"/>
+                                        <ComboBox x:Name="ShapeBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Shapes}"
+                                                  DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SelectedCell.Shape}"/>
+                                        <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Effect}" Target="{Binding ElementName=EffectBox}" Margin="0,6,8,0"/>
+                                        <ComboBox x:Name="EffectBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0" ItemsSource="{Binding Effects}"
                                                   DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SelectedCell.Effect}"/>
-                                        <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.BorderWidth}" Target="{Binding ElementName=BorderSlider}" Margin="0,6,8,0"/>
-                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="BorderSlider" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center"
+                                        <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Rotation}" Target="{Binding ElementName=RotateLeftButton}" Margin="0,6,8,0"/>
+                                        <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,6,0,0">
+                                            <Button x:Name="RotateLeftButton" Content="{wpf:Text Collage.RotateLeft}" ToolTip="{wpf:Text Collage.RotateLeftTooltip}"
+                                                    Style="{StaticResource SecondaryButtonStyle}" Click="RotateLeft_Click"/>
+                                            <Button Content="{wpf:Text Collage.RotateRight}" ToolTip="{wpf:Text Collage.RotateRightTooltip}" Margin="6,0,0,0"
+                                                    Style="{StaticResource SecondaryButtonStyle}" Click="RotateRight_Click"/>
+                                        </StackPanel>
+                                        <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.BorderWidth}" Target="{Binding ElementName=BorderSlider}" Margin="0,6,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="BorderSlider" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center"
                                                          Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="5"
                                                          Value="{Binding SelectedCell.BorderWidth}"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding ValueText, ElementName=BorderSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
-                                        <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.BorderColor}" Target="{Binding ElementName=BorderColorButton}" Margin="0,8,8,0"/>
-                                        <Button x:Name="BorderColorButton" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
+                                        <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding ValueText, ElementName=BorderSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
+                                        <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.BorderColor}" Target="{Binding ElementName=BorderColorButton}" Margin="0,8,8,0"/>
+                                        <Button x:Name="BorderColorButton" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 ToolTip="{wpf:Text Collage.ChooseBorderColor}"
                                                 AutomationProperties.Name="{wpf:Text Collage.ChooseBorderColor}"
@@ -364,7 +375,7 @@
                                             <Border Width="48" Height="18" BorderThickness="1" Background="{Binding SelectedCell.BorderBrush}"
                                                     BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}"/>
                                         </Button>
-                                        <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                        <Button Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" Margin="0,10,0,0"
                                                 Content="{wpf:Text Collage.ApplyToAll}" ToolTip="{wpf:Text Collage.ApplyToAllTooltip}"
                                                 Style="{StaticResource SecondaryButtonStyle}" Click="ApplyToAll_Click"/>
                                     </Grid>

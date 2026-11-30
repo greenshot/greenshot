@@ -52,8 +52,9 @@ A new image goes into the first empty placeholder. A dot at the top right of an 
 An image fits into its placeholder, keeping its aspect ratio: the background shows at two sides when the shapes differ.
 
 - **Mouse wheel** over the placeholder, or **+** and **-**: zoom in and out, the point under the mouse stays where it is.
-- An image larger than its placeholder is **moved with the mouse**, or with **Shift+arrow**. It always covers the placeholder then;
-  a smaller image can be moved inside it.
+- An image with space around it, or larger than its placeholder, is **moved with the mouse**, or with **Shift+arrow**. A larger image
+  always covers the placeholder; a smaller one can be moved in the space around it. Drag the number in the corner to swap placeholders.
+- **R** turns the image a quarter to the right, **Shift+R** to the left (also in the right click menu and under *Selected placeholder*).
 - **0** fits the image again, **F** zooms it to fill the placeholder (cut at two sides).
 
 Zoom and position move with the image when placeholders are swapped.
@@ -62,20 +63,26 @@ Zoom and position move with the image when placeholders are swapped.
 
 Select a placeholder with an image: *Selected placeholder* on the right gives it
 
+- a **shape**: rectangle (with the rounded corners of *Look*), ellipse, diamond, hexagon, star or heart. The shape belongs to the
+  placeholder, it stays when images are swapped; the visible part of the image is cut to it and the border follows it,
 - an **effect**: *Black and white* or *Sepia*,
 - a **border** on the edge of the image, with its width and color (choosing a color gives a border of 4 pixels when it had none).
 
-*Apply to all placeholders* gives every image the effect and border of the selected one. Border and effect move with the image when
+*Apply to all placeholders* gives every placeholder the shape, and every image the effect and border, of the selected one. Border and effect move with the image when
 placeholders are swapped; an image placed into a placeholder takes over the border and effect of the image it replaces.
 
 ### Layout, size and look
 
-- **Layout**: the first one, *A placeholder for every image*, grows with the images; the others have a fixed number of placeholders.
+- **Layout**: the first one, *A placeholder for every image*, grows with the images. *Smart* also has a placeholder for every image,
+  each in the shape of its image, so no image is cut and no placeholder has bars: the collage is cut again and again, side by side or
+  above each other, and the cuts which fill the collage best are taken (images of similar size are preferred). What the images can't
+  fill stays as background, equally on both sides. Swapping or turning images changes the arrangement. The others have a fixed
+  number of placeholders.
   Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
 - **Size**: width and height in pixels (16 to 10000), a preset, or *Swap width and height*.
-- **Images in their own size (1:1)**: every image is shown in its own size. The columns and rows get as large as the largest image
-  needs, the other placeholders follow the layout, and that gives the size of the collage (width and height can't be entered then).
-  A smaller image isn't enlarged; zoom still works. Above 10000 pixels the images are made smaller to fit.
+- **Images in their own size (1:1)**: the columns and rows get as large as the largest image needs, so that one is shown in its own
+  size; the other placeholders follow the layout and their images are fitted into them as always. That gives the size of the collage
+  (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 10000 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
 
@@ -119,6 +126,8 @@ OriginalSize=False
 | `CollagePlugin` | Registers the texts, the `[Collage]` section, the destination (only for beta testers) and the tray menu entry; owns the one window. |
 | `Layouts/CollageLayout`, `CollageCell` | A layout is a grid of equal columns and rows, a placeholder covers one or more cells (like a WPF `Grid` with spans). |
 | `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
+| `Layouts/CollageSmartLayout` | The smart layout: a slicing tree over the images in their order (as in "Blocked Recursive Image Composition", HP Labs). For every part height = width × P + Q (spacing included), so a tree gives exact placeholders in the shape of the images. Dynamic programming over runs of images keeps 12 trees of different shapes per run; the best whole tree fills the most area with images of similar size. |
+| `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder; with "1:1" zoom 1 is the image in its own size and `SizeForOriginal` gives the collage size. Used by the preview and the result, so both are the same. |
 | `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |
 | `Rendering/CollageEffects` | Black and white and sepia, pixel by pixel; the result keeps transparency only when the image has it. Each image keeps its results (`CollageImageData.WithEffect`). |
@@ -128,10 +137,11 @@ OriginalSize=False
 | `ViewModels/CollageMemento` | Undo with the `IMemento` of Greenshot: a memento keeps a copy of everything the window can change (`CollageState`); restoring it returns the memento of the state before, which is the redo. Changes with the same key directly after each other merge (slider, wheel, drag) until the window seals the step on the next click or key. `CollageViewModel.UndoStep()` makes several changes one step. |
 | `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
 
-Tests: `Greenshot.Tests/Collage/CollageGeometryTests`, `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size).
+Tests: `Greenshot.Tests/Collage/CollageGeometryTests`, `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes), `CollageSmartLayoutTests`, `CollageShapesTests`.
 
 ### Next steps (not built yet)
 
 - Own layouts, shared like the recipes in a catalog, defined in JSON with a schema.
 - Moving and resizing placeholders freely: the grid layouts only swap their images; free positions come with the own layouts.
-- Placeholders of other shapes (ellipse, polygon, ...), which the grid model can't describe; the JSON format will need free positions and shapes.
+- The JSON format of own layouts will need free positions and the shapes.
+- Turning images by any angle (now quarter turns).

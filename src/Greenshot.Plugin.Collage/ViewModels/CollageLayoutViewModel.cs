@@ -43,6 +43,7 @@ public sealed class CollageLayoutViewModel : ObservableObject
     private static readonly Dictionary<string, Func<ICollageLanguage, string>> Names = new(StringComparer.OrdinalIgnoreCase)
     {
         [CollageLayouts.AutoId] = texts => texts.LayoutAuto,
+        [CollageLayouts.SmartId] = texts => texts.LayoutSmart,
         ["two_columns"] = texts => texts.LayoutTwoColumns,
         ["two_rows"] = texts => texts.LayoutTwoRows,
         ["three_columns"] = texts => texts.LayoutThreeColumns,
@@ -58,6 +59,9 @@ public sealed class CollageLayoutViewModel : ObservableObject
 
     private IReadOnlyList<Rect> _tiles = Array.Empty<Rect>();
 
+    // Landscape and portrait photos and a square: shows what the smart layout does before there are images
+    private static readonly double[] SampleRatios = { 1.5, 0.75, 1, 1.5, 0.67 };
+
     internal CollageLayoutViewModel(string id)
     {
         Id = id;
@@ -66,6 +70,16 @@ public sealed class CollageLayoutViewModel : ObservableObject
     public string Id { get; }
 
     public bool IsAuto => string.Equals(Id, CollageLayouts.AutoId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The placeholders get the shape of their images
+    /// </summary>
+    public bool IsSmart => string.Equals(Id, CollageLayouts.SmartId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every image has a placeholder: the automatic and the smart layout
+    /// </summary>
+    public bool GrowsWithImages => IsAuto || IsSmart;
 
     public string Name => Names.TryGetValue(Id, out var name) ? name(Texts.Get<ICollageLanguage>()) : Id;
 
@@ -83,7 +97,8 @@ public sealed class CollageLayoutViewModel : ObservableObject
     /// </summary>
     /// <param name="imageCount">the number of images</param>
     /// <param name="aspectRatio">width / height of the collage, the drawing has the same shape</param>
-    internal void UpdateTiles(int imageCount, double aspectRatio)
+    /// <param name="imageRatios">width / height of the images, for the smart layout</param>
+    internal void UpdateTiles(int imageCount, double aspectRatio, IReadOnlyList<double> imageRatios)
     {
         var layout = CollageLayouts.Get(Id, imageCount);
         double width = TileWidth;
@@ -102,7 +117,10 @@ public sealed class CollageLayoutViewModel : ObservableObject
         // Centered in the drawing
         double left = Math.Round((TileWidth - tilesWidth) / 2);
         double top = Math.Round((TileHeight - tilesHeight) / 2);
-        Tiles = CollageGeometry.Calculate(layout, tilesWidth, tilesHeight, 0, 2)
+        var rects = IsSmart
+            ? CollageSmartLayout.Calculate(imageRatios.Count > 0 ? imageRatios : SampleRatios, tilesWidth, tilesHeight, 0, 2)
+            : CollageGeometry.Calculate(layout, tilesWidth, tilesHeight, 0, 2);
+        Tiles = rects
             .Select(rect => new Rect(left + rect.X, top + rect.Y, rect.Width, rect.Height))
             .ToList();
     }

@@ -208,6 +208,16 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string ZoomFill { get; }
 
     /// <summary>
+    /// Turn left
+    /// </summary>
+    string RotateLeft { get; }
+
+    /// <summary>
+    /// Turn right
+    /// </summary>
+    string RotateRight { get; }
+
+    /// <summary>
     /// Zoom with the mouse wheel, + and -; move a zoomed image with the mouse or Shift and the arrow keys.
     /// </summary>
     string PlaceholderHint { get; }
@@ -236,6 +246,11 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// A placeholder for every image
     /// </summary>
     string LayoutAuto { get; }
+
+    /// <summary>
+    /// Smart: every placeholder in the shape of its image
+    /// </summary>
+    string LayoutSmart { get; }
 
     /// <summary>
     /// Two side by side
@@ -338,6 +353,56 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string SelectedPlaceholder { get; }
 
     /// <summary>
+    /// Shape:
+    /// </summary>
+    string Shape { get; }
+
+    /// <summary>
+    /// Rectangle
+    /// </summary>
+    string ShapeRectangle { get; }
+
+    /// <summary>
+    /// Ellipse
+    /// </summary>
+    string ShapeEllipse { get; }
+
+    /// <summary>
+    /// Diamond
+    /// </summary>
+    string ShapeDiamond { get; }
+
+    /// <summary>
+    /// Hexagon
+    /// </summary>
+    string ShapeHexagon { get; }
+
+    /// <summary>
+    /// Star
+    /// </summary>
+    string ShapeStar { get; }
+
+    /// <summary>
+    /// Heart
+    /// </summary>
+    string ShapeHeart { get; }
+
+    /// <summary>
+    /// Turn:
+    /// </summary>
+    string Rotation { get; }
+
+    /// <summary>
+    /// Turn the image a quarter to the left (Shift+R)
+    /// </summary>
+    string RotateLeftTooltip { get; }
+
+    /// <summary>
+    /// Turn the image a quarter to the right (R)
+    /// </summary>
+    string RotateRightTooltip { get; }
+
+    /// <summary>
     /// Select a placeholder with an image to give it a border or an effect.
     /// </summary>
     string NoSelectedImage { get; }
@@ -383,7 +448,7 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string ApplyToAll { get; }
 
     /// <summary>
-    /// Give all images the effect and border of the selected placeholder
+    /// Give all placeholders the shape, and all images the effect and border of the selected placeholder
     /// </summary>
     string ApplyToAllTooltip { get; }
 

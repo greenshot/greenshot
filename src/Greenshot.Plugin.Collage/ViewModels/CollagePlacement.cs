@@ -22,12 +22,13 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Greenshot.Plugin.Collage.Rendering;
 
 namespace Greenshot.Plugin.Collage.ViewModels;
 
 /// <summary>
-/// An image in a placeholder, with its zoom and where it was moved to. Moves with the image when placeholders are swapped.
+/// An image in a placeholder, with its zoom, rotation and where it was moved to. Moves with the image when placeholders are swapped.
 /// </summary>
 internal sealed class CollagePlacement
 {
@@ -56,6 +57,23 @@ internal sealed class CollagePlacement
     public int BorderWidth { get; set; }
 
     public Color BorderColor { get; set; } = Colors.White;
+
+    /// <summary>
+    /// Turned clockwise by 0, 90, 180 or 270 degrees
+    /// </summary>
+    public int Rotation { get; set; }
+
+    /// <summary>
+    /// The width of the image as it is shown: turned by 90 or 270 degrees width and height change places
+    /// </summary>
+    public int PixelWidth => Rotation % 180 == 0 ? Image.Data.Image.PixelWidth : Image.Data.Image.PixelHeight;
+
+    public int PixelHeight => Rotation % 180 == 0 ? Image.Data.Image.PixelHeight : Image.Data.Image.PixelWidth;
+
+    /// <summary>
+    /// The image with the effect and the rotation, for the result or (smaller) for the window
+    /// </summary>
+    public BitmapSource Source(bool preview) => Image.Data.Transformed(Effect, Rotation, preview);
 
     /// <summary>
     /// Effect and border of another placement, e.g. "apply to all"

@@ -36,6 +36,11 @@ public static class CollageLayouts
     public const string AutoId = "auto";
 
     /// <summary>
+    /// The id of the layout which makes a placeholder for every image in the shape of the image, see <see cref="CollageSmartLayout"/>
+    /// </summary>
+    public const string SmartId = "smart";
+
+    /// <summary>
     /// The fixed layouts, ids are stored in greenshot.ini: never change one
     /// </summary>
     public static IReadOnlyList<CollageLayout> Fixed { get; } = new List<CollageLayout>
@@ -60,7 +65,7 @@ public static class CollageLayouts
     /// <summary>
     /// The ids of all layouts, the automatic one first
     /// </summary>
-    public static IEnumerable<string> Ids => new[] { AutoId }.Concat(Fixed.Select(layout => layout.Id));
+    public static IEnumerable<string> Ids => new[] { AutoId, SmartId }.Concat(Fixed.Select(layout => layout.Id));
 
     /// <summary>
     /// The layout with the id; the automatic one for an unknown id (e.g. an old greenshot.ini)
