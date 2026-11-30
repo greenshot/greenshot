@@ -751,4 +751,9 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// A text on the bottom of the image, it moves with the image
     /// </summary>
     string CaptionTooltip { get; }
+
+    /// <summary>
+    /// Drag to make the columns or rows on both sides larger or smaller, double click to make them equal again (Alt+arrow on a placeholder)
+    /// </summary>
+    string DividerTooltip { get; }
 }

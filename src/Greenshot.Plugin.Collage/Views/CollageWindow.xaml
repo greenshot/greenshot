@@ -331,6 +331,53 @@
                                     </Style>
                                 </ListBox.ItemContainerStyle>
                             </ListBox>
+                            <!-- The dividers between columns and rows: dragged they resize them, a double click makes them equal again;
+                                 the keyboard has Alt+arrow on a placeholder -->
+                            <ItemsControl ItemsSource="{Binding Dividers}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding Left}"/>
+                                        <Setter Property="Canvas.Top" Value="{Binding Top}"/>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="{Binding Width}" Height="{Binding Height}" Background="Transparent" ToolTip="{wpf:Text Collage.DividerTooltip}"
+                                                MouseLeftButtonDown="Divider_MouseLeftButtonDown" MouseMove="Divider_MouseMove"
+                                                MouseLeftButtonUp="Divider_MouseLeftButtonUp" LostMouseCapture="Divider_LostMouseCapture">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Cursor" Value="SizeNS"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsVertical}" Value="True">
+                                                            <Setter Property="Cursor" Value="SizeWE"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <!-- A line in the accent color under the mouse -->
+                                            <Rectangle x:Name="Line" Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}" Opacity="0"
+                                                       Width="3" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsVertical}" Value="False">
+                                                <Setter TargetName="Line" Property="Width" Value="NaN"/>
+                                                <Setter TargetName="Line" Property="Height" Value="3"/>
+                                                <Setter TargetName="Line" Property="HorizontalAlignment" Value="Stretch"/>
+                                                <Setter TargetName="Line" Property="VerticalAlignment" Value="Center"/>
+                                            </DataTrigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Line" Property="Opacity" Value="0.8"/>
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Grid>
                     </Border>
 

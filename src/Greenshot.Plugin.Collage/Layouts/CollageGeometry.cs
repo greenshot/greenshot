@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 
 namespace Greenshot.Plugin.Collage.Layouts;
@@ -39,11 +40,14 @@ public static class CollageGeometry
     /// <param name="height">height of the collage in pixels</param>
     /// <param name="margin">pixels around the placeholders, made smaller when the collage is too small for it</param>
     /// <param name="spacing">pixels between the placeholders, made smaller when the collage is too small for it</param>
-    public static IReadOnlyList<Int32Rect> Calculate(CollageLayout layout, int width, int height, int margin, int spacing)
+    /// <param name="columnWeights">the share of every column (moved dividers), null or another count for equal columns</param>
+    /// <param name="rowWeights">the share of every row, null or another count for equal rows</param>
+    public static IReadOnlyList<Int32Rect> Calculate(CollageLayout layout, int width, int height, int margin, int spacing,
+        IReadOnlyList<double> columnWeights = null, IReadOnlyList<double> rowWeights = null)
     {
         if (layout == null) throw new ArgumentNullException(nameof(layout));
-        var columnEdges = Edges(layout.Columns, width, margin, spacing, out int columnSpacing);
-        var rowEdges = Edges(layout.Rows, height, margin, spacing, out int rowSpacing);
+        var columnEdges = Edges(layout.Columns, width, margin, spacing, out int columnSpacing, columnWeights);
+        var rowEdges = Edges(layout.Rows, height, margin, spacing, out int rowSpacing, rowWeights);
         var result = new List<Int32Rect>(layout.Cells.Count);
         foreach (var cell in layout.Cells)
         {
@@ -60,8 +64,9 @@ public static class CollageGeometry
     /// <summary>
     /// The start of every column (or row), plus the end of the last one with the spacing behind it
     /// </summary>
-    private static int[] Edges(int count, int length, int margin, int spacing, out int usedSpacing)
+    private static int[] Edges(int count, int length, int margin, int spacing, out int usedSpacing, IReadOnlyList<double> weights = null)
     {
+        weights = ValidWeights(weights, count);
         length = Math.Max(0, length);
         margin = Math.Max(0, margin);
         usedSpacing = Math.Max(0, spacing);
@@ -76,12 +81,72 @@ public static class CollageGeometry
 
         int available = Math.Max(0, length - 2 * margin - (count - 1) * usedSpacing);
         var edges = new int[count + 1];
+        double total = weights?.Sum() ?? count;
+        double sum = 0;
         for (int i = 0; i <= count; i++)
         {
-            edges[i] = margin + i * usedSpacing + (int)Math.Round(available * (double)i / count, MidpointRounding.AwayFromZero);
+            edges[i] = margin + i * usedSpacing + (int)Math.Round(available * sum / total, MidpointRounding.AwayFromZero);
+            if (i < count)
+            {
+                sum += weights?[i] ?? 1;
+            }
         }
 
         return edges;
+    }
+
+    /// <summary>
+    /// The start of every column (or row) plus the end of the last one with the spacing behind it, as <see cref="Calculate"/> uses them
+    /// </summary>
+    public static int[] EdgesOf(int count, int length, int margin, int spacing, IReadOnlyList<double> weights, out int usedSpacing) =>
+        Edges(count, length, margin, spacing, out usedSpacing, weights);
+
+    /// <summary>
+    /// The smallest share of a column or row compared to the average one
+    /// </summary>
+    public const double MinWeight = 0.1;
+
+    /// <summary>
+    /// The weights when they fit the count and are all positive, else null (equal)
+    /// </summary>
+    public static IReadOnlyList<double> ValidWeights(IReadOnlyList<double> weights, int count) =>
+        weights != null && weights.Count == count && count > 0 && weights.All(weight => weight > 0 && !double.IsNaN(weight) && !double.IsInfinity(weight)) ? weights : null;
+
+    /// <summary>
+    /// Move the divider after column (or row) <paramref name="index"/> by pixels: that one gets larger, the next one smaller, both keep
+    /// at least <see cref="MinWeight"/> of the average
+    /// </summary>
+    /// <param name="weights">the current weights, null for equal</param>
+    /// <param name="count">the number of columns (or rows)</param>
+    /// <param name="index">the column before the divider</param>
+    /// <param name="pixels">how far the divider moves</param>
+    /// <param name="available">the pixels the columns share (without margin and spacing)</param>
+    /// <returns>the new weights</returns>
+    public static double[] MoveDivider(IReadOnlyList<double> weights, int count, int index, double pixels, double available)
+    {
+        var result = (ValidWeights(weights, count) ?? Enumerable.Repeat(1d, count).ToList()).ToArray();
+        if (index < 0 || index >= count - 1 || available <= 0)
+        {
+            return result;
+        }
+
+        double total = result.Sum();
+        double min = MinWeight * total / count;
+        double delta = pixels * total / available;
+        double pair = result[index] + result[index + 1];
+        double first = Math.Max(min, Math.Min(pair - min, result[index] + delta));
+        result[index] = first;
+        result[index + 1] = pair - first;
+        return result;
+    }
+
+    /// <summary>
+    /// The pixels the columns (or rows) share: the length without margin and spacing, as <see cref="Calculate"/> divides it
+    /// </summary>
+    public static int Available(int count, int length, int margin, int spacing)
+    {
+        var edges = Edges(count, length, margin, spacing, out int usedSpacing);
+        return edges[count] - edges[0] - count * usedSpacing;
     }
 
     /// <summary>

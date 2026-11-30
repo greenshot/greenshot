@@ -196,6 +196,9 @@ public sealed class CollageViewModel : ObservableObject
 
             RecordUndo();
             _selectedLayout = value;
+            // Moved dividers belong to the layout they were moved in
+            _columnWeights = null;
+            _rowWeights = null;
             OnPropertyChanged();
             _configuration.Layout = value.Id;
             RebuildCells();
@@ -1036,7 +1039,8 @@ public sealed class CollageViewModel : ObservableObject
         Images.ToList(),
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
-        _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers);
+        _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers,
+        _columnWeights?.ToArray(), _rowWeights?.ToArray());
 
     /// <summary>
     /// What was read from a collage (everything) or layout (the images stay) file, can be undone
@@ -1086,6 +1090,8 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.OriginalSize = state.OriginalSize;
             _configuration.StepNumbers = state.StepNumbers;
             _title = state.Title;
+            _columnWeights = state.ColumnWeights?.ToArray();
+            _rowWeights = state.RowWeights?.ToArray();
             NotifyTitle();
             OnPropertyChanged(nameof(StepNumbers));
             OnPropertyChanged(nameof(SelectedLayout));
@@ -1188,20 +1194,168 @@ public sealed class CollageViewModel : ObservableObject
         // The title takes a band above the placeholders
         int title = Math.Min(TitleHeight, CollageHeight - MinSide);
         int height = CollageHeight - Math.Max(0, title);
+        var columnWeights = UsesDividers ? _columnWeights : null;
+        var rowWeights = UsesDividers ? _rowWeights : null;
         var rects = smart
             ? CollageSmartLayout.Calculate(ImageRatios(), CollageWidth, height, Margin, Spacing)
-            : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing);
+            : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
         for (int i = 0; i < Cells.Count && i < rects.Count; i++)
         {
             var rect = rects[i];
             Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius);
         }
 
+        UpdateDividers(layout, height, Math.Max(0, title), columnWeights, rowWeights);
+
         OnPropertyChanged(nameof(PreviewTitleHeight));
         OnPropertyChanged(nameof(PreviewTitleFontSize));
         OnPropertyChanged(nameof(PreviewScale));
         OnPropertyChanged(nameof(PreviewWidth));
         OnPropertyChanged(nameof(PreviewHeight));
+    }
+
+    private double[] _columnWeights;
+    private double[] _rowWeights;
+
+    /// <summary>
+    /// The dividers between the columns and rows, which can be dragged
+    /// </summary>
+    public ObservableCollection<CollageDividerViewModel> Dividers { get; } = new();
+
+    /// <summary>
+    /// The columns and rows can be resized: not with the smart layout (it follows the images) and not with 1:1 (the images decide)
+    /// </summary>
+    private bool UsesDividers => !_selectedLayout.IsSmart && !_configuration.OriginalSize;
+
+    private void UpdateDividers(CollageLayout layout, int height, int top, IReadOnlyList<double> columnWeights, IReadOnlyList<double> rowWeights)
+    {
+        if (!UsesDividers || layout == null)
+        {
+            Dividers.Clear();
+            return;
+        }
+
+        var columns = CollageGeometry.EdgesOf(layout.Columns, CollageWidth, Margin, Spacing, columnWeights, out int columnSpacing);
+        var rows = CollageGeometry.EdgesOf(layout.Rows, height, Margin, Spacing, rowWeights, out int rowSpacing);
+        // The same dividers as before stay the same objects (a drag goes on), only their places change
+        int expected = layout.Columns - 1 + layout.Rows - 1;
+        if (Dividers.Count != expected || Dividers.Count(divider => divider.IsVertical) != layout.Columns - 1)
+        {
+            Dividers.Clear();
+            for (int i = 0; i < layout.Columns - 1; i++)
+            {
+                Dividers.Add(new CollageDividerViewModel(true, i));
+            }
+
+            for (int i = 0; i < layout.Rows - 1; i++)
+            {
+                Dividers.Add(new CollageDividerViewModel(false, i));
+            }
+        }
+
+        // At least a few pixels to grab, centered on the spacing
+        const double grip = 8;
+        double scale = _previewScale;
+        double rowsTop = (rows[0] + top) * scale;
+        double rowsHeight = Math.Max(0, (rows[layout.Rows] - rowSpacing - rows[0]) * scale);
+        double columnsLeft = columns[0] * scale;
+        double columnsWidth = Math.Max(0, (columns[layout.Columns] - columnSpacing - columns[0]) * scale);
+        foreach (var divider in Dividers)
+        {
+            if (divider.IsVertical)
+            {
+                double center = (columns[divider.Index + 1] - columnSpacing / 2d) * scale;
+                double width = Math.Max(grip, columnSpacing * scale);
+                divider.Arrange(center - width / 2, rowsTop, width, rowsHeight);
+            }
+            else
+            {
+                double center = (rows[divider.Index + 1] - rowSpacing / 2d + top) * scale;
+                double size = Math.Max(grip, rowSpacing * scale);
+                divider.Arrange(columnsLeft, center - size / 2, columnsWidth, size);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Move a divider: the column (or row) before it gets larger, the one after it smaller
+    /// </summary>
+    /// <param name="isVertical">between columns</param>
+    /// <param name="index">the column (or row) before the divider</param>
+    /// <param name="pixels">in pixels of the collage, positive to the right or down</param>
+    internal void MoveDivider(bool isVertical, int index, double pixels)
+    {
+        if (!UsesDividers || pixels == 0)
+        {
+            return;
+        }
+
+        var layout = CollageLayouts.Get(_selectedLayout.Id, LayoutImageCount);
+        int count = isVertical ? layout.Columns : layout.Rows;
+        if (index < 0 || index >= count - 1)
+        {
+            return;
+        }
+
+        int length = isVertical ? CollageWidth : CollageHeight - Math.Max(0, Math.Min(TitleHeight, CollageHeight - MinSide));
+        int available = CollageGeometry.Available(count, length, Margin, Spacing);
+        RecordUndo($"divider:{isVertical}:{index}");
+        var weights = CollageGeometry.MoveDivider(isVertical ? _columnWeights : _rowWeights, count, index, pixels, available);
+        if (isVertical)
+        {
+            _columnWeights = weights;
+        }
+        else
+        {
+            _rowWeights = weights;
+        }
+
+        ArrangeCells(layout);
+    }
+
+    /// <summary>
+    /// Move the divider at the right (or bottom) edge of the placeholder, at the left (or top) one when it is at the end
+    /// </summary>
+    /// <param name="cell">the placeholder</param>
+    /// <param name="isVertical">a divider between columns</param>
+    /// <param name="pixels">in pixels of the collage, positive to the right or down</param>
+    internal void MoveDividerOf(CollageCellViewModel cell, bool isVertical, double pixels)
+    {
+        var layout = CollageLayouts.Get(_selectedLayout.Id, LayoutImageCount);
+        if (cell == null || cell.Index >= layout.Cells.Count)
+        {
+            return;
+        }
+
+        var position = layout.Cells[cell.Index];
+        int count = isVertical ? layout.Columns : layout.Rows;
+        int after = isVertical ? position.Column + position.ColumnSpan - 1 : position.Row + position.RowSpan - 1;
+        int before = (isVertical ? position.Column : position.Row) - 1;
+        int index = after < count - 1 ? after : before;
+        MoveDivider(isVertical, index, pixels);
+    }
+
+    /// <summary>
+    /// Equal columns (or rows) again
+    /// </summary>
+    internal void ResetDividers(bool isVertical)
+    {
+        if ((isVertical ? _columnWeights : _rowWeights) == null)
+        {
+            return;
+        }
+
+        RecordUndo();
+        if (isVertical)
+        {
+            _columnWeights = null;
+        }
+        else
+        {
+            _rowWeights = null;
+        }
+
+        ArrangeCells();
     }
 
     /// <summary>

@@ -474,6 +474,63 @@ public partial class CollageWindow : Window
     /// <summary>
     /// E.g. Alt+Tab while moving an image: the move ends
     /// </summary>
+    #region dividers
+
+    private CollageDividerViewModel _draggedDivider;
+    private Point _dividerLast;
+
+    private void Divider_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not CollageDividerViewModel divider)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (e.ClickCount == 2)
+        {
+            _viewModel.ResetDividers(divider.IsVertical);
+            return;
+        }
+
+        _draggedDivider = divider;
+        _dividerLast = e.GetPosition(CellList);
+        ((UIElement)sender).CaptureMouse();
+    }
+
+    private void Divider_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_draggedDivider == null || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(CellList);
+        double scale = _viewModel.PreviewScale;
+        double moved = _draggedDivider.IsVertical ? position.X - _dividerLast.X : position.Y - _dividerLast.Y;
+        if (scale <= 0 || Math.Abs(moved) < 1)
+        {
+            return;
+        }
+
+        _dividerLast = position;
+        _viewModel.MoveDivider(_draggedDivider.IsVertical, _draggedDivider.Index, moved / scale);
+    }
+
+    private void Divider_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_draggedDivider != null)
+        {
+            _draggedDivider = null;
+            ((UIElement)sender).ReleaseMouseCapture();
+            e.Handled = true;
+        }
+    }
+
+    private void Divider_LostMouseCapture(object sender, MouseEventArgs e) => _draggedDivider = null;
+
+    #endregion
+
     private void CellList_LostMouseCapture(object sender, MouseEventArgs e) => _movingCell = null;
 
     /// <summary>
@@ -505,6 +562,15 @@ public partial class CollageWindow : Window
         var modifiers = Keyboard.Modifiers;
         double step = cell.Scale > 0 ? MoveStep / cell.Scale : MoveStep;
         e.Handled = true;
+        // Alt+arrow moves the divider at the edge of the placeholder (Alt keys come as system keys)
+        if (e.Key == Key.System && modifiers == ModifierKeys.Alt && e.SystemKey is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            bool vertical = e.SystemKey is Key.Left or Key.Right;
+            double pixels = e.SystemKey is Key.Left or Key.Up ? -step : step;
+            _viewModel.MoveDividerOf(cell, vertical, pixels);
+            return;
+        }
+
         switch (e.Key)
         {
             case Key.Enter when modifiers == ModifierKeys.None:

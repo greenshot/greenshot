@@ -131,6 +131,29 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
+        public void Divider_MovesOneStep_UndoMakesItEqual_AnotherLayoutStartsEqual()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            Assert.Equal(2, viewModel.Dividers.Count);
+            int width = viewModel.Cells[0].Rect.Width;
+
+            viewModel.MoveDivider(true, 0, 40);
+            viewModel.MoveDivider(true, 0, 40);
+            Assert.True(viewModel.Cells[0].Rect.Width > width + 70);
+            Assert.True(viewModel.Cells[1].Rect.Width < width - 70);
+
+            viewModel.Undo();
+            Assert.Equal(width, viewModel.Cells[0].Rect.Width);
+
+            viewModel.MoveDividerOf(viewModel.Cells[1], true, -40);
+            Assert.True(viewModel.Cells[0].Rect.Width < width);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.Id == "two_rows");
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.Id == "grid_2x2");
+            Assert.Equal(width, viewModel.Cells[0].Rect.Width);
+        }
+
+        [Fact]
         public void MovingASlider_IsOneUndoStep_UntilItIsSealed()
         {
             var viewModel = CreateViewModel(out var configuration);

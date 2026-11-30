@@ -222,6 +222,8 @@ internal static class CollageFile
             BackgroundColor = ToText(state.BackgroundColor),
             Title = state.Title,
             StepNumbers = state.StepNumbers,
+            ColumnWeights = state.ColumnWeights?.ToList(),
+            RowWeights = state.RowWeights?.ToList(),
             Placeholders = new List<PlaceholderDocument>(),
         };
         for (int i = 0; i < count; i++)
@@ -421,7 +423,8 @@ internal static class CollageFile
             ClampSide(document.Width, current.Width), ClampSide(document.Height, current.Height),
             Math.Max(0, document.Spacing ?? current.Spacing), Math.Max(0, document.Margin ?? current.Margin), Math.Max(0, document.CornerRadius ?? current.CornerRadius),
             ParseDrawingColor(document.BackgroundColor, current.BackgroundColor), document.OriginalSize ?? current.OriginalSize, shapes, background,
-            withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers);
+            withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers,
+            document.ColumnWeights, document.RowWeights);
     }
 
     private static int ClampSide(int? value, int fallback) => value is { } side ? Math.Max(CollageViewModel.MinSide, Math.Min(CollageRenderer.MaxSide, side)) : fallback;
@@ -527,6 +530,13 @@ internal sealed class CollageDocument
     public string Title { get; set; }
 
     public bool? StepNumbers { get; set; }
+
+    /// <summary>
+    /// The shares of the columns and rows after dividers were moved, null for equal ones
+    /// </summary>
+    public List<double> ColumnWeights { get; set; }
+
+    public List<double> RowWeights { get; set; }
 
     public List<PlaceholderDocument> Placeholders { get; set; }
 

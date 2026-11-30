@@ -37,8 +37,11 @@ internal sealed class CollageState
 {
     public CollageState(IReadOnlyList<CollageImageViewModel> images, IReadOnlyList<PlacementState> placements, string layout, int width, int height,
         int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes,
-        CollageImageViewModel backgroundImage, string title = null, bool stepNumbers = false)
+        CollageImageViewModel backgroundImage, string title = null, bool stepNumbers = false, IReadOnlyList<double> columnWeights = null,
+        IReadOnlyList<double> rowWeights = null)
     {
+        ColumnWeights = columnWeights;
+        RowWeights = rowWeights;
         Title = title;
         StepNumbers = stepNumbers;
         BackgroundImage = backgroundImage;
@@ -91,6 +94,13 @@ internal sealed class CollageState
     public string Title { get; }
 
     public bool StepNumbers { get; }
+
+    /// <summary>
+    /// The shares of the columns and rows after dividers were moved, null for equal ones
+    /// </summary>
+    public IReadOnlyList<double> ColumnWeights { get; }
+
+    public IReadOnlyList<double> RowWeights { get; }
 }
 
 /// <summary>

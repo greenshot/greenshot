@@ -96,6 +96,9 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
 ("Order 2 of 8"), and after the last one the best again. Every press can be undone. The others have a fixed
   number of placeholders.
   Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
+- **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
+  smaller; a double click makes them equal again; **Alt+arrow** on a placeholder moves the divider at its edge. Not with *Smart* (it
+  follows the images) and not with 1:1 (the images decide). Another layout starts with equal columns and rows again.
 - **Size**: width and height in pixels (16 to 10000), a preset, or *Swap width and height*.
 - **Images in their own size (1:1)**: the columns and rows get as large as the largest image needs, so that one is shown in its own
   size; the other placeholders follow the layout and their images are fitted into them as always. That gives the size of the collage
@@ -197,6 +200,7 @@ StepNumbers=False
 | `Layouts/CollageSmartLayout` | The smart layout: a slicing tree over the images in their order (as in "Blocked Recursive Image Composition", HP Labs). For every part height = width × P + Q (spacing included), so a tree gives exact placeholders in the shape of the images. Dynamic programming over runs of images keeps 12 trees of different shapes per run; the best whole tree fills the most area with images of similar size. |
 | `Files/CollageFile` | The layout (JSON) and collage (zip) files: writes a `CollageState` with System.Text.Json, reads it back into one (`ToState`), applied by `CollageViewModel.ApplyFile` as an undo step. |
 | `Destinations/CollageIconProvider` | The icon of the destination and the tray entry, drawn in every size (`collage:icon`). |
+| `ViewModels/CollageDividerViewModel` | A divider between columns or rows in the preview; moving it changes the weights of the two columns (`CollageGeometry.MoveDivider`), which `Calculate` uses to share the width. |
 | `Rendering/CollageText` | Title band, caption band and step circle in pixels of the collage (sizes follow the collage and the image), used by the preview, the renderer and the text elements for the editor. |
 | `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder; with "1:1" zoom 1 is the image in its own size and `SizeForOriginal` gives the collage size. Used by the preview and the result, so both are the same. |

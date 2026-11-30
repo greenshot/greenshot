@@ -182,5 +182,33 @@ namespace Greenshot.Tests.Collage
             var size = CollageGeometry.SizeForOriginal(layout, i => new Size(9000, 100), 10, 10, 10000).Value;
             Assert.Equal(10000, size.Width);
         }
+
+        [Fact]
+        public void Calculate_WithWeights_ShareTheWidth_MarginAndSpacingStayExact()
+        {
+            var layout = CollageLayouts.Get("grid_2x2", 4);
+            var rects = CollageGeometry.Calculate(layout, 330, 230, 10, 10, new[] { 3d, 1d }, null);
+            // 300 pixels for the columns: 225 and 75
+            Assert.Equal(10, rects[0].X);
+            Assert.Equal(225, rects[0].Width);
+            Assert.Equal(245, rects[1].X);
+            Assert.Equal(75, rects[1].Width);
+            // Rows stay equal
+            Assert.Equal(rects[0].Height, rects[2].Height);
+        }
+
+        [Fact]
+        public void MoveDivider_GrowsOneShrinksTheOther_AndKeepsAMinimum()
+        {
+            var weights = CollageGeometry.MoveDivider(null, 2, 0, 50, 300);
+            Assert.Equal(2, weights.Sum(), 6);
+            Assert.True(weights[0] > 1 && weights[1] < 1);
+            Assert.Equal(1 + 50 * 2 / 300d, weights[0], 6);
+
+            var squeezed = CollageGeometry.MoveDivider(weights, 2, 0, 10000, 300);
+            Assert.Equal(CollageGeometry.MinWeight, squeezed[1], 6);
+            // A divider which doesn't exist changes nothing
+            Assert.Equal(new[] { 1d, 1d }, CollageGeometry.MoveDivider(null, 2, 1, 50, 300));
+        }
     }
 }
