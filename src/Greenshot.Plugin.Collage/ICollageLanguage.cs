@@ -43,6 +43,16 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Title { get; }
 
     /// <summary>
+    /// Experimental:
+    /// </summary>
+    string ExperimentalTitle { get; }
+
+    /// <summary>
+    /// the collage is a beta feature to try out. We don't know yet if it will be part of the final Greenshot, it may change or go away.
+    /// </summary>
+    string ExperimentalNotice { get; }
+
+    /// <summary>
     /// Add to collage
     /// </summary>
     string Destination { get; }
