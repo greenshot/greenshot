@@ -1517,6 +1517,46 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
+    /// What is under the drawings now, in the pixels of the monitor: the camera or capture card picture, the whiteboard or
+    /// blackboard, otherwise the monitor without GreenBoard
+    /// </summary>
+    /// <returns>null when it can't be captured, the caller owns the bitmap</returns>
+    private async Task<System.Drawing.Bitmap> CaptureBackgroundAsync()
+    {
+        int width = _monitorBounds.Width;
+        int height = _monitorBounds.Height;
+        if (_cardSource != null)
+        {
+            using var frame = await _cardSource.GetFrameAsync();
+            if (frame == null)
+            {
+                return null;
+            }
+            // Placed like on the screen: as large as it fits, in the middle, black around it
+            var picture = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            double scale = Math.Min((double)width / frame.Width, (double)height / frame.Height);
+            int fitWidth = (int)Math.Round(frame.Width * scale);
+            int fitHeight = (int)Math.Round(frame.Height * scale);
+            using (var graphics = System.Drawing.Graphics.FromImage(picture))
+            {
+                graphics.Clear(System.Drawing.Color.Black);
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(frame, (width - fitWidth) / 2, (height - fitHeight) / 2, fitWidth, fitHeight);
+            }
+            return picture;
+        }
+        if (_board.Visibility == Visibility.Visible && _board.Background is SolidColorBrush board)
+        {
+            var picture = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using var graphics = System.Drawing.Graphics.FromImage(picture);
+            graphics.Clear(System.Drawing.Color.FromArgb(board.Color.A, board.Color.R, board.Color.G, board.Color.B));
+            return picture;
+        }
+        using var capture = await CaptureMonitorWithoutGreenBoardAsync();
+        return capture?.Image == null ? null : new System.Drawing.Bitmap(capture.Image);
+    }
+
+    /// <summary>
     /// The monitor stands still: its picture under the drawings, which stay on what they mark
     /// </summary>
     /// <returns>true when it is frozen</returns>
@@ -1533,12 +1573,12 @@ public sealed class GreenBoardWindow : Window
         _freezing = true;
         try
         {
-            using var capture = await CaptureMonitorWithoutGreenBoardAsync();
-            if (capture?.Image == null || !IsLoaded)
+            using var background = await CaptureBackgroundAsync();
+            if (background == null || !IsLoaded)
             {
                 return false;
             }
-            var source = capture.Image.ToBitmapSource();
+            var source = background.ToBitmapSource();
             source.Freeze();
             _frozen.Source = source;
             _frozen.Visibility = Visibility.Visible;
@@ -1664,14 +1704,12 @@ public sealed class GreenBoardWindow : Window
             var dpi = VisualTreeHelper.GetDpi(this);
             int width = _monitorBounds.Width;
             int height = _monitorBounds.Height;
-            System.Drawing.Image background = null;
-            ICapture capture = null;
+            System.Drawing.Bitmap background = null;
             try
             {
                 if (!_frozenOn)
                 {
-                    capture = await CaptureMonitorWithoutGreenBoardAsync();
-                    background = capture?.Image;
+                    background = await CaptureBackgroundAsync();
                 }
                 // Without the drawings for the editor, they become elements
                 var overlay = RenderSurface(width, height, dpi, editable ? _ink : null, null);
@@ -1692,7 +1730,7 @@ public sealed class GreenBoardWindow : Window
             }
             finally
             {
-                capture?.Dispose();
+                background?.Dispose();
             }
             if (editable)
             {
@@ -1764,6 +1802,9 @@ public sealed class GreenBoardWindow : Window
             // Never in the picture: the selection, the dot of the hidden cursor
             Hide(_selectionBox);
             Hide(_tip);
+            // The background comes as a picture of its own (the camera is a picture of the graphics card, which isn't rendered here)
+            Hide(_cardBackground);
+            Hide(_board);
             if (only != null)
             {
                 foreach (UIElement child in _surface.Children)

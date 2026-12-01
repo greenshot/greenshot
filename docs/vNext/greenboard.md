@@ -125,7 +125,8 @@ video can be black in it, as in a screenshot.
 
 ## Freeze and export
 
-- **L (❄ button):** the monitor stands still, like the frozen screen of the capture window. Videos stop, the drawings stay. L, Esc
+- **L (❄ button):** the monitor stands still, like the frozen screen of the capture window. Videos stop, the drawings stay.
+  With the camera or capture card as the background, its picture stands still; zoom, blur pen and export use it too. L, Esc
   (after the selection and the zoom) or the pointer mode bring the live monitor back.
 - **Ctrl+C / Ctrl+S:** copy or save what the audience sees, the monitor (frozen or live) with the drawings, as in ZoomIt. Ctrl+S
   uses Greenshot's file settings (folder, file name, format) and asks nothing.
