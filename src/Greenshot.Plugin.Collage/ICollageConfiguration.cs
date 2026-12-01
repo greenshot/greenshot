@@ -19,16 +19,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Drawing;
 using Dapplo.Ini.Attributes;
 using Dapplo.Ini.Interfaces;
+using Greenshot.Base.Core.Enums;
 
 namespace Greenshot.Plugin.Collage;
 
 /// <summary>
-/// How the collage looks, changed in the collage window and kept for the next collage, and the file name of Save as (on the Plugins
-/// page of the settings)
+/// How the collage looks, changed in the collage window and kept for the next collage, and how a collage is saved and copied (on the
+/// Plugins page of the settings): a collage is much larger than a screenshot, the settings of Greenshot would make it slow
 /// </summary>
 [IniSection("Collage")]
 [Description("Greenshot collage plugin configuration (beta)")]
@@ -93,4 +96,27 @@ public interface ICollageConfiguration : IIniSection
     [Description("The file name Save as suggests for a collage, a template like the file name pattern of Greenshot, e.g. ${payload.time:yyyy-MM-dd HH_mm_ss}-${payload.title} (the title is Collage); empty for the file name pattern of Greenshot")]
     [DefaultValue("")]
     string FileNameTemplate { get; set; }
+
+    [Description("The image format Save as suggests for a collage, e.g. jpg, png or webp; a collage is mostly photos, which are small and fast as jpg")]
+    [DefaultValue("jpg")]
+    string OutputFileFormat { get; set; }
+
+    [Description("The quality (1-100) of a collage saved as jpg or webp")]
+    [DefaultValue(90)]
+    [Range(1, 100)]
+    int OutputFileJpgQuality { get; set; }
+
+    [Description("zlib compression level (1-9) of a collage saved as png, a large collage takes long at a high level")]
+    [DefaultValue(3)]
+    [Range(1, 9)]
+    int OutputFilePngCompressionLevel { get; set; }
+
+    [Description("The formats Copy places on the clipboard: DIB (fast, every application can paste it, DIBV5 is added for a transparent collage) and PNG (slow for a large collage); HTML isn't used")]
+    [DefaultValue("DIB")]
+    List<ClipboardFormat> ClipboardFormats { get; set; }
+
+    [Description("zlib compression level (1-9) of the PNG Copy places on the clipboard, when ClipboardFormats has PNG")]
+    [DefaultValue(1)]
+    [Range(1, 9)]
+    int ClipboardPngCompressionLevel { get; set; }
 }

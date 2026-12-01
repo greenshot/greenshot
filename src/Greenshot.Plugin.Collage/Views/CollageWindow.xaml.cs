@@ -34,6 +34,7 @@ using Dapplo.Windows.Clipboard;
 using Greenshot.Base;
 using Greenshot.Base.Controls;
 using Greenshot.Base.Core;
+using Greenshot.Base.Core.Enums;
 using Greenshot.Base.Core.Export;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Plugin;
@@ -1509,8 +1510,7 @@ public partial class CollageWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e) => AsyncCommand.Run(() => SaveAsAsync(collage: false), "Save the collage");
 
-    private void Copy_Click(object sender, RoutedEventArgs e) =>
-        AsyncCommand.Run(() => ExportAsync(nameof(WellKnownDestinations.Clipboard), editable: false), "Copy the collage");
+    private void Copy_Click(object sender, RoutedEventArgs e) => AsyncCommand.Run(CopyAsync, "Copy the collage");
 
     // The destination window shows all destinations with a preview and a search; the editor gets the images as elements
     private void Export_Click(object sender, RoutedEventArgs e) =>
@@ -1568,6 +1568,54 @@ public partial class CollageWindow : Window
         }
     }
 
+    /// <summary>
+    /// Copy with the formats of the collage, not those of Greenshot: a collage is much larger than a screenshot, a PNG of it at the
+    /// clipboard level of Greenshot took over a minute for 10000x6650
+    /// </summary>
+    private async Task CopyAsync()
+    {
+        if (!_viewModel.HasPlacedImages)
+        {
+            _viewModel.StatusText = CollageTexts.NothingPlaced;
+            return;
+        }
+
+        if (_viewModel.IsExporting)
+        {
+            return;
+        }
+
+        var configuration = _viewModel.Configuration;
+        int pngLevel = Math.Max(1, Math.Min(9, configuration.ClipboardPngCompressionLevel));
+        _viewModel.IsExporting = true;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            _viewModel.StatusText = string.Format(CollageTexts.Making, _viewModel.CollageWidth, _viewModel.CollageHeight);
+            Mouse.OverrideCursor = Cursors.Wait;
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            using var bitmap = CollageRenderer.Render(_viewModel.CreateDefinition());
+            long made = watch.ElapsedMilliseconds;
+            var formats = CollageExport.CopyFormats(configuration.ClipboardFormats, System.Drawing.Image.IsAlphaPixelFormat(bitmap.PixelFormat));
+            // PARALLEL: encoding a PNG of a large collage takes seconds, the window stays responsive meanwhile
+#pragma warning disable RS0030 // R10: documented parallel branch
+            await Task.Run(() => ClipboardService.Current.SetImageAsync(bitmap, formats, pngCompressionLevel: pngLevel));
+#pragma warning restore RS0030
+            Log.InfoFormat("Collage: made {0}x{1} in {2} ms, copying as {3} took {4} ms", bitmap.Width, bitmap.Height, made, string.Join(",", formats), watch.ElapsedMilliseconds - made);
+            _viewModel.StatusText = string.Format(CollageTexts.Copied, bitmap.Width, bitmap.Height);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not copy the collage", ex);
+            _viewModel.StatusText = string.Format(CollageTexts.ExportFailed, ex.Message);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _viewModel.IsExporting = false;
+        }
+    }
+
     #endregion
 
     #region saving and opening collages, saving images
@@ -1581,13 +1629,12 @@ public partial class CollageWindow : Window
     {
         var texts = CollageTexts;
         var details = new CaptureDetails { Title = texts.Title, DateTime = DateTime.Now };
-        var dialog = new SaveImageFileDialog(details, suggestedPath: SuggestedPath(_viewModel.FileNameTemplate, details));
+        var configuration = _viewModel.Configuration;
+        var dialog = new SaveImageFileDialog(details, suggestedPath: SuggestedPath(_viewModel.FileNameTemplate, configuration.OutputFileFormat, details));
         dialog.AddFileType(CollageFile.TemplateFormat(texts.TemplateFile));
         dialog.AddFileType(CollageFile.CollageFormat(texts.CollageFile));
-        if (collage)
-        {
-            dialog.Extension = CollageFile.CollageExtension;
-        }
+        // The format of the collage, not that of Greenshot
+        dialog.Extension = collage ? CollageFile.CollageExtension : Greenshot.Base.Core.FileFormat.FileFormatRegistry.GetPreferredExtension(configuration.OutputFileFormat);
 
         if (!dialog.ShowDialog())
         {
@@ -1628,7 +1675,7 @@ public partial class CollageWindow : Window
     /// sub folder: in the storage location), with the extension of the default format
     /// </summary>
     /// <returns>null for the file name pattern of Greenshot</returns>
-    private static string SuggestedPath(string template, ICaptureDetails details)
+    private static string SuggestedPath(string template, string formatId, ICaptureDetails details)
     {
         if (string.IsNullOrWhiteSpace(template))
         {
@@ -1642,7 +1689,7 @@ public partial class CollageWindow : Window
             string folder = Greenshot.Base.Expressions.OutputTemplates.RenderFolder(core?.OutputDirectory, scope, out _);
             scope.TargetFolder = folder;
             scope.Preview = true;
-            string extension = Greenshot.Base.Core.FileFormat.FileFormatRegistry.GetPreferredExtensionWithDot(core?.OutputFileFormat);
+            string extension = Greenshot.Base.Core.FileFormat.FileFormatRegistry.GetPreferredExtensionWithDot(formatId);
             string name = Greenshot.Base.Expressions.OutputTemplates.RenderFileName(template, extension, scope).Name;
             if (System.IO.Path.IsPathRooted(name))
             {
@@ -1679,7 +1726,7 @@ public partial class CollageWindow : Window
         {
             var collage = _viewModel.CreateDefinition();
             using var surface = editable ? CollageExport.CreateEditableSurface(collage) : CollageExport.CreateFlatSurface(collage);
-            ImageIO.Save(surface, path, true, new SurfaceOutputSettings(format), false);
+            ImageIO.Save(surface, path, true, OutputSettings(format, _viewModel.Configuration), false);
             return true;
         }
         finally
@@ -1688,6 +1735,15 @@ public partial class CollageWindow : Window
             _viewModel.IsExporting = false;
         }
     }
+
+    /// <summary>
+    /// The quality and PNG level of the collage: a collage is much larger than a screenshot, PNG at the level of Greenshot is slow
+    /// </summary>
+    internal static SurfaceOutputSettings OutputSettings(string format, ICollageConfiguration configuration) =>
+        new(format, Math.Max(1, Math.Min(100, configuration.OutputFileJpgQuality)))
+        {
+            PngCompressionLevel = Math.Max(1, Math.Min(9, configuration.OutputFilePngCompressionLevel))
+        };
 
     /// <summary>
     /// The zip with the images: written on the thread pool, the images in it are kept now

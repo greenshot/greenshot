@@ -19,18 +19,79 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
 using System.Windows.Controls;
+using Greenshot.Base.Core;
+using Greenshot.Base.Core.Enums;
+using Greenshot.Base.Core.FileFormat;
+using Greenshot.Base.Interfaces;
 
 namespace Greenshot.Plugin.Collage.Views;
 
 /// <summary>
-/// The settings of the collage on the Plugins page: the file name Save as suggests
+/// The settings of the collage on the Plugins page: the file name, format and quality Save as uses, and if Copy adds a PNG
 /// </summary>
 public partial class CollageSettingsView : UserControl
 {
+    private readonly ICollageConfiguration _configuration;
+
     public CollageSettingsView(ICollageConfiguration configuration)
     {
+        _configuration = configuration;
         DataContext = configuration;
         InitializeComponent();
+        FormatBox.ItemsSource = ImageFormats(configuration.OutputFileFormat);
+        CopyPngBox.IsChecked = configuration.ClipboardFormats?.Contains(ClipboardFormat.PNG) == true;
+    }
+
+    /// <summary>
+    /// The formats Greenshot can save, and the configured one when it isn't one of them
+    /// </summary>
+    private static List<ImageFormatItem> ImageFormats(string configured)
+    {
+        var registry = SimpleServiceProvider.Current.GetInstance<IFileFormatRegistry>(true);
+        var formats = registry?.GetSaveableFileFormats().Select(format => new ImageFormatItem(format.Id, format.GetDisplayNameWithPreferredExtension())).ToList()
+                      ?? new List<ImageFormatItem>();
+        if (!string.IsNullOrEmpty(configured) && !formats.Any(format => string.Equals(format.Id, configured, StringComparison.OrdinalIgnoreCase)))
+        {
+            formats.Add(new ImageFormatItem(configured, configured));
+        }
+
+        return formats;
+    }
+
+    private void CopyPng_Changed(object sender, RoutedEventArgs e)
+    {
+        var formats = (_configuration.ClipboardFormats ?? new List<ClipboardFormat>()).Where(format => format != ClipboardFormat.PNG).ToList();
+        if (formats.Count == 0)
+        {
+            formats.Add(ClipboardFormat.DIB);
+        }
+
+        if (CopyPngBox.IsChecked == true)
+        {
+            formats.Insert(0, ClipboardFormat.PNG);
+        }
+
+        _configuration.ClipboardFormats = formats;
+    }
+
+    /// <summary>
+    /// An image format in the list: the id is saved, the name shown
+    /// </summary>
+    public sealed class ImageFormatItem
+    {
+        public ImageFormatItem(string id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public string Id { get; }
+
+        public string Name { get; }
     }
 }

@@ -564,6 +564,11 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     internal string FileNameTemplate => _configuration.FileNameTemplate;
 
+    /// <summary>
+    /// How a collage is saved and copied
+    /// </summary>
+    internal ICollageConfiguration Configuration => _configuration;
+
     public bool ClipsImages => !(IsFreeform && _configuration.GrowToFit);
 
     public int CornerRadius

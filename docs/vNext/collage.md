@@ -178,11 +178,18 @@ nothing of the collage and is no undo step.
   Greenshot last saved to. An own pattern for collages is on the *Plugins* page of the settings, under Collage (*File name for Save
   as*, `FileNameTemplate` in greenshot.ini): the same variables, e.g. `${payload.time:yyyy-MM-dd} ${payload.title}`; empty
   uses the pattern of Greenshot. Exports to destinations (e.g. *File*) use the pattern of Greenshot.
+
+  A collage is much larger than a screenshot, so *Save as* has its own format and quality, also on the *Plugins* page: JPG at
+  quality 90 is suggested (`OutputFileFormat`, `OutputFileJpgQuality`, also used for WebP), and PNG is written at compression
+  level 3 (`OutputFilePngCompressionLevel`; 9 makes the file a bit smaller but takes much longer for a large collage).
 - **Open...** (at the top), dropping a `.gscz` or `.gsct` onto the window, a double click on one, or *Open image from file* in the
   tray menu: a collage brings back everything
   as it was saved, a template keeps the images and their placeholders and takes the rest. Both can be undone. A collage is known by
   what is in the file (a zip), so a renamed file still opens.
-- **Copy**: to the clipboard.
+- **Copy**: to the clipboard as a bitmap (DIB), which every application can paste and which is placed in under a second, even
+  for a large collage; a transparent collage also gets a DIBV5 with its transparency. *Also copy as PNG* on the *Plugins* page adds
+  a PNG (compression level 1, `ClipboardPngCompressionLevel`), which takes several seconds for a large collage. The clipboard
+  settings of Greenshot aren't used, there is no HTML.
 - A large collage takes a moment: the status line says that the collage is being made, with a running progress bar.
 - **Export to...**: the destination window with a preview, a search and all destinations (also of plugins). Choosing the editor there
   gives the editable version, like *Open in editor*.
@@ -251,10 +258,15 @@ Font=Segoe UI
 CaptionSize=100
 GrowToFit=False
 FileNameTemplate=
+OutputFileFormat=jpg
+OutputFileJpgQuality=90
+OutputFilePngCompressionLevel=3
+ClipboardFormats=DIB
+ClipboardPngCompressionLevel=1
 ```
 
-All settings of the collage are in this section: the size, layout and look are changed in the collage window, the file name of
-*Save as* on the *Plugins* page of the settings.
+All settings of the collage are in this section: the size, layout and look are changed in the collage window, the file name,
+format and quality of *Save as* and the PNG of *Copy* on the *Plugins* page of the settings.
 
 ---
 

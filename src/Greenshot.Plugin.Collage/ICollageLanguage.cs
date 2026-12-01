@@ -573,6 +573,11 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Added { get; }
 
     /// <summary>
+    /// Copied the collage ({0} × {1} pixels) to the clipboard.
+    /// </summary>
+    string Copied { get; }
+
+    /// <summary>
     /// Making the collage ({0} × {1} pixels)...
     /// </summary>
     string Making { get; }
@@ -946,6 +951,36 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Size, layout and look are set in the collage window and kept for the next collage.
     /// </summary>
     string SettingsLookHint { get; }
+
+    /// <summary>
+    /// Save and copy
+    /// </summary>
+    string SettingsSave { get; }
+
+    /// <summary>
+    /// Image format for Save as:
+    /// </summary>
+    string SettingsSaveFormat { get; }
+
+    /// <summary>
+    /// JPG and WebP quality:
+    /// </summary>
+    string SettingsJpgQuality { get; }
+
+    /// <summary>
+    /// PNG compression (1 fast, 9 small):
+    /// </summary>
+    string SettingsPngLevel { get; }
+
+    /// <summary>
+    /// Also copy as PNG (slow for a large collage)
+    /// </summary>
+    string SettingsCopyPng { get; }
+
+    /// <summary>
+    /// A collage is much larger than a screenshot, so it has its own settings. Copy places a bitmap on the clipboard, which every application can paste.
+    /// </summary>
+    string SettingsSaveHint { get; }
 
     /// <summary>
     /// Start from a layout:

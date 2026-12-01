@@ -20,9 +20,12 @@
  */
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Greenshot.Base.Core;
+using Greenshot.Base.Core.Enums;
 using Greenshot.Base.Core.Export;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Languages;
@@ -180,6 +183,28 @@ internal static class CollageExport
                 surface.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// The clipboard formats for Copy: HTML would need the slow PNG too and isn't used, DIBV5 keeps the transparency of a collage
+    /// </summary>
+    public static IReadOnlyList<ClipboardFormat> CopyFormats(IEnumerable<ClipboardFormat> configured, bool transparent)
+    {
+        var formats = (configured ?? Enumerable.Empty<ClipboardFormat>())
+            .Where(format => format is ClipboardFormat.PNG or ClipboardFormat.DIB or ClipboardFormat.DIBV5 or ClipboardFormat.BITMAP)
+            .Distinct()
+            .ToList();
+        if (formats.Count == 0)
+        {
+            formats.Add(ClipboardFormat.DIB);
+        }
+
+        if (transparent && !formats.Contains(ClipboardFormat.DIBV5) && !formats.Contains(ClipboardFormat.PNG))
+        {
+            formats.Add(ClipboardFormat.DIBV5);
+        }
+
+        return formats;
     }
 
     private static ISurface CreateSurface()
