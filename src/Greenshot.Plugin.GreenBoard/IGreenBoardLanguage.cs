@@ -125,40 +125,12 @@ namespace Greenshot.Plugin.GreenBoard
         /// </summary>
         string DrawHint { get; }
 
-        /// <summary>
-        /// P pen, H highlighter, L line, A arrow, R rectangle, E ellipse, T text
-        /// </summary>
-        string HelpTools { get; }
 
-        /// <summary>
-        /// 1 to 7: red, green, blue, yellow, orange, black, white
-        /// </summary>
-        string HelpColors { get; }
 
-        /// <summary>
-        /// Mouse wheel or + and -: thicker or thinner
-        /// </summary>
-        string HelpThickness { get; }
 
-        /// <summary>
-        /// Ctrl+Z undo, Delete clear all
-        /// </summary>
-        string HelpEdit { get; }
 
-        /// <summary>
-        /// Space: pointer, the clicks go to the applications below. {0}: draw again
-        /// </summary>
-        string HelpPointer { get; }
 
-        /// <summary>
-        /// M: next monitor
-        /// </summary>
-        string HelpMonitor { get; }
 
-        /// <summary>
-        /// Esc: close GreenBoard, the drawings are gone
-        /// </summary>
-        string HelpClose { get; }
 
         /// <summary>
         /// Select and move (S)
@@ -195,10 +167,6 @@ namespace Greenshot.Plugin.GreenBoard
         /// </summary>
         string CursorShownHint { get; }
 
-        /// <summary>
-        /// C: hide or show the mouse cursor while drawing
-        /// </summary>
-        string HelpCursor { get; }
 
         /// <summary>
         /// Emoji (I)
@@ -285,15 +253,7 @@ namespace Greenshot.Plugin.GreenBoard
         /// </summary>
         string ClockHide { get; }
 
-        /// <summary>
-        /// F: spotlight around the mouse, Ctrl+mouse wheel sizes it
-        /// </summary>
-        string HelpSpotlight { get; }
 
-        /// <summary>
-        /// W: clock, countdown to a time or for a duration; drag it to move it
-        /// </summary>
-        string HelpClock { get; }
 
         /// <summary>
         /// Count down
@@ -340,15 +300,7 @@ namespace Greenshot.Plugin.GreenBoard
         /// </summary>
         string CaptureCardNone { get; }
 
-        /// <summary>
-        /// V: a camera or capture card as the background, or the desktop again
-        /// </summary>
-        string HelpCaptureCard { get; }
 
-        /// <summary>
-        /// W: whiteboard, K: blackboard
-        /// </summary>
-        string HelpBoard { get; }
 
         /// <summary>
         /// Laser pointer button
@@ -365,10 +317,6 @@ namespace Greenshot.Plugin.GreenBoard
         /// </summary>
         string LaserOffHint { get; }
 
-        /// <summary>
-        /// Ctrl+L: laser pointer
-        /// </summary>
-        string HelpLaser { get; }
 
         /// <summary>
         /// "Experimental:" before the beta notice, the same as the collage
@@ -379,5 +327,170 @@ namespace Greenshot.Plugin.GreenBoard
         /// GreenBoard is a beta feature, shown the first time
         /// </summary>
         string ExperimentalNotice { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyPen { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyHighlighter { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyPenColor { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyHighlighterColor { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyColorNumber { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyHoldLine { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyHoldRectangle { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyHoldEllipse { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyHoldArrow { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyText { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyEmoji { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyStamp { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeySelect { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyThicker { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyThinner { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyUndo { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyClear { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyDelete { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyWhiteboard { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyBlackboard { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyCaptureCard { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyPointer { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyCursor { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyLaser { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeySpotlight { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyClock { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyMonitor { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyBarMonitor { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyHelp { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyClose { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyWheelName { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyWheel { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyCtrlWheel { get; }
     }
 }

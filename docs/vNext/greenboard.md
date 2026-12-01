@@ -56,7 +56,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | Ctrl+3 | clock and timer (ZoomIt's break timer key): one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
 | M | GreenBoard to the next monitor (the bar goes along when it was on the same monitor) |
 | Shift+M | the bar to the next monitor, e.g. your own screen |
-| F1 or ? | the keys |
+| F1 | the keys, in the same panel as the capture window |
 | Esc | end the selection, without one close GreenBoard (the drawings are gone) (ZoomIt) |
 
 Every key also has a button on the bar, and its tooltip names the key. To write text, click where it goes, type, and press Enter
@@ -122,6 +122,9 @@ so Chromium based browsers keep playing video under it.
 
 The bar is a window of its own, made with `SeeThroughWindow.Apply(excludeFromCapture: true)`. In the pointer mode, the laser hides
 the cursor with the Magnification API (`MagShowSystemCursor`), and the cursor comes back when Greenshot exits.
+
+The keys are registered in a `CaptureKeyRegistry` of Greenshot.Base, like the keys of the capture window, and F1 shows them
+with the same panel (`KeyHelpView`), so the help always says what the keys do.
 
 The hotkey and the menu entry are a built-in recipe of the plugin (`recipe_greenboard`, step `GreenBoard`). The `[GreenBoard]`
 section of greenshot.ini only remembers that the beta note was shown (`BetaNoticeShown`).

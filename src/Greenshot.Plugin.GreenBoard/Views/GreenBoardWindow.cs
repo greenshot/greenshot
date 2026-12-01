@@ -43,6 +43,7 @@ using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Capturing;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces;
+using Greenshot.Base.Interfaces.Capture;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
 using Greenshot.Editor.Configuration;
@@ -99,7 +100,9 @@ public sealed class GreenBoardWindow : Window
     private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
     private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
     private readonly Border _toolbar;
-    private readonly Border _help;
+    // The keys, like the capture window: registered with what they do, F1 shows them with the same panel
+    private readonly CaptureKeyRegistry _keys = new CaptureKeyRegistry();
+    private readonly KeyHelpView _help;
     // The first time: GreenBoard is a beta feature, gone with the first click or key
     private Border _notice;
     private readonly TextBlock _hint;
@@ -239,7 +242,13 @@ public sealed class GreenBoardWindow : Window
         _pointerLayer.Children.Add(_laser);
 
         _toolbar = CreateToolbar();
-        _help = CreateHelp();
+        _help = new KeyHelpView
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed
+        };
+        RegisterKeys();
         _hint = new TextBlock
         {
             Foreground = Brushes.White,
@@ -1178,128 +1187,138 @@ public sealed class GreenBoardWindow : Window
             return;
         }
 
-        bool control = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-        e.Handled = true;
-        // The keys of ZoomIt, and PowerPoint's Ctrl keys of the slide show, so a presenter knows them already
-        int letterColor = control ? -1 : Array.FindIndex(Palette, entry => entry.Letter == key);
-        if (letterColor >= 0)
+        if (key == Key.Tab)
         {
-            SelectColor(letterColor);
-            // A letter is the pen in that colour, Shift with it the highlighter (ZoomIt)
-            if (shift)
-            {
-                SelectTool(Tool.Highlighter);
-            }
-            else if (_tool == Tool.Highlighter)
-            {
-                SelectTool(Tool.Pen);
-            }
+            // Held while drawing it makes an ellipse, it doesn't move the focus
+            e.Handled = true;
             return;
         }
-        switch (key)
+        var binding = _keys.Find(key, Keyboard.Modifiers, null);
+        if (binding == null)
         {
-            case Key.Escape when _selected != null:
-                Select(null);
-                break;
-            case Key.Escape:
-                ActOnRelease(key, Close);
-                break;
-            case Key.Delete when _selected != null:
-            case Key.Back when _selected != null:
-                RemoveSelected();
-                break;
-            case Key.Tab:
-                // Held while drawing it makes an ellipse, it doesn't move the focus
-                break;
-            case Key.Z when control:
-                Undo();
-                break;
-            case Key.P when control:
-                SelectTool(Tool.Pen);
-                break;
-            case Key.I when control:
-                SelectTool(Tool.Highlighter);
-                break;
-            case Key.L when control:
-                ToggleLaser();
-                break;
-            case Key.F:
-                ToggleSpotlight();
-                break;
-            case Key.H when control:
-                ToggleCursor();
-                break;
-            case Key.A when control:
-                ActOnRelease(key, () => SetPointer(true));
-                break;
-            case Key.K when control && shift:
-                OpenStampPicker();
-                break;
-            case Key.D3 when control:
-            case Key.NumPad3 when control:
-                OpenClockSettings();
-                break;
-            case Key.T:
-                SelectTool(Tool.Text);
-                break;
-            case Key.OemPeriod:
-            case Key.Decimal:
-                OpenEmojiPicker();
-                break;
-            case Key.S:
-                SelectTool(Tool.Select);
-                break;
-            case Key.E:
-            case Key.Delete:
-            case Key.Back:
-                ClearAll();
-                break;
-            case Key.W:
-                ToggleBoard(Brushes.White);
-                break;
-            case Key.K:
-                ToggleBoard(Brushes.Black);
-                break;
-            case Key.C:
-                ToggleCursor();
-                break;
-            case Key.V:
-                _ = ToggleCardAsync(null);
-                break;
-            case Key.Space:
-                ActOnRelease(key, () => SetPointer(true));
-                break;
-            case Key.M when shift:
-                MoveBarToNextMonitor();
-                break;
-            case Key.M:
-                MoveToNextMonitor();
-                break;
-            case Key.F1:
-            case Key.OemQuestion:
-                ToggleHelp();
-                break;
-            case Key.Up:
-            case Key.OemPlus:
-            case Key.Add:
-                ChangeThickness(1);
-                break;
-            case Key.Down:
-            case Key.OemMinus:
-            case Key.Subtract:
-                ChangeThickness(-1);
-                break;
-            case >= Key.D1 and <= Key.D8 when !control:
-                SelectColor(key - Key.D1);
-                break;
-            case >= Key.NumPad1 and <= Key.NumPad8 when !control:
-                SelectColor(key - Key.NumPad1);
-                break;
-            default:
-                e.Handled = false;
-                break;
+            return;
         }
+        e.Handled = true;
+        binding.Execute();
+    }
+
+    /// <summary>
+    /// The keys of ZoomIt, and PowerPoint's Ctrl keys of the slide show for what ZoomIt doesn't have, so a presenter knows them
+    /// already. The order is the order of the key help (F1).
+    /// </summary>
+    private void RegisterKeys()
+    {
+        void Add(Key key, ModifierKeys modifiers, Func<string> description, Action action) =>
+            _keys.Register(new CaptureKeyBinding(this, null, key, modifiers, description, action));
+
+        Add(Key.P, ModifierKeys.Control, () => _texts.KeyPen, () => SelectTool(Tool.Pen));
+        Add(Key.I, ModifierKeys.Control, () => _texts.KeyHighlighter, () => SelectTool(Tool.Highlighter));
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            if (Palette[i].Letter == Key.None)
+            {
+                continue;
+            }
+            // A letter is the pen in that colour, Shift with it the highlighter (ZoomIt)
+            Add(Palette[i].Letter, ModifierKeys.None, () => _texts.KeyPenColor, () =>
+            {
+                SelectColor(index);
+                if (_tool == Tool.Highlighter)
+                {
+                    SelectTool(Tool.Pen);
+                }
+            });
+        }
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            if (Palette[i].Letter != Key.None)
+            {
+                Add(Palette[i].Letter, ModifierKeys.Shift, () => _texts.KeyHighlighterColor, () =>
+                {
+                    SelectColor(index);
+                    SelectTool(Tool.Highlighter);
+                });
+            }
+        }
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            // The number pad works the same (CaptureKeyRegistry)
+            Add(Key.D1 + i, ModifierKeys.None, () => _texts.KeyColorNumber, () => SelectColor(index));
+        }
+        Add(Key.T, ModifierKeys.None, () => _texts.KeyText, () => SelectTool(Tool.Text));
+        Add(Key.OemPeriod, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
+        Add(Key.Decimal, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
+        if (_stamps != null)
+        {
+            Add(Key.K, ModifierKeys.Control | ModifierKeys.Shift, () => _texts.KeyStamp, OpenStampPicker);
+        }
+        Add(Key.S, ModifierKeys.None, () => _texts.KeySelect, () => SelectTool(Tool.Select));
+        Add(Key.Up, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
+        Add(Key.OemPlus, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
+        Add(Key.Add, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
+        Add(Key.Down, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
+        Add(Key.OemMinus, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
+        Add(Key.Subtract, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
+        Add(Key.Z, ModifierKeys.Control, () => _texts.KeyUndo, Undo);
+        Add(Key.E, ModifierKeys.None, () => _texts.KeyClear, ClearAll);
+        Add(Key.Delete, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
+        Add(Key.Back, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
+        Add(Key.W, ModifierKeys.None, () => _texts.KeyWhiteboard, () => ToggleBoard(Brushes.White));
+        Add(Key.K, ModifierKeys.None, () => _texts.KeyBlackboard, () => ToggleBoard(Brushes.Black));
+        Add(Key.V, ModifierKeys.None, () => _texts.KeyCaptureCard, () => _ = ToggleCardAsync(null));
+        Add(Key.Space, ModifierKeys.None, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.Space, () => SetPointer(true)));
+        Add(Key.A, ModifierKeys.Control, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.A, () => SetPointer(true)));
+        Add(Key.C, ModifierKeys.None, () => _texts.KeyCursor, ToggleCursor);
+        Add(Key.H, ModifierKeys.Control, () => _texts.KeyCursor, ToggleCursor);
+        Add(Key.L, ModifierKeys.Control, () => _texts.KeyLaser, ToggleLaser);
+        Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
+        Add(Key.D3, ModifierKeys.Control, () => _texts.KeyClock, OpenClockSettings);
+        Add(Key.M, ModifierKeys.None, () => _texts.KeyMonitor, MoveToNextMonitor);
+        Add(Key.M, ModifierKeys.Shift, () => _texts.KeyBarMonitor, MoveBarToNextMonitor);
+        Add(Key.F1, ModifierKeys.None, () => _texts.KeyHelp, ToggleHelp);
+        Add(Key.Escape, ModifierKeys.None, () => _texts.KeyClose, () =>
+        {
+            if (_selected != null)
+            {
+                Select(null);
+            }
+            else
+            {
+                ActOnRelease(Key.Escape, Close);
+            }
+        });
+    }
+
+    private void DeleteSelectedOrAll()
+    {
+        if (_selected != null)
+        {
+            RemoveSelected();
+        }
+        else
+        {
+            ClearAll();
+        }
+    }
+
+    /// <summary>
+    /// The registered keys, and what the mouse does with a key held (the shapes with the pen, the wheel), in the panel of the capture window
+    /// </summary>
+    private IList<KeyHelpRow> HelpRows()
+    {
+        var rows = CaptureKeyHelp.GetRows(_keys.Bindings, null);
+        // After the colours: the shapes, keys held while drawing with the pen (ZoomIt)
+        int index = rows.Select((row, i) => (row, i)).Where(entry => entry.row.Description == _texts.KeyColorNumber).Select(entry => entry.i + 1).FirstOrDefault();
+        rows.Insert(index, new KeyHelpRow(new List<string> { "Shift" }, _texts.KeyHoldLine));
+        rows.Insert(index + 1, new KeyHelpRow(new List<string> { "Ctrl" }, _texts.KeyHoldRectangle));
+        rows.Insert(index + 2, new KeyHelpRow(new List<string> { "Tab" }, _texts.KeyHoldEllipse));
+        rows.Insert(index + 3, new KeyHelpRow(new List<string> { "Ctrl+Shift" }, _texts.KeyHoldArrow));
+        rows.Add(new KeyHelpRow(new List<string> { _texts.KeyWheelName }, _texts.KeyWheel));
+        rows.Add(new KeyHelpRow(new List<string> { "Ctrl+" + _texts.KeyWheelName }, _texts.KeyCtrlWheel));
+        return rows;
     }
 
     /// <summary>
@@ -1841,6 +1860,11 @@ public sealed class GreenBoardWindow : Window
 
     private void ToggleHelp()
     {
+        if (_help.Visibility != Visibility.Visible)
+        {
+            // Read now: in the current language, with the current hotkey
+            _help.Show(_texts.Title, HelpRows(), 16);
+        }
         _help.Visibility = _help.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -2013,27 +2037,5 @@ public sealed class GreenBoardWindow : Window
         {
             _clockButton.Background = _clock.Visibility == Visibility.Visible ? selected : Brushes.Transparent;
         }
-    }
-
-    private Border CreateHelp()
-    {
-        string hotkey = GreenBoardRecipes.GetHotkey();
-        var lines = new StackPanel();
-        lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
-        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpLaser, _texts.HelpSpotlight, _texts.HelpClock, _texts.HelpBoard, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
-        {
-            lines.Children.Add(new TextBlock { Text = line, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) });
-        }
-        return new Border
-        {
-            Child = lines,
-            Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x20, 0x20, 0x20)),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(20),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-            IsHitTestVisible = false
-        };
     }
 }
