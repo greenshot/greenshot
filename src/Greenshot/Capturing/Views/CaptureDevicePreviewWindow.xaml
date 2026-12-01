@@ -75,7 +75,11 @@
                     <ComboBox Grid.Column="5" x:Name="CountdownBox" ItemsSource="{Binding Countdowns}" SelectedItem="{Binding SelectedCountdown}"
                               MinWidth="100" VerticalAlignment="Center"
                               AutomationProperties.Name="{Binding CountdownLabel, FallbackValue=''}"/>
+                    <TextBlock Grid.Column="6" Text="{Binding CaptureCountText}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"
+                               Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ForegroundBrush}"
+                               wpf:LiveRegion.Mode="Polite"/>
                     <StackPanel Grid.Column="7" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <CheckBox Content="{Binding CloseAfterCaptureText}" IsChecked="{Binding CloseAfterCapture}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                         <Button x:Name="CaptureButton" Content="{Binding CaptureText}" Style="{StaticResource PrimaryButtonStyle}" IsDefault="True"
                                 MinWidth="90" Margin="12,0,5,0" IsEnabled="{Binding CanCapture}" Click="CaptureButton_Click"
                                 ToolTip="{Binding KeysText}"/>

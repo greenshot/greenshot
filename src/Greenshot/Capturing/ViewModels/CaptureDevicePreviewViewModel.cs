@@ -52,13 +52,16 @@ namespace Greenshot.Capturing.ViewModels
         private string _status = string.Empty;
         private string _countdownText = string.Empty;
         private bool _isCountingDown;
+        private bool _closeAfterCapture;
+        private int _captureCount;
         private bool _updating;
         private int _startVersion;
         private bool _disposed;
 
-        public CaptureDevicePreviewViewModel(Dispatcher dispatcher, int countdownSeconds)
+        public CaptureDevicePreviewViewModel(Dispatcher dispatcher, int countdownSeconds, bool closeAfterCapture = true)
         {
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+            _closeAfterCapture = closeAfterCapture;
             Countdowns = new[] { 0, 3, 10 }.Select(s => new CountdownOption(s)).ToList();
             _selectedCountdown = Countdowns.FirstOrDefault(c => c.Seconds == countdownSeconds) ?? Countdowns[0];
         }
@@ -77,6 +80,7 @@ namespace Greenshot.Capturing.ViewModels
         public string CaptureText => Texts.Core.CaptureDeviceCapture;
         public string CancelText => Texts.Core.Cancel;
         public string KeysText => Texts.Core.CaptureDeviceKeys;
+        public string CloseAfterCaptureText => Texts.Core.CaptureDeviceCloseAfterCapture;
 
         public ObservableCollection<CaptureDeviceInfo> Devices { get; } = new ObservableCollection<CaptureDeviceInfo>();
 
@@ -154,6 +158,37 @@ namespace Greenshot.Capturing.ViewModels
                 _selectedCountdown = value;
                 OnPropertyChanged();
             }
+        }
+
+        /// <summary>
+        /// The window closes after a capture; off: it stays open for more captures
+        /// </summary>
+        public bool CloseAfterCapture
+        {
+            get => _closeAfterCapture;
+            set
+            {
+                if (_closeAfterCapture == value)
+                {
+                    return;
+                }
+                _closeAfterCapture = value;
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>
+        /// How many captures were taken while the window stayed open, e.g. "3 captured"
+        /// </summary>
+        public string CaptureCountText => _captureCount == 0 ? string.Empty : string.Format(Texts.Core.CaptureDeviceCaptured, _captureCount);
+
+        /// <summary>
+        /// A capture was taken and the window stays open
+        /// </summary>
+        public void CountCapture()
+        {
+            _captureCount++;
+            OnPropertyChanged(nameof(CaptureCountText));
         }
 
         /// <summary>

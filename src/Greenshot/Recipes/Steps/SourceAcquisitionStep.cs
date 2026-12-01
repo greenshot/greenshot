@@ -124,7 +124,8 @@ namespace Greenshot.Recipes.Steps
             {
                 Log.Info($"Source {Name} using pre-supplied capture payload.");
                 context.IsPayloadPreSupplied = true;
-                if (Config.GetParameter("AlignDpi", true))
+                // A camera picture has no screen DPI
+                if (Config.GetParameter("AlignDpi", true) && Config.GetParameter("SourceType", CaptureSourceType.Region) != CaptureSourceType.CaptureDevice)
                 {
                     AlignDpi(context.Payload);
                 }

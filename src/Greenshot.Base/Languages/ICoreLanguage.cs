@@ -1629,6 +1629,16 @@ namespace Greenshot.Base.Languages
         string CaptureDeviceKeys { get; }
 
         /// <summary>
+        /// Close after capture
+        /// </summary>
+        string CaptureDeviceCloseAfterCapture { get; }
+
+        /// <summary>
+        /// {0} captured
+        /// </summary>
+        string CaptureDeviceCaptured { get; }
+
+        /// <summary>
         /// Starting {0}..., {0} the name of the device
         /// </summary>
         string CaptureDeviceStarting { get; }

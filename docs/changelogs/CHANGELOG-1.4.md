@@ -105,7 +105,7 @@ Continuous builds are automatically created for every commit to the `main` branc
 - The image from the clipboard goes to your destinations of the settings, like any other capture; 1.3 always opened it in the editor
 
 **Capture from a camera or capture card** (beta)
-- Take a picture from a webcam, an HDMI capture card or a document camera: a window shows the live picture, press Space at the right moment, or use a countdown
+- Take a picture from a webcam, an HDMI capture card or a document camera: a window shows the live picture, press Space at the right moment, or use a countdown; keep the window open to take several pictures
 - Pick the device and its format; when another program uses the camera, Greenshot shows the same picture
 - Recipes can capture from a camera too, also without the window
 

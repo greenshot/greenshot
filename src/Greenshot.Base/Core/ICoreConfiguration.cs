@@ -80,6 +80,11 @@ namespace Greenshot.Base.Core
         [NotAdministrable]
         int CaptureDeviceCountdown { get; set; }
 
+        [Description("Does the preview of a camera or capture card close after a capture? False: it stays open, each further capture runs the recipe again")]
+        [DefaultValue(true)]
+        [NotAdministrable]
+        bool CaptureDeviceCloseAfterCapture { get; set; }
+
         [Description("Was the welcome window shown? Greenshot shows it once, at its first start")]
         bool WelcomeShown { get; set; }
 

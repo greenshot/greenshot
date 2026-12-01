@@ -16,8 +16,12 @@ use it always.
    video. With a countdown the picture is taken when it reaches zero, **Esc** stops the countdown.
 4. **Esc** or **Cancel** closes the window without a capture.
 
+**Close after capture** is on at first: the window closes with the capture. Turn it off to take several pictures one after
+the other, e.g. for a collage: the window stays open, each capture goes to the destinations (or the destination picker)
+on its own, and the window shows how many were taken. Close it with **Esc** or **Cancel** when you are done.
+
 The picture is taken in the full size of the format, not in the size of the window. Greenshot remembers the device, the
-format and the countdown for the next time.
+format, the countdown and **Close after capture** for the next time.
 
 ## Which format
 

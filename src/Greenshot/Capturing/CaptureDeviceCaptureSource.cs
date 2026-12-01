@@ -33,6 +33,7 @@ using Greenshot.Base.Recipes.Pipeline;
 using Greenshot.Base.Recipes.Sources;
 using Greenshot.Base.Threading;
 using Greenshot.Capturing.Views;
+using Greenshot.Recipes.Pipeline;
 using log4net;
 
 namespace Greenshot.Capturing
@@ -106,7 +107,10 @@ namespace Greenshot.Capturing
             string deviceName;
             if (preview)
             {
-                var result = await context.Ui.InvokeAsync(() => CaptureDevicePreviewWindow.ShowAsync(device, format, cancellationToken), cancellationToken).ConfigureAwait(false);
+                // With "Close after capture" off the window stays open: every further capture runs the recipe again
+                var recipe = context.Recipe;
+                var result = await context.Ui.InvokeAsync(() => CaptureDevicePreviewWindow.ShowAsync(device, format, next => StartFurtherCaptureAsync(context, recipe, next), cancellationToken),
+                    cancellationToken).ConfigureAwait(false);
                 if (result == null)
                 {
                     context.Abort("The capture from the camera or capture card was cancelled.");
@@ -132,11 +136,42 @@ namespace Greenshot.Capturing
                 taken.Source.Dispose();
             }
 
+            return new CapturePayload(CreateCapture(picture, deviceName));
+        }
+
+        private static ICapture CreateCapture(Bitmap picture, string deviceName)
+        {
             ICapture capture = new Capture(picture);
             capture.CaptureDetails.Title = deviceName;
             capture.CaptureDetails.AddMetaData("source", "CaptureDevice");
             capture.CaptureDetails.AddMetaData("device", deviceName);
-            return new CapturePayload(capture);
+            return capture;
+        }
+
+        /// <summary>
+        /// A further capture from the preview which stays open: the recipe runs again with this picture, like a capture it made itself
+        /// </summary>
+        /// <returns>false when the recipe couldn't start (Greenshot is shutting down), the caller keeps the picture</returns>
+        private static async Task<bool> StartFurtherCaptureAsync(CaptureFlowContext context, CaptureRecipe recipe, CaptureDevicePreviewResult result)
+        {
+            if (result.Device != null)
+            {
+                Remember(context, result.Device.Id, result.Format);
+            }
+            var payload = new CapturePayload(CreateCapture(result.Picture, result.Device?.Name ?? string.Empty));
+            var handle = CaptureFlowRunner.Current.Start(recipe, configure: next =>
+            {
+                next.Payload = payload;
+                // The picture is taken: the recipe must not capture again
+                next.IsPayloadPreSupplied = true;
+            });
+            // A rejected start is finished at once and has no flow
+            if (handle.Completion is { IsCompleted: true } && (await handle.Completion.ConfigureAwait(true)).Context == null)
+            {
+                Log.Info("The recipe didn't start for a further capture from the capture device.");
+                return false;
+            }
+            return true;
         }
 
         /// <summary>
