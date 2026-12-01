@@ -256,9 +256,7 @@ internal static class CollageImages
     /// </summary>
     internal static BitmapSource Blur(BitmapSource image)
     {
-        double factor = Math.Min(1, BlurSize / (double)Math.Max(image.PixelWidth, image.PixelHeight));
-        BitmapSource small = factor < 1 ? new TransformedBitmap(image, new System.Windows.Media.ScaleTransform(factor, factor)) : image;
-        var converted = new FormatConvertedBitmap(small, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+        var converted = new FormatConvertedBitmap(image.ScaleToFit(BlurSize), System.Windows.Media.PixelFormats.Bgra32, null, 0);
         int width = converted.PixelWidth;
         int height = converted.PixelHeight;
         var pixels = new byte[width * height * 4];
