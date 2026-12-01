@@ -41,6 +41,8 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | Ctrl+P, Ctrl+I | pen, highlighter (PowerPoint) |
 | Hold Shift, Ctrl, Tab, Ctrl+Shift while drawing with the pen | line, rectangle, ellipse, arrow (ZoomIt); the shapes have their own buttons too |
 | T | text (ZoomIt) |
+| X | blur pen (ZoomIt): blurs the frozen picture where you paint; on the live monitor it freezes it first |
+| Shift+X | redact box: a solid dark box which covers what's under it, also on the live monitor |
 | . | emoji: pick one in the emoji picker of the editor, each click places it; its size follows the thickness |
 | Ctrl+Shift+K | stamp (the key of the Stamps panel in the editor): pick one of the stamps of the Stamps plugin (beta), each click places it; its size follows the thickness. *Edit stamps...* at the top opens the stamps of the Stamps plugin in a window to add, name and delete them |
 | S | select: drag a drawing, text or emoji to move it; the wheel sizes a selected text or emoji |
@@ -109,6 +111,17 @@ monitor you see the edge. While you draw or move something, the view stays. You 
 (after the selection) goes back to the live monitor, the pointer mode does too. Up and down or + and - set the thickness while
 zoomed, the wheel zooms. The picture is Greenshot's capture of the monitor, without GreenBoard: video of browsers and protected
 video can be black in it, as in a screenshot.
+
+## Blur pen and redact box
+
+- **X (░ button):** paint over a name, an address or a password, and the picture under the stroke gets blurred, as with
+  ZoomIt's blur pen. GreenBoard only sees its own pixels, not the applications under it, so the blur works on a still picture:
+  on the live monitor the blur pen freezes it first (L for the live monitor again). It also works in the zoom. The thickness
+  sets the width of the stroke.
+- **Shift+X (■ button):** drag a solid dark box over something. It covers it also on the live monitor, and it's the safe choice
+  for passwords: blur on short text can sometimes be guessed back (see [hiding-text.md](hiding-text.md)).
+- Both are drawings: undo, clear and export work with them. A blur stroke shows the picture it blurred, so after going back to
+  the live monitor it stays the old, blurred part of the picture.
 
 ## Freeze and export
 

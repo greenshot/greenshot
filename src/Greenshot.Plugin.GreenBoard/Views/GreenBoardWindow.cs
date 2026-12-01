@@ -31,6 +31,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -73,6 +74,8 @@ public sealed class GreenBoardWindow : Window
         Text,
         Emoji,
         Stamp,
+        Blur,
+        Redact,
         Select
     }
 
@@ -112,6 +115,11 @@ public sealed class GreenBoardWindow : Window
     private double _zoom = 1;
     private bool _zoomed;
     private bool _freezing;
+    // The frozen picture blurred, for the blur pen; made once for each frozen picture
+    private ImageSource _blurredFor;
+    private ImageBrush _blurred;
+    private const double BlurRadius = 20;
+    private static readonly Brush RedactBrush = CreateFrozenBrush(Color.FromRgb(0x20, 0x20, 0x20));
     // Frozen: the picture of the monitor is shown (L, or for the zoom); by L it stays when the zoom ends
     private bool _frozenOn;
     private bool _frozenByKey;
@@ -1020,6 +1028,30 @@ public sealed class GreenBoardWindow : Window
         _drawingTool = ShapeOfPen();
         switch (_drawingTool)
         {
+            case Tool.Blur:
+                var blurred = BlurredFrozen();
+                if (blurred == null)
+                {
+                    // Live: the blur needs the frozen picture, the next stroke blurs
+                    _ = FreezeForBlurAsync();
+                    e.Handled = true;
+                    return;
+                }
+                var blurStroke = new Polyline
+                {
+                    Stroke = blurred,
+                    StrokeThickness = BlurThickness,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round
+                };
+                blurStroke.Points.Add(_start);
+                blurStroke.Points.Add(_start);
+                _drawing = blurStroke;
+                break;
+            case Tool.Redact:
+                _drawing = new Rectangle { Fill = RedactBrush };
+                break;
             case Tool.Pen:
             case Tool.Highlighter:
                 bool highlighter = _drawingTool == Tool.Highlighter;
@@ -1064,6 +1096,63 @@ public sealed class GreenBoardWindow : Window
         UpdateDrawing(_start);
         _surface.CaptureMouse();
         e.Handled = true;
+    }
+
+    private double BlurThickness => Math.Max(16, _thickness * 6);
+
+    private static Brush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>
+    /// The blur pen paints with the frozen picture, blurred: a brush which lays it over the stage, so a stroke shows the part
+    /// under it. GreenBoard only sees its own pixels, so the blur works on the frozen picture (L, zoom), not on the live monitor.
+    /// </summary>
+    /// <returns>null while the monitor is live</returns>
+    private Brush BlurredFrozen()
+    {
+        if (!_frozenOn || _frozen.Source is not BitmapSource source)
+        {
+            return null;
+        }
+        if (!ReferenceEquals(_blurredFor, source))
+        {
+            int width = source.PixelWidth;
+            int height = source.PixelHeight;
+            var image = new Image
+            {
+                Source = source,
+                Stretch = Stretch.Fill,
+                Width = width,
+                Height = height,
+                Effect = new BlurEffect { Radius = BlurRadius, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality }
+            };
+            image.Measure(new Size(width, height));
+            image.Arrange(new Rect(0, 0, width, height));
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(image);
+            bitmap.Freeze();
+            _blurred = new ImageBrush(bitmap) { ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+            _blurredFor = source;
+        }
+        // In the coordinates of the drawings, which are those of the stage
+        _blurred.Viewport = new Rect(0, 0, _stage.ActualWidth, _stage.ActualHeight);
+        return _blurred;
+    }
+
+    /// <summary>
+    /// The blur pen on the live monitor: freeze it first, like L
+    /// </summary>
+    private async Task FreezeForBlurAsync()
+    {
+        if (await FreezeScreenAsync())
+        {
+            _frozenByKey = true;
+            ShowHint(_texts.BlurFrozenHint);
+        }
     }
 
     /// <summary>
@@ -1133,7 +1222,7 @@ public sealed class GreenBoardWindow : Window
         _surface.ReleaseMouseCapture();
         var end = e.GetPosition(_ink);
         UpdateDrawing(end);
-        bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && (end - _start).Length < 3;
+        bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && _drawingTool != Tool.Blur && (end - _start).Length < 3;
         if (tooSmall)
         {
             _ink.Children.Remove(_drawing);
@@ -1345,6 +1434,9 @@ public sealed class GreenBoardWindow : Window
             Add(Key.D1 + i, ModifierKeys.None, () => _texts.KeyColorNumber, () => SelectColor(index));
         }
         Add(Key.T, ModifierKeys.None, () => _texts.KeyText, () => SelectTool(Tool.Text));
+        // X is ZoomIt's blur pen; Shift+X a solid box, which also covers the live monitor
+        Add(Key.X, ModifierKeys.None, () => _texts.KeyBlur, () => SelectTool(Tool.Blur));
+        Add(Key.X, ModifierKeys.Shift, () => _texts.KeyRedact, () => SelectTool(Tool.Redact));
         Add(Key.OemPeriod, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
         Add(Key.Decimal, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
         if (_stamps != null)
@@ -1492,6 +1584,9 @@ public sealed class GreenBoardWindow : Window
         _frozenByKey = false;
         _frozen.Visibility = Visibility.Collapsed;
         _frozen.Source = null;
+        // The blur strokes keep their brush, the next freeze gets a new one
+        _blurredFor = null;
+        _blurred = null;
         UpdateToolbar();
     }
 
@@ -1834,6 +1929,10 @@ public sealed class GreenBoardWindow : Window
         }
         _tool = tool;
         UpdateToolbar();
+        if (tool == Tool.Blur && !_frozenOn)
+        {
+            _ = FreezeForBlurAsync();
+        }
     }
 
     /// <summary>
@@ -2321,7 +2420,7 @@ public sealed class GreenBoardWindow : Window
             _tip.Visibility = Visibility.Collapsed;
             return;
         }
-        double size = Math.Max(8, (_tool == Tool.Highlighter ? _thickness * 4 : _thickness) * _zoom);
+        double size = Math.Max(8, (_tool switch { Tool.Highlighter => _thickness * 4, Tool.Blur => BlurThickness, _ => _thickness }) * _zoom);
         _tip.Width = size;
         _tip.Height = size;
         _tip.Fill = new SolidColorBrush(CurrentColor);
@@ -2416,6 +2515,8 @@ public sealed class GreenBoardWindow : Window
         AddTool(Tool.Arrow, "➔", _texts.Arrow);
         AddTool(Tool.Rectangle, "▭", _texts.Rectangle);
         AddTool(Tool.Ellipse, "◯", _texts.Ellipse);
+        AddTool(Tool.Blur, "░", _texts.Blur);
+        AddTool(Tool.Redact, "■", _texts.Redact);
         AddTool(Tool.Text, "T", _texts.Text);
         _emojiButton = ToolbarButton("☺", _texts.Emoji, OpenEmojiPicker);
         _toolButtons[Tool.Emoji] = _emojiButton;

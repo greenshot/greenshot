@@ -572,5 +572,30 @@ namespace Greenshot.Plugin.GreenBoard
         /// Freeze and export
         /// </summary>
         string KeyDestination { get; }
+
+        /// <summary>
+        /// Blur pen tooltip
+        /// </summary>
+        string Blur { get; }
+
+        /// <summary>
+        /// Redact box tooltip
+        /// </summary>
+        string Redact { get; }
+
+        /// <summary>
+        /// Hint when the blur pen froze the monitor
+        /// </summary>
+        string BlurFrozenHint { get; }
+
+        /// <summary>
+        /// Key help: blur pen
+        /// </summary>
+        string KeyBlur { get; }
+
+        /// <summary>
+        /// Key help: redact box
+        /// </summary>
+        string KeyRedact { get; }
     }
 }
