@@ -39,8 +39,12 @@ internal sealed class CollageState
     public CollageState(IReadOnlyList<CollageImageViewModel> images, IReadOnlyList<PlacementState> placements, string layout, int width, int height,
         int spacing, int margin, int cornerRadius, Color backgroundColor, bool originalSize, IReadOnlyList<CollageShape> shapes,
         CollageImageViewModel backgroundImage, string title = null, bool stepNumbers = false, IReadOnlyList<double> columnWeights = null,
-        IReadOnlyList<double> rowWeights = null, int shadow = 0, bool blurredFill = false, IReadOnlyList<CollageFrame?> frames = null)
+        IReadOnlyList<double> rowWeights = null, int shadow = 0, bool blurredFill = false, IReadOnlyList<CollageFrame?> frames = null,
+        string font = null, int captionSize = 100, bool growToFit = false)
     {
+        Font = font;
+        CaptionSize = captionSize;
+        GrowToFit = growToFit;
         Frames = frames ?? Array.Empty<CollageFrame?>();
         BlurredFill = blurredFill;
         Shadow = shadow;
@@ -114,6 +118,21 @@ internal sealed class CollageState
     /// Free layout: where every image is, by the number of its placeholder; null for one which wasn't moved
     /// </summary>
     public IReadOnlyList<CollageFrame?> Frames { get; }
+
+    /// <summary>
+    /// The font of the texts, null for the default one
+    /// </summary>
+    public string Font { get; }
+
+    /// <summary>
+    /// The caption size in percent
+    /// </summary>
+    public int CaptionSize { get; }
+
+    /// <summary>
+    /// Free layout: the collage grows until all images fit
+    /// </summary>
+    public bool GrowToFit { get; }
 }
 
 /// <summary>

@@ -119,7 +119,7 @@ internal static class CollageRenderer
     /// The background covers the collage: an opaque color, or a background image without transparency
     /// </summary>
     private static bool IsOpaque(CollageDefinition collage) =>
-        collage.Background.A == 255 || (collage.BackgroundImage != null && !HasAlpha(collage.BackgroundImage.Format));
+        collage.Background.A == 255 || (collage.BackgroundImage != null && !HasAlpha(collage.BackgroundImage.Format) && collage.Canvas == new Rect(0, 0, collage.Width, collage.Height));
 
     /// <summary>
     /// The color, and the background image over it: it covers the whole collage keeping its aspect ratio, cut at two sides
@@ -134,8 +134,12 @@ internal static class CollageRenderer
             return;
         }
 
-        context.PushClip(new RectangleGeometry(area));
-        context.DrawImage(image, CoverRect(image.PixelWidth, image.PixelHeight, collage.Width, collage.Height));
+        // The background image covers the collage as it was set, also when the result grew to fit the images
+        var canvas = collage.Canvas;
+        var cover = CoverRect(image.PixelWidth, image.PixelHeight, canvas.Width, canvas.Height);
+        cover.Offset(canvas.X, canvas.Y);
+        context.PushClip(new RectangleGeometry(canvas));
+        context.DrawImage(image, cover);
         context.Pop();
     }
 
@@ -152,7 +156,7 @@ internal static class CollageRenderer
 
         var color = collage.BackgroundImage != null ? Colors.White : CollageText.TextColorOn(collage.Background);
         Color? shadow = collage.BackgroundImage != null ? Color.FromArgb(0xB0, 0, 0, 0) : null;
-        CollageText.DrawCentered(context, collage.Title, band, CollageText.TitleFontSize(collage.Width, collage.Height), color, true, shadow);
+        CollageText.DrawCentered(context, collage.Title, band, CollageText.TitleFontSize((int)collage.Canvas.Width, (int)collage.Canvas.Height), color, true, shadow, collage.Font);
     }
 
     /// <summary>
@@ -307,24 +311,24 @@ internal static class CollageRenderer
         // The caption is cut to the shape like the image
         if (withTexts && CollageText.HasText(placed.Caption))
         {
-            var band = CollageText.CaptionBand(visible);
+            var band = CollageText.CaptionBand(visible, collage.CaptionSize);
             context.DrawRectangle(new SolidColorBrush(CollageText.CaptionBandColor), null, band);
-            CollageText.DrawCentered(context, placed.Caption, band, CollageText.CaptionFontSize(visible), Colors.White, false);
+            CollageText.DrawCentered(context, placed.Caption, band, CollageText.CaptionFontSize(visible, collage.CaptionSize), Colors.White, false, font: collage.Font);
         }
 
         context.Pop();
         if (withTexts && placed.Step > 0)
         {
-            DrawStep(context, placed.Step, CollageText.StepBadge(visible));
+            DrawStep(context, placed.Step, CollageText.StepBadge(visible), collage.Font);
         }
     }
 
-    private static void DrawStep(DrawingContext context, int step, Rect badge)
+    private static void DrawStep(DrawingContext context, int step, Rect badge, string font)
     {
         var center = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
         double ring = Math.Max(1, badge.Width / 14);
         context.DrawEllipse(new SolidColorBrush(CollageText.StepFillColor), new Pen(Brushes.White, ring), center, badge.Width / 2 - ring / 2, badge.Height / 2 - ring / 2);
-        CollageText.DrawCentered(context, step.ToString(System.Globalization.CultureInfo.InvariantCulture), badge, CollageText.StepFontSize(badge), Colors.White, true);
+        CollageText.DrawCentered(context, step.ToString(System.Globalization.CultureInfo.InvariantCulture), badge, CollageText.StepFontSize(badge), Colors.White, true, font: font);
     }
 
     /// <summary>
@@ -473,9 +477,15 @@ internal sealed class CollageDefinition
 {
     /// <param name="backgroundImage">covers the collage over the background color, null for none</param>
     /// <param name="title">the title above the placeholders, null for none</param>
+    /// <param name="font">the font of the texts, null for the default one</param>
+    /// <param name="captionSize">the caption size in percent</param>
+    /// <param name="canvas">where the collage as it was set is in the result (larger when it grows to fit the images); null for all of it.
+    /// The background image and the title stay in it.</param>
     public CollageDefinition(int width, int height, Color background, int cornerRadius, IReadOnlyList<PlacedImage> images, BitmapSource backgroundImage = null,
-        string title = null, int shadow = 0)
+        string title = null, int shadow = 0, string font = null, int captionSize = 100, Rect? canvas = null)
     {
+        Font = string.IsNullOrWhiteSpace(font) ? CollageText.DefaultFontName : font;
+        CaptionSize = captionSize;
         Title = title;
         Shadow = Math.Max(0, shadow);
         BackgroundImage = backgroundImage;
@@ -484,7 +494,17 @@ internal sealed class CollageDefinition
         Background = background;
         CornerRadius = Math.Max(0, cornerRadius);
         Images = images ?? Array.Empty<PlacedImage>();
+        Canvas = canvas ?? new Rect(0, 0, Width, Height);
     }
+
+    public string Font { get; }
+
+    public int CaptionSize { get; }
+
+    /// <summary>
+    /// The collage as it was set, in the result: the background image covers it, the title is on its top
+    /// </summary>
+    public Rect Canvas { get; }
 
     public int Width { get; }
 
@@ -508,5 +528,7 @@ internal sealed class CollageDefinition
     /// <summary>
     /// Where the title is: the full width, above the placeholders; empty without a title
     /// </summary>
-    public Rect TitleBand => CollageText.HasText(Title) ? new Rect(0, 0, Width, CollageText.TitleHeight(Title, Width, Height)) : Rect.Empty;
+    public Rect TitleBand => CollageText.HasText(Title)
+        ? new Rect(Canvas.X, Canvas.Y, Canvas.Width, CollageText.TitleHeight(Title, (int)Canvas.Width, (int)Canvas.Height))
+        : Rect.Empty;
 }

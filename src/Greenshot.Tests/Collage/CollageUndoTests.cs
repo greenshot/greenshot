@@ -397,5 +397,43 @@ namespace Greenshot.Tests.Collage
             viewModel.Undo();
             Assert.Equal(scattered, viewModel.Cells.Select(cell => cell.Rect));
         }
+            [Fact]
+        public void Freeform_GrowToFit_MakesRoomForImagesOverTheEdge_TheBackgroundKeepsTheSize()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+            viewModel.AddImages(new[] { Image("a", 80, 40), Image("b", 40, 40) });
+            viewModel.AddBackgroundImage(Image("background", 20, 20));
+            // Far over the right edge
+            viewModel.MoveFrame(viewModel.Cells[0], new Vector(viewModel.CollageWidth, 0));
+
+            var cut = viewModel.CreateDefinition();
+            Assert.Equal(viewModel.CollageWidth, cut.Width);
+
+            viewModel.GrowToFit = true;
+            var grown = viewModel.CreateDefinition();
+            Assert.True(grown.Width > viewModel.CollageWidth, $"{grown.Width} is not larger than {viewModel.CollageWidth}");
+            Assert.Equal(viewModel.CollageWidth, grown.Canvas.Width, 3);
+            Assert.Equal(viewModel.CollageHeight, grown.Canvas.Height, 3);
+            Assert.True(grown.Images.All(image => image.Cell.X >= 0 && image.Cell.X + image.Cell.Width <= grown.Width));
+
+            viewModel.Undo();
+            Assert.False(viewModel.GrowToFit);
+        }
+
+        [Fact]
+        public void FontAndCaptionSize_GoIntoTheResult_AndCanBeUndone()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.AddImages(new[] { Image("a", 80, 40) });
+
+            viewModel.CaptionSize = 150;
+            viewModel.Font = "a font which surely isn't installed";
+            Assert.Equal(150, viewModel.CreateDefinition().CaptionSize);
+            Assert.Equal(viewModel.Font, viewModel.CreateDefinition().Font);
+
+            viewModel.Undo();
+            Assert.Equal(100, viewModel.CaptionSize);
+        }
     }
 }

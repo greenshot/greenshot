@@ -221,6 +221,9 @@ internal static class CollageFile
             CornerRadius = state.CornerRadius,
             Shadow = state.Shadow,
             BlurredFill = state.BlurredFill,
+            Font = state.Font,
+            CaptionSize = state.CaptionSize,
+            GrowToFit = state.GrowToFit,
             BackgroundColor = ToText(state.BackgroundColor),
             Title = state.Title,
             StepNumbers = state.StepNumbers,
@@ -456,7 +459,8 @@ internal static class CollageFile
             ParseDrawingColor(document.BackgroundColor, current.BackgroundColor), document.OriginalSize ?? current.OriginalSize, shapes, background,
             withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers,
             document.ColumnWeights, document.RowWeights, Math.Max(0, document.Shadow ?? current.Shadow),
-            document.BlurredFill ?? current.BlurredFill, frames);
+            document.BlurredFill ?? current.BlurredFill, frames, document.Font ?? current.Font, document.CaptionSize ?? current.CaptionSize,
+            document.GrowToFit ?? current.GrowToFit);
     }
 
     private static int ClampSide(int? value, int fallback) => value is { } side ? Math.Max(CollageViewModel.MinSide, Math.Min(CollageRenderer.MaxSide, side)) : fallback;
@@ -557,6 +561,12 @@ internal sealed class CollageDocument
     public int? Shadow { get; set; }
 
     public bool? BlurredFill { get; set; }
+
+    public string Font { get; set; }
+
+    public int? CaptionSize { get; set; }
+
+    public bool? GrowToFit { get; set; }
 
     public string BackgroundColor { get; set; }
 

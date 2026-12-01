@@ -206,6 +206,7 @@ public sealed class CollageViewModel : ObservableObject
             _rowWeights = null;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsFreeform));
+            OnPropertyChanged(nameof(ClipsImages));
             OnPropertyChanged(nameof(IsSizeEditable));
             OnPropertyChanged(nameof(CanUseOriginalSize));
             _configuration.Layout = value.Id;
@@ -454,6 +455,92 @@ public sealed class CollageViewModel : ObservableObject
             ArrangeCells();
         }
     }
+
+    /// <summary>
+    /// The installed fonts, by name
+    /// </summary>
+    public IReadOnlyList<string> FontNames => _fontNames ??= Fonts.SystemFontFamilies.Select(family => family.Source).Distinct().OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private IReadOnlyList<string> _fontNames;
+
+    /// <summary>
+    /// The font of the title, the captions and the step numbers; the default one when the configured one isn't installed
+    /// </summary>
+    public string Font
+    {
+        get => _validFont ??= CollageText.ValidFontName(_configuration.Font);
+        set
+        {
+            string font = CollageText.ValidFontName(value);
+            if (string.Equals(Font, font, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            RecordUndo();
+            _configuration.Font = font;
+            _validFont = font;
+            NotifyFont();
+            ArrangeCells();
+        }
+    }
+
+    private string _validFont;
+
+    private void NotifyFont()
+    {
+        OnPropertyChanged(nameof(Font));
+        OnPropertyChanged(nameof(PreviewFontFamily));
+    }
+
+    public FontFamily PreviewFontFamily => new(Font);
+
+    /// <summary>
+    /// The size of the captions in percent of the size which fits the image
+    /// </summary>
+    public int CaptionSize
+    {
+        get => Math.Max(CollageText.MinCaptionSize, Math.Min(CollageText.MaxCaptionSize, _configuration.CaptionSize));
+        set
+        {
+            int size = Math.Max(CollageText.MinCaptionSize, Math.Min(CollageText.MaxCaptionSize, value));
+            if (size == CaptionSize)
+            {
+                return;
+            }
+
+            RecordUndo(nameof(CaptionSize));
+            _configuration.CaptionSize = size;
+            OnPropertyChanged();
+            ArrangeCells();
+        }
+    }
+
+    /// <summary>
+    /// Free layout: the result grows until all images fit, otherwise images over the edge are cut. A background image keeps the size
+    /// of the collage.
+    /// </summary>
+    public bool GrowToFit
+    {
+        get => _configuration.GrowToFit;
+        set
+        {
+            if (_configuration.GrowToFit == value)
+            {
+                return;
+            }
+
+            RecordUndo();
+            _configuration.GrowToFit = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ClipsImages));
+        }
+    }
+
+    /// <summary>
+    /// The preview cuts the images at the edge of the collage: not when the free layout grows to fit them
+    /// </summary>
+    public bool ClipsImages => !(IsFreeform && _configuration.GrowToFit);
 
     public int CornerRadius
     {
@@ -966,13 +1053,45 @@ public sealed class CollageViewModel : ObservableObject
     internal CollageDefinition CreateDefinition()
     {
         var color = _configuration.BackgroundColor;
-        var placed = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0)
-            .Select(cell => new PlacedImage(cell.Rect, cell.Placement.Source(preview: false), cell.Placement.Zoom,
+        var cells = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0).ToList();
+        // The collage as it is set, in the result; larger than it when the free layout grows to fit all images
+        var canvas = new Int32Rect(0, 0, CollageWidth, CollageHeight);
+        var result = IsFreeform && _configuration.GrowToFit ? GrownSize(cells, canvas) : canvas;
+        var placed = cells
+            .Select(cell => new PlacedImage(new Int32Rect(cell.Rect.X + canvas.X - result.X, cell.Rect.Y + canvas.Y - result.Y, cell.Rect.Width, cell.Rect.Height),
+                cell.Placement.Source(preview: false), cell.Placement.Zoom,
                 cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.DisplayCaption, cell.Step,
                 _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null, cell.Angle))
             .ToList();
-        return new CollageDefinition(CollageWidth, CollageHeight, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
-            _title, Shadow);
+        return new CollageDefinition(result.Width, result.Height, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
+            _title, Shadow, Font, CaptionSize, new Rect(canvas.X - result.X, canvas.Y - result.Y, canvas.Width, canvas.Height));
+    }
+
+    /// <summary>
+    /// The collage and every image with its tilt, shadow and the margin around it; at most as large as a collage can be
+    /// </summary>
+    /// <returns>the result in pixels of the collage, its position can be left of and above the collage</returns>
+    private Int32Rect GrownSize(IEnumerable<CollageCellViewModel> cells, Int32Rect canvas)
+    {
+        var bounds = new Rect(canvas.X, canvas.Y, canvas.Width, canvas.Height);
+        double around = CollageRenderer.ShadowExtent(Shadow) + Margin;
+        foreach (var cell in cells)
+        {
+            var rect = new Rect(cell.Rect.X, cell.Rect.Y, cell.Rect.Width, cell.Rect.Height);
+            if (Math.Abs(cell.Angle) > 0.001)
+            {
+                rect = new RotateTransform(cell.Angle, rect.X + rect.Width / 2, rect.Y + rect.Height / 2).TransformBounds(rect);
+            }
+
+            rect.Inflate(around, around);
+            bounds.Union(rect);
+        }
+
+        int left = (int)Math.Floor(bounds.X);
+        int top = (int)Math.Floor(bounds.Y);
+        int width = Math.Min(CollageRenderer.MaxSide, (int)Math.Ceiling(bounds.Right) - left);
+        int height = Math.Min(CollageRenderer.MaxSide, (int)Math.Ceiling(bounds.Bottom) - top);
+        return new Int32Rect(left, top, width, height);
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
@@ -1116,7 +1235,8 @@ public sealed class CollageViewModel : ObservableObject
         _placements.Select(placement => placement == null ? null : new PlacementState(placement)).ToList(),
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
         _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers,
-        _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow, _configuration.BlurredFill, _frames.ToList());
+        _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow, _configuration.BlurredFill, _frames.ToList(),
+        _configuration.Font, _configuration.CaptionSize, _configuration.GrowToFit);
 
     /// <summary>
     /// What was read from a collage (everything) or layout (the images stay) file, can be undone
@@ -1169,6 +1289,10 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.BackgroundColor = state.BackgroundColor;
             _configuration.OriginalSize = state.OriginalSize;
             _configuration.StepNumbers = state.StepNumbers;
+            _configuration.Font = state.Font;
+            _validFont = null;
+            _configuration.CaptionSize = state.CaptionSize;
+            _configuration.GrowToFit = state.GrowToFit;
             _title = state.Title;
             _columnWeights = state.ColumnWeights?.ToArray();
             _rowWeights = state.RowWeights?.ToArray();
@@ -1274,7 +1398,7 @@ public sealed class CollageViewModel : ObservableObject
             for (int i = 0; i < Cells.Count && i < rects.Count; i++)
             {
                 var rect = rects[i];
-                Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill);
+                Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, null, Font, CaptionSize);
             }
         }
 
@@ -1335,7 +1459,7 @@ public sealed class CollageViewModel : ObservableObject
         foreach (var cell in Cells)
         {
             var frame = FrameAt(cell.Index) ?? CollageFrame.Default(cell.Index, Cells.Count, area.Width, area.Height);
-            cell.Arrange(frame.ToRect(ratios[cell.Index], area), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, frame);
+            cell.Arrange(frame.ToRect(ratios[cell.Index], area), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, frame, Font, CaptionSize);
         }
     }
 

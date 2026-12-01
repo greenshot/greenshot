@@ -876,4 +876,34 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Scattered, as at the start
     /// </summary>
     string ArrangeGrid { get; }
+
+    /// <summary>
+    /// Grow to fit all images
+    /// </summary>
+    string GrowToFit { get; }
+
+    /// <summary>
+    /// The result gets as large as needed for all images, also the ones over the edge; otherwise they are cut at the edge. A background image keeps the size of the collage.
+    /// </summary>
+    string GrowToFitTooltip { get; }
+
+    /// <summary>
+    /// Font:
+    /// </summary>
+    string Font { get; }
+
+    /// <summary>
+    /// The font of the title, the captions and the step numbers
+    /// </summary>
+    string FontTooltip { get; }
+
+    /// <summary>
+    /// Caption size:
+    /// </summary>
+    string CaptionSize { get; }
+
+    /// <summary>
+    /// How large the captions are, compared to the size which fits the image
+    /// </summary>
+    string CaptionSizeTooltip { get; }
 }

@@ -76,4 +76,16 @@ public interface ICollageConfiguration : IIniSection
     [Description("True: the space around an image which doesn't fill its placeholder shows a blurred copy of the image instead of the background")]
     [DefaultValue(false)]
     bool BlurredFill { get; set; }
+
+    [Description("The font of the title, the captions and the step numbers, e.g. Segoe UI; the default font when it isn't installed")]
+    [DefaultValue("Segoe UI")]
+    string Font { get; set; }
+
+    [Description("The size of the captions in percent (50 to 300) of the size which fits the image")]
+    [DefaultValue(100)]
+    int CaptionSize { get; set; }
+
+    [Description("Free layout: True makes the collage as large as needed for all images, images over the edge are cut otherwise; a background image keeps the size of the collage")]
+    [DefaultValue(false)]
+    bool GrowToFit { get; set; }
 }

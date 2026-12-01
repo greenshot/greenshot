@@ -131,6 +131,12 @@ public sealed class CollageCellViewModel : ObservableObject
     public int Number => Index + 1;
 
     private CollageFrame? _frame;
+    private int _captionSize = 100;
+
+    /// <summary>
+    /// The font of the caption and the step number in the preview
+    /// </summary>
+    public FontFamily FontFamily { get; private set; } = new(CollageText.DefaultFontName);
 
     /// <summary>
     /// Called with the new frame when the image of the free layout is moved, resized or tilted: the collage keeps it by the number of the
@@ -499,8 +505,19 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="scale">pixels of the preview per pixel of the collage</param>
     /// <param name="cornerRadius">in pixels of the collage</param>
     /// <param name="frame">in the free layout where the image is, tilted around its center; null in the other layouts</param>
-    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0, bool blurredFill = false, CollageFrame? frame = null)
+    /// <param name="font">the font of the caption and the step number, null for the default one</param>
+    /// <param name="captionSize">the caption size in percent</param>
+    internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0, bool blurredFill = false, CollageFrame? frame = null,
+        string font = null, int captionSize = 100)
     {
+        _captionSize = captionSize;
+        font ??= CollageText.DefaultFontName;
+        if (!string.Equals(font, FontFamily.Source, StringComparison.Ordinal))
+        {
+            FontFamily = new FontFamily(font);
+            OnPropertyChanged(nameof(FontFamily));
+        }
+
         if (!Nullable.Equals(_frame, frame))
         {
             bool wasFreeform = IsFreeform;
@@ -646,9 +663,9 @@ public sealed class CollageCellViewModel : ObservableObject
         var outlineRect = new Rect(outline.X * _scale, outline.Y * _scale, outline.Width * _scale, outline.Height * _scale);
         ShapeGeometry = CollageShapes.Create(_shape, outlineRect, CollageGeometry.ClampRadius(_cornerRadius, outline) * _scale);
         PreviewBorderStroke = 2 * CollageRenderer.BorderWidth(BorderWidth, outline) * _scale;
-        var band = CollageText.CaptionBand(outline);
+        var band = CollageText.CaptionBand(outline, _captionSize);
         CaptionBand = new Rect(band.X * _scale, band.Y * _scale, band.Width * _scale, band.Height * _scale);
-        CaptionFontSize = Math.Max(1, CollageText.CaptionFontSize(outline) * _scale);
+        CaptionFontSize = Math.Max(1, CollageText.CaptionFontSize(outline, _captionSize) * _scale);
         var badge = outline.Width > 0 && outline.Height > 0 ? CollageText.StepBadge(outline) : new Rect(0, 0, 0, 0);
         StepBadge = new Rect(badge.X * _scale, badge.Y * _scale, badge.Width * _scale, badge.Height * _scale);
         StepFontSize = Math.Max(1, CollageText.StepFontSize(badge) * _scale);

@@ -204,18 +204,18 @@
                     <TextBlock Grid.Row="2" Text="{wpf:Text Collage.ImagesHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
 
                     <!-- The collage: the placeholders of the layout -->
-                    <Border x:Name="PreviewArea" Grid.Row="3" Margin="0,10,0,0" Padding="8" SizeChanged="PreviewArea_SizeChanged"
+                    <Border x:Name="PreviewArea" Grid.Row="3" Margin="0,10,0,0" Padding="8" SizeChanged="PreviewArea_SizeChanged" ClipToBounds="True"
                             Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}"
                             BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
                         <Grid Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Background="{Binding BackgroundBrush}" ClipToBounds="True">
+                              Background="{Binding BackgroundBrush}" ClipToBounds="{Binding ClipsImages}">
                             <!-- The background image covers the collage, cut at two sides like in the result -->
                             <Image Source="{Binding BackgroundPreview}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
                             <!-- The title in its band above the placeholders -->
                             <Grid VerticalAlignment="Top" Height="{Binding PreviewTitleHeight}" IsHitTestVisible="False"
                                   Visibility="{Binding HasTitle, Converter={StaticResource BooleanToVisibility}}">
-                                <TextBlock Text="{Binding Title}" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="{Binding PreviewTitleFontSize}"
+                                <TextBlock Text="{Binding Title}" FontFamily="{Binding PreviewFontFamily}" FontWeight="SemiBold" FontSize="{Binding PreviewTitleFontSize}"
                                            Foreground="{Binding TitleBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                            Margin="4,0"/>
                             </Grid>
@@ -296,7 +296,7 @@
                                                                     Visibility="{Binding HasCaption, Converter={StaticResource BooleanToVisibility}}">
                                                                 <Border Canvas.Left="{Binding CaptionBand.X}" Canvas.Top="{Binding CaptionBand.Y}"
                                                                         Width="{Binding CaptionBand.Width}" Height="{Binding CaptionBand.Height}" Background="#A0000000">
-                                                                    <TextBlock Text="{Binding DisplayCaption}" Foreground="White" FontFamily="Segoe UI" FontSize="{Binding CaptionFontSize}"
+                                                                    <TextBlock Text="{Binding DisplayCaption}" Foreground="White" FontFamily="{Binding FontFamily}" FontSize="{Binding CaptionFontSize}"
                                                                                TextAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0"/>
                                                                 </Border>
                                                             </Canvas>
@@ -305,7 +305,7 @@
                                                                   Height="{Binding StepBadge.Height}" IsHitTestVisible="False"
                                                                   Visibility="{Binding HasStep, Converter={StaticResource BooleanToVisibility}}">
                                                                 <Ellipse Fill="#E6202020" Stroke="White" StrokeThickness="1.5"/>
-                                                                <TextBlock Text="{Binding StepText}" Foreground="White" FontFamily="Segoe UI" FontWeight="SemiBold"
+                                                                <TextBlock Text="{Binding StepText}" Foreground="White" FontFamily="{Binding FontFamily}" FontWeight="SemiBold"
                                                                            FontSize="{Binding StepFontSize}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                             </Grid>
                                                         </Canvas>
@@ -524,7 +524,11 @@
                                     <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{wpf:Text Collage.Size}" Style="{StaticResource HeadingTextStyle}"/>
                                     <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.OriginalSize}"
                                               ToolTip="{wpf:Text Collage.OriginalSizeTooltip}" IsChecked="{Binding OriginalSize}"
-                                              IsEnabled="{Binding CanUseOriginalSize}"/>
+                                              Visibility="{Binding CanUseOriginalSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                    <!-- The free layout instead: the result grows until all images fit -->
+                                    <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.GrowToFit}"
+                                              ToolTip="{wpf:Text Collage.GrowToFitTooltip}" IsChecked="{Binding GrowToFit}"
+                                              Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
                                     <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Width}" Target="{Binding ElementName=WidthBox}" Margin="0,6,8,0"/>
                                     <TextBox x:Name="WidthBox" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
                                              IsEnabled="{Binding IsSizeEditable}" Text="{Binding CollageWidth, UpdateSourceTrigger=LostFocus}"/>
@@ -557,6 +561,8 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="{wpf:Text Collage.Look}" Style="{StaticResource HeadingTextStyle}"/>
                                     <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.CollageTitle}" Target="{Binding ElementName=TitleBox}" Margin="0,8,8,0"/>
@@ -568,6 +574,28 @@
                                     <TextBlock Grid.Row="8" Grid.Column="2" Text="{Binding ValueText, ElementName=ShadowSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,8,0,0" VerticalAlignment="Center"/>
                                     <CheckBox Grid.Row="9" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.BlurredFill}"
                                               ToolTip="{wpf:Text Collage.BlurredFillTooltip}" IsChecked="{Binding BlurredFill}"/>
+                                    <Label Grid.Row="10" Grid.Column="0" Content="{wpf:Text Collage.Font}" Target="{Binding ElementName=FontBox}" Margin="0,8,8,0"/>
+                                    <ComboBox x:Name="FontBox" Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.FontTooltip}"
+                                              ItemsSource="{Binding FontNames}" SelectedItem="{Binding Font}">
+                                        <ComboBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <VirtualizingStackPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ComboBox.ItemsPanel>
+                                        <ComboBox.ItemTemplate>
+                                            <!-- Every font shown in itself -->
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}" FontFamily="{Binding}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Label Grid.Row="11" Grid.Column="0" Content="{wpf:Text Collage.CaptionSize}" Target="{Binding ElementName=CaptionSizeSlider}" Margin="0,8,8,0"/>
+                                    <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="CaptionSizeSlider" Grid.Row="11" Grid.Column="1" Margin="0,8,0,0"
+                                                     VerticalAlignment="Center" ToolTip="{wpf:Text Collage.CaptionSizeTooltip}"
+                                                     Minimum="50" Maximum="300" IsSnapToTickEnabled="True" TickFrequency="5" SmallChange="5" LargeChange="25"
+                                                     Value="{Binding CaptionSize}"/>
+                                    <TextBlock Grid.Row="11" Grid.Column="2" Text="{Binding ValueText, ElementName=CaptionSizeSlider}" Style="{StaticResource ValueTextStyle}"
+                                               Margin="8,8,0,0" VerticalAlignment="Center"/>
                                     <CheckBox Grid.Row="7" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.StepNumbers}"
                                               ToolTip="{wpf:Text Collage.StepNumbersTooltip}" IsChecked="{Binding StepNumbers}"/>
                                     <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Spacing}" Target="{Binding ElementName=SpacingSlider}" Margin="0,6,8,0"/>

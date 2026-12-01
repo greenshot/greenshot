@@ -107,6 +107,9 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   as large as the shape allows: a few images go along the outline of the shape (the heart starts in its dip at the top), many fill it.
   *Scattered, as at the start* brings back the starting grid. One undo step, the images can be moved afterwards.
   To show another part of an image, zoom in with the wheel and drag it with **Ctrl** held down (or **Shift+arrow**).
+  *Grow to fit all images* (under *Size*, instead of 1:1) makes the result as large as all images need, with the margin around them;
+  otherwise images over the edge are cut. The background color fills the larger result, a background image and the title keep the
+  size and place of the collage (outside it is the background color). At most 10000 pixels.
 - **Before and after**: two placeholders side by side, labeled *Before* and *After* (in the language of Greenshot). An own caption
   replaces the label; delete the caption to bring the label back.
 - **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
@@ -118,6 +121,8 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 10000 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
+- **Font** and **Caption size**: the font of the title, the captions and the step numbers (every installed font, shown in itself), and
+  the size of the captions from 50 to 300 % of the size which fits the image. In the editor the texts get the same font.
 - **Shadow**: a soft shadow behind every image, to the bottom right, in pixels (0 for none). It follows the shape of the image, an image
   over another one shadows it. In the editor the shadow is part of the image element.
 - **Blurred image around the images**: the space around an image which doesn't fill its placeholder shows a blurred, slightly darker
@@ -209,6 +214,9 @@ OriginalSize=False
 StepNumbers=False
 Shadow=0
 BlurredFill=False
+Font=Segoe UI
+CaptionSize=100
+GrowToFit=False
 ```
 
 ---

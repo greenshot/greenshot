@@ -96,12 +96,13 @@ internal static class CollageExport
     /// </summary>
     private static void AddTexts(ISurface surface, CollageDefinition collage)
     {
-        var family = new System.Drawing.FontFamily(CollageText.FontFamilyName);
+        // Not disposed: the text elements keep using it
+        var family = DrawingFont(collage.Font);
         var band = collage.TitleBand;
         if (!band.IsEmpty)
         {
             var color = collage.BackgroundImage != null ? System.Windows.Media.Colors.White : CollageText.TextColorOn(collage.Background);
-            AddText(surface, collage.Title, band, family, CollageText.TitleFontSize(collage.Width, collage.Height), true, color, System.Windows.Media.Colors.Transparent);
+            AddText(surface, collage.Title, band, family, CollageText.TitleFontSize((int)collage.Canvas.Width, (int)collage.Canvas.Height), true, color, System.Windows.Media.Colors.Transparent);
         }
 
         foreach (var placed in collage.Images)
@@ -115,7 +116,7 @@ internal static class CollageExport
 
             if (CollageText.HasText(placed.Caption))
             {
-                AddText(surface, placed.Caption, CollageText.CaptionBand(outline), family, CollageText.CaptionFontSize(outline), false,
+                AddText(surface, placed.Caption, CollageText.CaptionBand(outline, collage.CaptionSize), family, CollageText.CaptionFontSize(outline, collage.CaptionSize), false,
                     System.Windows.Media.Colors.White, CollageText.CaptionBandColor);
             }
 
@@ -125,6 +126,21 @@ internal static class CollageExport
                 AddText(surface, placed.Step.ToString(System.Globalization.CultureInfo.InvariantCulture), badge, family, CollageText.StepFontSize(badge), true,
                     System.Windows.Media.Colors.White, CollageText.StepFillColor);
             }
+        }
+    }
+
+    /// <summary>
+    /// The font for the text elements of the editor (GDI+), Segoe UI when GDI+ can't use the chosen one
+    /// </summary>
+    private static System.Drawing.FontFamily DrawingFont(string font)
+    {
+        try
+        {
+            return new System.Drawing.FontFamily(font);
+        }
+        catch (ArgumentException)
+        {
+            return new System.Drawing.FontFamily(CollageText.DefaultFontName);
         }
     }
 
