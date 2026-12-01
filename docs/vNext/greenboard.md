@@ -1,19 +1,36 @@
-# GreenBoard (prototype, beta)
+# GreenBoard (beta)
 
-Draw on the screen and point at it while you present: GreenBoard puts a see-through layer over one monitor. What you draw is
-in a screen share and a recording, like everything else on that monitor. It is a prototype and only there for beta testers
-(Settings, "beta tester"), and only in Debug builds for now.
+GreenBoard lets you draw on your screen and point at things while you present, demo or teach. It lays a see-through sheet over
+one monitor. Underneath, your slides, browser or application keep running, so you can mark something, switch to the pointer to
+click on, and come back to your drawings.
 
-## Start
+Everything GreenBoard draws (ink, laser pointer, spotlight, clock) is part of the monitor's picture. The audience sees it on a
+beamer, in a screen share (Teams, Zoom, ...) and in a recording. Only the bar is left out of screen shares and recordings, and you
+can move it to another screen, so that only you see it.
 
-- The Pause key (an option of the GreenBoard recipe in Settings > Recipes, also in the list of hotkeys; keyboards without Pause need another key there), or "GreenBoard" in the tray menu.
+> **Experimental:** GreenBoard is a beta feature to try out. We don't know yet if it will be part of the final Greenshot, it may
+> change or go away. GreenBoard says so with a small note the first time it opens. The note goes away with the first click or key.
+
+## Turn it on and open it
+
+- GreenBoard is only there for beta testers (Settings, "beta tester") and, for now, only in Debug builds.
+- To open it, press **Pause**, or pick "GreenBoard" in the tray menu. The key is an option of the GreenBoard recipe in
+  Settings > Recipes, and it is in the list of hotkeys too. Keyboards without a Pause key need another key there.
 - It opens on the monitor under the mouse, in drawing mode.
-- The hotkey again switches between drawing and the pointer.
+- Press the hotkey again to switch between drawing and the pointer. **Esc** closes GreenBoard, and the drawings are gone.
 
-## Drawing
+## Drawing and the pointer
 
-The keys are the ones of [ZoomIt](https://learn.microsoft.com/sysinternals/downloads/zoomit), with the Ctrl keys of
-PowerPoint's slide show (its keyboard shortcuts for delivering a presentation) for what ZoomIt doesn't have, so a presenter knows them already.
+GreenBoard has two modes:
+
+- **Drawing:** the mouse and the keys belong to GreenBoard. You draw, write and place things.
+- **Pointer:** the clicks and the keys go to the applications under GreenBoard, and the drawings stay. Use it to change slides,
+  scroll or click. Space, Ctrl+A or the ⮞ button switch to the pointer, and the hotkey brings you back to drawing.
+
+## Keys
+
+The keys are the ones of [ZoomIt](https://learn.microsoft.com/sysinternals/downloads/zoomit). Where ZoomIt has nothing, they are
+the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 shows them all on the screen.
 
 | Key | |
 |---|---|
@@ -34,42 +51,77 @@ PowerPoint's slide show (its keyboard shortcuts for delivering a presentation) f
 | C or Ctrl+H | hide the mouse cursor while drawing (Ctrl+H in PowerPoint), a dot in the colour and thickness shows where you draw |
 | Space or Ctrl+A | pointer (Ctrl+A shows the pointer in PowerPoint) |
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
-| Ctrl+L | spotlight (PowerPoint's laser pointer key): everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
+| Ctrl+L | laser pointer (PowerPoint): a red dot instead of the mouse cursor, also in the pointer mode |
+| F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
 | Ctrl+3 | clock and timer (ZoomIt's break timer key): one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
-| M | next monitor |
+| M | GreenBoard to the next monitor (the bar goes along when it was on the same monitor) |
+| Shift+M | the bar to the next monitor, e.g. your own screen |
 | F1 or ? | the keys |
 | Esc | end the selection, without one close GreenBoard (the drawings are gone) (ZoomIt) |
 
-The toolbar at the bottom has the same (its tooltips open above it, where a large mouse pointer doesn't cover them), drag it by its grip (or anywhere outside its buttons) to move it. Text: click where it goes, type, Enter or Esc finishes it (Shift+Enter for a new line).
+Every key also has a button on the bar, and its tooltip names the key. To write text, click where it goes, type, and press Enter
+or Esc to finish (Shift+Enter starts a new line).
 
-## Pointer
+## The bar
 
-The clicks and keys go to the applications below, the drawings stay. Use it to
-change slides, scroll or click without closing GreenBoard. The mouse cursor stays visible here: it is over the other applications. The hotkey switches
-back to drawing.
+The bar starts at the bottom of the monitor GreenBoard is on. Drag it by its grip or anywhere outside the buttons, also onto
+another monitor, or press Shift+M. GreenBoard remembers where the bar was for the next time.
 
-## Camera or capture card as the background
+The bar is never in a screen share, a recording or a capture: Windows leaves it out. A beamer audience does see it, because they
+look at the real monitor, so put it on your own screen for that.
 
-V (or the ▣ button) shows the live picture of a camera or capture card over the whole monitor, and you draw on it like on the
-desktop. It starts with the device and format used last by the capture from a camera or capture card, a right click on the button
-lists the devices. The picture goes from the graphics card to the screen (`CaptureDeviceSource` and `LiveCaptureImage`, see
-[live-capture-for-plugins.md](live-capture-for-plugins.md)). The pointer mode still sends the clicks to the applications under
-the board.
+When the bar is on another monitor, it stays visible in the pointer mode, and a click on a tool brings you back to drawing. On
+the same monitor it hides in the pointer mode, so it doesn't cover the application.
+
+## Laser pointer and spotlight
+
+- **Laser pointer** (Ctrl+L, ● button): a glowing red dot replaces the mouse cursor, in drawing and in the pointer mode. In the
+  pointer mode, Windows hides the cursor while the mouse is on the GreenBoard monitor. It comes back over the bar, on other
+  monitors, and when the laser or GreenBoard is turned off.
+- **Spotlight** (F, ◎ button): everything gets darker except a circle around the mouse. It also works in the pointer mode.
+  Ctrl+mouse wheel sizes the circle.
+
+## Whiteboard, blackboard, camera
+
+- **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
+- **V (▣ button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
+  and format you used last for a capture from a camera or capture card. Right-click the button to pick another device.
+
+## Emoji and stamps
+
+- **. (☺ button):** pick an emoji in the editor's emoji picker. Each click places it, and its size follows the thickness.
+- **Ctrl+Shift+K (❖ button):** pick a stamp of the Stamps plugin (beta). *Edit stamps...* opens the stamps window to add, name
+  and delete stamps, without the editor.
+- After you place one, the select tool is on, so you can move it right away.
 
 ## Clock and timer
 
-A round card in the top right corner, in every capture and screen share like the drawings. The current time with the date, the
-ring runs with the seconds. A countdown shows what is left in large digits; the ring empties, green, orange in the last fifth
-(at most the last two minutes), red in the last 30 seconds. At zero it pulses and counts on in red (+1:23). A countdown to a
-time which has passed today counts down to that time tomorrow.
+Ctrl+3 (◷ button) opens the clock settings:
+
+- One click counts down to the next full or half hour (the two buttons show the time), or for 5 to 60 minutes.
+- You can also show the current time, count down to a time of day (15:15), or count down for a duration (10 or 10:30). A time
+  that has already passed today means that time tomorrow.
+- While a countdown runs, −5, +5 and +10 minutes change it.
+
+The clock is a round card in the top right corner. Drag it to move it. The ring runs with the seconds. During a countdown it
+empties, green first, then orange in the last fifth (at most the last two minutes), then red in the last 30 seconds. At zero it
+pulses and counts on in red (+1:23).
+
+## Known limits
+
+- English only for now. The other 39 languages come before it leaves beta.
+- There's no zoom yet, and drawings can't be sent to the editor yet.
+- The drawings are gone when GreenBoard closes.
+- Popups opened from the bar (emoji, stamps, clock settings) are in screen shares. Only the bar itself is left out.
 
 ## How it works
 
-The window is a `SeeThroughWindow` of Greenshot.Base (see [live-capture-for-plugins.md](live-capture-for-plugins.md)): drawn by
-the graphics card, see-through where nothing is drawn, `IsClickThrough` for the pointer. The hotkey and the menu entry are a
-built-in recipe of the plugin (`recipe_greenboard`, step `GreenBoard`).
+The overlay is a `SeeThroughWindow` of Greenshot.Base (see [live-capture-for-plugins.md](live-capture-for-plugins.md)). The
+graphics card draws it, it's see-through where nothing is drawn, and `IsClickThrough` gives the pointer mode. It is a tool window,
+so Chromium based browsers keep playing video under it.
 
-## Not in the prototype yet
+The bar is a window of its own, made with `SeeThroughWindow.Apply(excludeFromCapture: true)`. In the pointer mode, the laser hides
+the cursor with the Magnification API (`MagShowSystemCursor`), and the cursor comes back when Greenshot exits.
 
-See the assessment of the presentation tools: capture of the screen with the drawings into the editor, freeze, zoom,
-help on another monitor, fading ink, the settings page and the other 39 languages.
+The hotkey and the menu entry are a built-in recipe of the plugin (`recipe_greenboard`, step `GreenBoard`). The `[GreenBoard]`
+section of greenshot.ini only remembers that the beta note was shown (`BetaNoticeShown`).
