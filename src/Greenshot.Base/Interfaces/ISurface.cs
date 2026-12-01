@@ -138,10 +138,13 @@ namespace Greenshot.Base.Interfaces
         IImageContainer AddImageContainer(Image image, int x, int y);
 
         /// <summary>
-        /// Adds the image as image container at the next place: 20 px after the last image container,
-        /// kept at least 30% on the surface in width and height, else at 10/10 on the surface.
+        /// Adds the image as image container where it was on the screen relative to the capture of this surface, when both have a screen
+        /// position and the image fits on the surface there (see ScreenPosition.LocationIn). Else at the next place: 20 px after the last
+        /// image container, kept at least 30% on the surface in width and height, else at 10/10 on the surface.
         /// </summary>
-        IImageContainer AddNextImageContainer(Image image);
+        /// <param name="image">Image</param>
+        /// <param name="screenPosition">Where the image was on the screen, null when it doesn't come from the screen</param>
+        IImageContainer AddNextImageContainer(Image image, ScreenPosition screenPosition = null);
 
         ICursorContainer AddCursorContainer(CapturedCursor cursor, int x, int y);
         IIconContainer AddIconContainer(Icon icon, int x, int y);

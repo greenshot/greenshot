@@ -1216,6 +1216,7 @@ namespace Greenshot.Capturing.Views
                 }
                 _capture.Image = result.Image;
                 _capture.Location = result.Location;
+                _capture.CaptureDetails.ScreenPosition = result.ScreenPosition;
                 _capture.CaptureDetails.AddMetaData(ScreenCapture.CaptureMethodKey, result.Backend.Name);
                 _live = false;
                 _screenImage = CreateBitmapSource(result.Image, true);
