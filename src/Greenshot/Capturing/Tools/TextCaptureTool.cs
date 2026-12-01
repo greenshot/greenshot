@@ -101,15 +101,13 @@ namespace Greenshot.Capturing.Tools
             {
                 return false;
             }
-            // A click on a single line selects it. The rectangle around rotated text also covers parts of the lines next to it:
-            // only the clicked line is kept, so its text is what was selected
-            if (clickedLine.Box.IsRotated)
+            // A click on a single line selects it. The rectangle around the line also touches the words of the lines next to it (the
+            // boxes of the detection are larger than the text, rotated text even more): only the clicked line is kept, so its text is
+            // what was selected
+            var features = Host.Capture.CaptureDetails.Features;
+            lock (features)
             {
-                var features = Host.Capture.CaptureDetails.Features;
-                lock (features)
-                {
-                    features.RemoveAll(feature => feature is IOcrLineFeature && feature != clickedLine);
-                }
+                features.RemoveAll(feature => feature is IOcrLineFeature && feature != clickedLine);
             }
             AcceptSelection(clickedLine.Bounds);
             return true;
