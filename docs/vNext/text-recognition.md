@@ -223,8 +223,9 @@ Only the recognition model of the chosen *Text recognition model* is downloaded;
   removes the folder.
 - Every file has a fixed size and SHA-256 in the code. A download with another hash is not saved; before the first OCR all files
   are checked again, and a file which changed is never loaded.
-- When RapidOCR is chosen but its files are missing (e.g. the folder was deleted) or changed, Windows OCR reads that capture and
-  the download window asks once: download them again, or use Windows OCR from now on (the setting changes to Windows OCR).
+- When RapidOCR is chosen but its files are missing (e.g. the folder was deleted, a new version or the other model needs a file)
+  or changed, the download window asks shortly after Greenshot starts and after the settings are saved, with the other questions:
+  download them, or use Windows OCR from now on (the setting changes to Windows OCR). A capture before that is read by Windows OCR.
 - The same window shows the download: a progress bar, the file and the MB received. *Cancel* stops it, *Inform me when done*
   closes the window and the download goes on; Greenshot then shows a notification when RapidOCR is ready or why it failed.
   Closing the window with its title bar does the same. When the window stays open it shows the result itself, without a notification.

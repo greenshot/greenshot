@@ -186,6 +186,25 @@ namespace Greenshot.Plugin.Win10
             Repairing.FireAndLog("OCR engine repair", Log);
         }
 
+        /// <summary>
+        /// After the start of Greenshot and after the settings were saved: when the chosen engine isn't ready (e.g. a new version or
+        /// another model needs a file), ask now, with the other questions, instead of in the middle of the next capture
+        /// </summary>
+        public void AskWhenNotReady()
+        {
+            var chosen = Chosen;
+            if (chosen == null || chosen.IsReady) return;
+            var ui = _ui();
+            if (ui == null) return;
+            UserQuestions.Enqueue($"the OCR engine {chosen.Id} which isn't ready", () =>
+            {
+                // Not ready anymore when the question comes, or the capture asks already
+                if (chosen.IsReady || !ReferenceEquals(Chosen, chosen) || Interlocked.Exchange(ref _asking, 1) == 1) return Task.CompletedTask;
+                Repairing = RepairAsync(ui, chosen);
+                return Repairing;
+            });
+        }
+
         private async Task RepairAsync(IUiDispatcher ui, IOcrEngine engine)
         {
             try
