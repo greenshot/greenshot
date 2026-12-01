@@ -63,21 +63,15 @@ namespace Greenshot.Tests.Capturing
             RunOnSta(() =>
             {
                 var below = ShowWindow(Below, 100, 100, 300, 300);
-                var (overlay, seeThrough) = ShowSeeThrough(100, 100, 300, 300, excludeFromCapture: false, layered: true);
+                var (overlay, seeThrough) = ShowSeeThrough(100, 100, 300, 300, excludeFromCapture: false);
                 try
                 {
-                    var bounds = Bounds(overlay);
                     var center = Center(overlay);
-                    // Inside the window, outside of the square in the middle
-                    var beside = new NativePoint(bounds.X + bounds.Width / 8, bounds.Y + bounds.Height / 8);
                     Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(overlay)), "The see-through window isn't under its center");
 
                     seeThrough.IsClickThrough = true;
-                    Assert.True(seeThrough.IsClickThrough, "Windows didn't let the clicks through");
+                    Assert.True(seeThrough.IsClickThrough);
                     Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(below)), "The clicks don't go to the window below");
-                    // Still the square, still see-through
-                    Assert.True(PumpUntil(() => IsColor(center, Square) && IsColor(beside, Below)),
-                        $"Not see-through when click-through: square {PixelAt(center)}, beside {PixelAt(beside)}");
 
                     seeThrough.IsClickThrough = false;
                     Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(overlay)), "The see-through window doesn't get the clicks again");
@@ -92,7 +86,7 @@ namespace Greenshot.Tests.Capturing
         }
 
         [InteractiveDesktopFact]
-        public void SeeThroughWindow_ShowsWhatIsBelow()
+        public void SeeThroughWindow_ShowsWhatIsBelow_AlsoWhenClickThrough()
         {
             RunOnSta(() =>
             {
@@ -108,10 +102,10 @@ namespace Greenshot.Tests.Capturing
                     Assert.True(PumpUntil(() => IsColor(center, Square) && IsColor(beside, Below)),
                         $"Not see-through: square {PixelAt(center)}, beside {PixelAt(beside)}");
 
-                    // WPF doesn't let this window (rendered with the graphics card) be layered, so no click-through
-                    Assert.Throws<InvalidOperationException>(() => seeThrough.IsClickThrough = true);
-                    Assert.False(seeThrough.IsClickThrough);
-                    Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(overlay)), "The see-through window doesn't get the clicks");
+                    seeThrough.IsClickThrough = true;
+                    // Layered now: still the square, still see-through
+                    Assert.True(PumpUntil(() => IsColor(center, Square) && IsColor(beside, Below)),
+                        $"Not see-through when click-through: square {PixelAt(center)}, beside {PixelAt(beside)}");
                 }
                 finally
                 {
@@ -231,16 +225,15 @@ namespace Greenshot.Tests.Capturing
         }
 
         /// <summary>
-        /// A see-through window with a red square in the middle, everything else transparent.
-        /// layered: AllowsTransparency, needed for click-through
+        /// A see-through window with a red square in the middle, everything else transparent
         /// </summary>
-        private static (Window Window, SeeThroughWindow SeeThrough) ShowSeeThrough(double left, double top, double width, double height, bool excludeFromCapture, bool layered = false)
+        private static (Window Window, SeeThroughWindow SeeThrough) ShowSeeThrough(double left, double top, double width, double height, bool excludeFromCapture)
         {
             var window = new Window
             {
                 WindowStyle = WindowStyle.None,
                 ResizeMode = ResizeMode.NoResize,
-                AllowsTransparency = layered,
+                AllowsTransparency = false,
                 ShowInTaskbar = false,
                 ShowActivated = false,
                 Topmost = true,
