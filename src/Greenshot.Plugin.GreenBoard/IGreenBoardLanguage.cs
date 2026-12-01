@@ -159,5 +159,45 @@ namespace Greenshot.Plugin.GreenBoard
         /// Esc: close GreenBoard, the drawings are gone
         /// </summary>
         string HelpClose { get; }
+
+        /// <summary>
+        /// Select and move (S)
+        /// </summary>
+        string Select { get; }
+
+        /// <summary>
+        /// Hide the mouse cursor while drawing (C)
+        /// </summary>
+        string HideCursor { get; }
+
+        /// <summary>
+        /// Drag to move the bar
+        /// </summary>
+        string MoveBar { get; }
+
+        /// <summary>
+        /// Thickness {0}
+        /// </summary>
+        string ThicknessHint { get; }
+
+        /// <summary>
+        /// Text size {0}
+        /// </summary>
+        string TextSizeHint { get; }
+
+        /// <summary>
+        /// Mouse cursor hidden while drawing, C shows it again
+        /// </summary>
+        string CursorHiddenHint { get; }
+
+        /// <summary>
+        /// Mouse cursor shown
+        /// </summary>
+        string CursorShownHint { get; }
+
+        /// <summary>
+        /// C: hide or show the mouse cursor while drawing
+        /// </summary>
+        string HelpCursor { get; }
     }
 }

@@ -55,7 +55,8 @@ public sealed class GreenBoardWindow : Window
         Arrow,
         Rectangle,
         Ellipse,
-        Text
+        Text,
+        Select
     }
 
     private static readonly (string Name, Color Color)[] Palette =
@@ -71,6 +72,8 @@ public sealed class GreenBoardWindow : Window
 
     private const double MinThickness = 1;
     private const double MaxThickness = 40;
+    private const double MinFontSize = 10;
+    private const double MaxFontSize = 200;
 
     private static GreenBoardWindow _current;
 
@@ -87,6 +90,10 @@ public sealed class GreenBoardWindow : Window
     private readonly Dictionary<Tool, Button> _toolButtons = new Dictionary<Tool, Button>();
     private readonly List<Button> _colorButtons = new List<Button>();
     private readonly List<UIElement> _drawn = new List<UIElement>();
+    private readonly Rectangle _selectionBox;
+    private readonly Ellipse _tip;
+    private readonly TranslateTransform _toolbarOffset = new TranslateTransform();
+    private Button _cursorButton;
 
     private SeeThroughWindow _seeThrough;
     private NativeRect _monitorBounds;
@@ -99,6 +106,18 @@ public sealed class GreenBoardWindow : Window
     private Point _start;
     private Shape _drawing;
     private TextBox _editing;
+
+    // The select tool: the drawing which is selected, and where the mouse was while it is moved
+    private UIElement _selected;
+    private bool _moving;
+    private Point _moveLast;
+
+    // The bar is moved with the mouse
+    private bool _movingToolbar;
+    private Point _toolbarLast;
+
+    // While drawing, a dot in the colour and thickness replaces the mouse cursor
+    private bool _hideCursor;
 
     private GreenBoardWindow(NativeRect monitorBounds)
     {
@@ -128,6 +147,16 @@ public sealed class GreenBoardWindow : Window
             Visibility = Visibility.Collapsed
         };
         _pointerLayer.Children.Add(_laser);
+        _selectionBox = new Rectangle
+        {
+            Stroke = new SolidColorBrush(Color.FromRgb(0x60, 0x90, 0xFF)),
+            StrokeThickness = 1.5,
+            StrokeDashArray = new DoubleCollection { 4, 3 },
+            Visibility = Visibility.Collapsed
+        };
+        _pointerLayer.Children.Add(_selectionBox);
+        _tip = new Ellipse { Visibility = Visibility.Collapsed };
+        _pointerLayer.Children.Add(_tip);
 
         _toolbar = CreateToolbar();
         _help = CreateHelp();
@@ -161,7 +190,8 @@ public sealed class GreenBoardWindow : Window
         _surface.MouseLeftButtonDown += OnMouseDown;
         _surface.MouseMove += OnMouseMove;
         _surface.MouseLeftButtonUp += OnMouseUp;
-        _surface.MouseWheel += (_, e) => ChangeThickness(e.Delta > 0 ? 1 : -1);
+        _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
+        _surface.MouseLeave += (_, _) => _tip.Visibility = Visibility.Collapsed;
         PreviewKeyDown += OnKey;
         UpdateToolbar();
     }
@@ -262,7 +292,10 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         CommitText();
+        Select(null);
         _pointer = pointer;
+        _tip.Visibility = Visibility.Collapsed;
+        UpdateCursor();
         _seeThrough.TakesNoFocus = pointer;
         _seeThrough.IsClickThrough = pointer;
         _toolbar.Visibility = pointer ? Visibility.Collapsed : Visibility.Visible;
@@ -315,6 +348,18 @@ public sealed class GreenBoardWindow : Window
         CommitText();
         _help.Visibility = Visibility.Collapsed;
         _start = e.GetPosition(_ink);
+        if (_tool == Tool.Select)
+        {
+            Select(FindDrawnAt(_start));
+            if (_selected != null)
+            {
+                _moving = true;
+                _moveLast = _start;
+                _surface.CaptureMouse();
+            }
+            e.Handled = true;
+            return;
+        }
         var brush = new SolidColorBrush(CurrentColor);
         switch (_tool)
         {
@@ -358,14 +403,34 @@ public sealed class GreenBoardWindow : Window
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        if (_drawing != null && e.LeftButton == MouseButtonState.Pressed)
+        var position = e.GetPosition(_ink);
+        UpdateTip(position);
+        if (e.LeftButton != MouseButtonState.Pressed)
         {
-            UpdateDrawing(e.GetPosition(_ink));
+            return;
+        }
+        if (_drawing != null)
+        {
+            UpdateDrawing(position);
+        }
+        else if (_moving && _selected != null)
+        {
+            var offset = Offset(_selected);
+            offset.X += position.X - _moveLast.X;
+            offset.Y += position.Y - _moveLast.Y;
+            _moveLast = position;
+            UpdateSelectionBox();
         }
     }
 
     private void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (_moving)
+        {
+            _moving = false;
+            _surface.ReleaseMouseCapture();
+            return;
+        }
         if (_drawing == null)
         {
             return;
@@ -515,8 +580,21 @@ public sealed class GreenBoardWindow : Window
         e.Handled = true;
         switch (key)
         {
+            case Key.Escape when _selected != null:
+                Select(null);
+                break;
             case Key.Escape:
                 Close();
+                break;
+            case Key.Delete when _selected != null:
+            case Key.Back when _selected != null:
+                RemoveSelected();
+                break;
+            case Key.S:
+                SelectTool(Tool.Select);
+                break;
+            case Key.C:
+                ToggleCursor();
                 break;
             case Key.Space:
                 SetPointer(true);
@@ -579,8 +657,154 @@ public sealed class GreenBoardWindow : Window
     private void SelectTool(Tool tool)
     {
         CommitText();
+        if (tool != Tool.Select)
+        {
+            Select(null);
+        }
         _tool = tool;
         UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The mouse wheel: the size of the text which is typed or selected, otherwise the thickness
+    /// </summary>
+    private void OnWheel(int step)
+    {
+        if (_pointer)
+        {
+            return;
+        }
+        if (_editing != null)
+        {
+            _editing.FontSize = NextFontSize(_editing.FontSize, step);
+            ShowHint(string.Format(_texts.TextSizeHint, Math.Round(_editing.FontSize)));
+            return;
+        }
+        if (_selected is TextBlock text)
+        {
+            text.FontSize = NextFontSize(text.FontSize, step);
+            UpdateSelectionBox();
+            ShowHint(string.Format(_texts.TextSizeHint, Math.Round(text.FontSize)));
+            return;
+        }
+        ChangeThickness(step);
+    }
+
+    private static double NextFontSize(double size, int step) => Math.Max(MinFontSize, Math.Min(MaxFontSize, size + step * Math.Max(2, Math.Round(size / 8))));
+
+    /// <summary>
+    /// The drawing under the point, the one drawn last first. Lines are hit near their stroke, texts anywhere in their box.
+    /// </summary>
+    private UIElement FindDrawnAt(Point point)
+    {
+        for (int i = _drawn.Count - 1; i >= 0; i--)
+        {
+            var element = _drawn[i];
+            var local = _ink.TranslatePoint(point, element);
+            switch (element)
+            {
+                case Shape shape:
+                    var geometry = shape.RenderedGeometry;
+                    if (geometry.StrokeContains(new Pen(Brushes.Black, Math.Max(shape.StrokeThickness, 12)), local)
+                        || (shape.Fill != null && geometry.FillContains(local)))
+                    {
+                        return element;
+                    }
+                    break;
+                case FrameworkElement other when new Rect(other.RenderSize).Contains(local):
+                    return element;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A moved drawing keeps its place in its own coordinates, the move is its RenderTransform
+    /// </summary>
+    private static TranslateTransform Offset(UIElement element)
+    {
+        if (element.RenderTransform is TranslateTransform translate)
+        {
+            return translate;
+        }
+        translate = new TranslateTransform();
+        element.RenderTransform = translate;
+        return translate;
+    }
+
+    private void Select(UIElement element)
+    {
+        _selected = element;
+        UpdateSelectionBox();
+    }
+
+    private void UpdateSelectionBox()
+    {
+        if (_selected is not FrameworkElement element)
+        {
+            _selectionBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+        element.UpdateLayout();
+        var bounds = element is Shape shape
+            ? shape.RenderedGeometry.GetRenderBounds(new Pen(Brushes.Black, shape.StrokeThickness))
+            : new Rect(element.RenderSize);
+        bounds = element.TransformToAncestor(_ink).TransformBounds(bounds);
+        bounds.Inflate(4, 4);
+        Canvas.SetLeft(_selectionBox, bounds.X);
+        Canvas.SetTop(_selectionBox, bounds.Y);
+        _selectionBox.Width = bounds.Width;
+        _selectionBox.Height = bounds.Height;
+        _selectionBox.Visibility = Visibility.Visible;
+    }
+
+    private void RemoveSelected()
+    {
+        if (_selected == null)
+        {
+            return;
+        }
+        _drawn.Remove(_selected);
+        _ink.Children.Remove(_selected);
+        Select(null);
+    }
+
+    private void ToggleCursor()
+    {
+        _hideCursor = !_hideCursor;
+        UpdateCursor();
+        UpdateToolbar();
+        ShowHint(_hideCursor ? _texts.CursorHiddenHint : _texts.CursorShownHint);
+    }
+
+    /// <summary>
+    /// Only over GreenBoard while drawing: in the pointer mode the mouse is over the applications below, their cursor shows
+    /// </summary>
+    private void UpdateCursor()
+    {
+        _surface.Cursor = _hideCursor && !_pointer ? Cursors.None : null;
+        if (!_hideCursor || _pointer)
+        {
+            _tip.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateTip(Point position)
+    {
+        if (!_hideCursor || _pointer || _toolbar.IsMouseOver)
+        {
+            _tip.Visibility = Visibility.Collapsed;
+            return;
+        }
+        double size = Math.Max(8, _tool == Tool.Highlighter ? _thickness * 4 : _thickness);
+        _tip.Width = size;
+        _tip.Height = size;
+        _tip.Fill = new SolidColorBrush(CurrentColor);
+        _tip.Stroke = CurrentColor == Colors.White ? Brushes.Black : Brushes.White;
+        _tip.StrokeThickness = 1;
+        Canvas.SetLeft(_tip, position.X - size / 2);
+        Canvas.SetTop(_tip, position.Y - size / 2);
+        _tip.Visibility = Visibility.Visible;
     }
 
     private void SelectColor(int index)
@@ -600,6 +824,7 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         _thickness = Math.Max(MinThickness, Math.Min(MaxThickness, _thickness + step * (_thickness < 6 ? 1 : 2)));
+        ShowHint(string.Format(_texts.ThicknessHint, _thickness));
     }
 
     private void Undo()
@@ -612,11 +837,16 @@ public sealed class GreenBoardWindow : Window
         var last = _drawn[_drawn.Count - 1];
         _drawn.RemoveAt(_drawn.Count - 1);
         _ink.Children.Remove(last);
+        if (last == _selected)
+        {
+            Select(null);
+        }
     }
 
     private void ClearAll()
     {
         CommitText();
+        Select(null);
         _drawn.Clear();
         _ink.Children.Clear();
     }
@@ -629,6 +859,19 @@ public sealed class GreenBoardWindow : Window
     private Border CreateToolbar()
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        // The grip: the bar is moved by dragging it anywhere outside its buttons
+        var grip = new TextBlock
+        {
+            Text = "⠿",
+            ToolTip = _texts.MoveBar,
+            FontSize = 18,
+            Foreground = Brushes.Gray,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0),
+            Cursor = Cursors.SizeAll
+        };
+        AutomationProperties.SetName(grip, _texts.MoveBar);
+        panel.Children.Add(grip);
         void AddTool(Tool tool, string symbol, string name)
         {
             var button = ToolbarButton(symbol, name, () => SelectTool(tool));
@@ -642,6 +885,7 @@ public sealed class GreenBoardWindow : Window
         AddTool(Tool.Rectangle, "▭", _texts.Rectangle);
         AddTool(Tool.Ellipse, "◯", _texts.Ellipse);
         AddTool(Tool.Text, "T", _texts.Text);
+        AddTool(Tool.Select, "✥", _texts.Select);
         panel.Children.Add(Separator());
 
         for (int i = 0; i < Palette.Length; i++)
@@ -655,13 +899,15 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(Separator());
 
         panel.Children.Add(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(true)));
+        _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
+        panel.Children.Add(_cursorButton);
         panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
         panel.Children.Add(ToolbarButton("⌧", _texts.Clear, ClearAll));
         panel.Children.Add(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor));
         panel.Children.Add(ToolbarButton("?", _texts.Help, ToggleHelp));
         panel.Children.Add(ToolbarButton("✕", _texts.Close, Close));
 
-        return new Border
+        var toolbar = new Border
         {
             Child = panel,
             Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x20, 0x20, 0x20)),
@@ -669,8 +915,55 @@ public sealed class GreenBoardWindow : Window
             Padding = new Thickness(4),
             Margin = new Thickness(0, 8, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top
+            VerticalAlignment = VerticalAlignment.Top,
+            RenderTransform = _toolbarOffset,
+            // The normal cursor over the bar, also when it is hidden while drawing
+            Cursor = Cursors.Arrow
         };
+        // The buttons handle their own clicks, every other press on the bar moves it
+        toolbar.MouseLeftButtonDown += (_, e) =>
+        {
+            _movingToolbar = true;
+            _toolbarLast = e.GetPosition(_surface);
+            toolbar.CaptureMouse();
+            e.Handled = true;
+        };
+        toolbar.MouseMove += (_, e) =>
+        {
+            if (!_movingToolbar)
+            {
+                return;
+            }
+            var position = e.GetPosition(_surface);
+            MoveToolbar(position - _toolbarLast);
+            _toolbarLast = position;
+            e.Handled = true;
+        };
+        toolbar.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!_movingToolbar)
+            {
+                return;
+            }
+            _movingToolbar = false;
+            toolbar.ReleaseMouseCapture();
+            e.Handled = true;
+        };
+        return toolbar;
+    }
+
+    /// <summary>
+    /// Move the bar, it stays on the monitor
+    /// </summary>
+    private void MoveToolbar(Vector delta)
+    {
+        var topLeft = _toolbar.TranslatePoint(new Point(0, 0), _surface);
+        double maxX = _surface.ActualWidth - _toolbar.ActualWidth;
+        double maxY = _surface.ActualHeight - _toolbar.ActualHeight;
+        double x = Math.Max(0, Math.Min(maxX, topLeft.X + delta.X));
+        double y = Math.Max(0, Math.Min(maxY, topLeft.Y + delta.Y));
+        _toolbarOffset.X += x - topLeft.X;
+        _toolbarOffset.Y += y - topLeft.Y;
     }
 
     private static UIElement Separator() => new Border { Width = 1, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
@@ -708,6 +1001,10 @@ public sealed class GreenBoardWindow : Window
         {
             _colorButtons[i].Background = i == _colorIndex ? selected : Brushes.Transparent;
         }
+        if (_cursorButton != null)
+        {
+            _cursorButton.Background = _hideCursor ? selected : Brushes.Transparent;
+        }
     }
 
     private Border CreateHelp()
@@ -715,7 +1012,7 @@ public sealed class GreenBoardWindow : Window
         string hotkey = GreenBoardRecipes.GetHotkey();
         var lines = new StackPanel();
         lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
-        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpMonitor, _texts.HelpClose })
+        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpMonitor, _texts.HelpClose })
         {
             lines.Children.Add(new TextBlock { Text = line, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) });
         }

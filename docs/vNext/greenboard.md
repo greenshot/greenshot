@@ -15,20 +15,23 @@ in a screen share and a recording, like everything else on that monitor. It is a
 | Key | |
 |---|---|
 | P, H, L, A, R, E, T | pen, highlighter, line, arrow, rectangle, ellipse, text |
+| S | select: drag a drawing or text to move it |
 | 1 to 7 | red, green, blue, yellow, orange, black, white |
-| Mouse wheel, + and - | thicker or thinner |
+| Mouse wheel, + and - | thicker or thinner; the wheel sets the size of the text you type or have selected |
 | Ctrl+Z | undo |
-| Delete | clear all |
+| Delete | remove the selection, without one clear all |
+| C | hide the mouse cursor while drawing, a dot in the colour and thickness shows where you draw |
 | Space | pointer |
 | M | next monitor |
 | F1 or ? | the keys |
-| Esc | close GreenBoard, the drawings are gone |
+| Esc | end the selection, without one close GreenBoard (the drawings are gone) |
 
-The toolbar at the top has the same. Text: click where it goes, type, Enter or Esc finishes it (Shift+Enter for a new line).
+The toolbar at the top has the same, drag it by its grip (or anywhere outside its buttons) to move it. Text: click where it goes, type, Enter or Esc finishes it (Shift+Enter for a new line).
 
 ## Pointer
 
-The clicks and keys go to the applications below, the drawings stay and a red dot follows the mouse. The hotkey switches
+The clicks and keys go to the applications below, the drawings stay and a red dot follows the mouse. Use it to
+change slides, scroll or click without closing GreenBoard. The mouse cursor stays visible here: it is over the other applications. The hotkey switches
 back to drawing.
 
 ## How it works
