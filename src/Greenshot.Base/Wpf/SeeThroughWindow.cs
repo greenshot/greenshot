@@ -114,6 +114,7 @@ namespace Greenshot.Base.Wpf
         /// let WPF see the change. WPF keeps rendering with the graphics card, DWM composes the window with the layered alpha at 255.
         /// The way to keep the style is from https://lindexi-blog.vercel.app/posts/WPF-制作支持点击穿透的高性能的透明背景异形窗口 (lindexi),
         /// WPF enforcing WS_EX_LAYERED is described in https://learn.microsoft.com/en-us/archive/blogs/dwayneneed/transparent-windows-in-wpf
+        /// and done in HwndTarget: https://github.com/dotnet/wpf/blob/4d8df4924e8be3d2279e022346649e8f862166ab/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/InterOp/HwndTarget.cs#L1144-L1170
         /// </summary>
         private IntPtr KeepLayeredWhenClickThrough(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
