@@ -369,5 +369,15 @@ namespace Greenshot.Plugin.GreenBoard
         /// Ctrl+L: laser pointer
         /// </summary>
         string HelpLaser { get; }
+
+        /// <summary>
+        /// "Experimental:" before the beta notice, the same as the collage
+        /// </summary>
+        string ExperimentalTitle { get; }
+
+        /// <summary>
+        /// GreenBoard is a beta feature, shown the first time
+        /// </summary>
+        string ExperimentalNotice { get; }
     }
 }

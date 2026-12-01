@@ -100,6 +100,8 @@ public sealed class GreenBoardWindow : Window
     private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
     private readonly Border _toolbar;
     private readonly Border _help;
+    // The first time: GreenBoard is a beta feature, gone with the first click or key
+    private Border _notice;
     private readonly TextBlock _hint;
     private readonly DispatcherTimer _hintTimer;
     private readonly Dictionary<Tool, Button> _toolButtons = new Dictionary<Tool, Button>();
@@ -315,6 +317,7 @@ public sealed class GreenBoardWindow : Window
         _surface.Children.Add(_clock);
         _surface.Children.Add(_help);
         _surface.Children.Add(_hint);
+        ShowNoticeTheFirstTime();
         Content = _surface;
 
         _surface.MouseLeftButtonDown += OnMouseDown;
@@ -421,6 +424,54 @@ public sealed class GreenBoardWindow : Window
         if (barAlong)
         {
             PlaceBarOn(_monitorBounds);
+        }
+    }
+
+    private void ShowNoticeTheFirstTime()
+    {
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration == null || configuration.BetaNoticeShown)
+        {
+            return;
+        }
+        var text = new TextBlock { Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+        text.Inlines.Add(new Run(_texts.ExperimentalTitle + " ") { FontWeight = FontWeights.SemiBold });
+        text.Inlines.Add(new Run(_texts.ExperimentalNotice));
+        _notice = new Border
+        {
+            Child = text,
+            MaxWidth = 560,
+            Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x20, 0x20, 0x20)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20)),
+            BorderThickness = new Thickness(0, 0, 0, 3),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(16, 10, 16, 10),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 90, 0, 0),
+            IsHitTestVisible = false
+        };
+        AutomationProperties.SetName(_notice, _texts.ExperimentalTitle + " " + _texts.ExperimentalNotice);
+        AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
+        _surface.Children.Add(_notice);
+    }
+
+    /// <summary>
+    /// The first click, key or button: the beta notice goes, and doesn't come again
+    /// </summary>
+    private void DismissNotice()
+    {
+        if (_notice == null)
+        {
+            return;
+        }
+        _surface.Children.Remove(_notice);
+        _notice = null;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.BetaNoticeShown = true;
+            IniConfigRegistry.Get()?.Save();
         }
     }
 
@@ -557,6 +608,7 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void SetPointer(bool pointer)
     {
+        DismissNotice();
         if (_pointer == pointer || _seeThrough == null)
         {
             return;
@@ -840,6 +892,7 @@ public sealed class GreenBoardWindow : Window
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
+        DismissNotice();
         if (_pointer)
         {
             return;
@@ -1096,6 +1149,7 @@ public sealed class GreenBoardWindow : Window
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        DismissNotice();
         if (_pointer)
         {
             return;
@@ -1911,6 +1965,7 @@ public sealed class GreenBoardWindow : Window
         AutomationProperties.SetName(button, name);
         button.Click += (_, _) =>
         {
+            DismissNotice();
             if (drawsFirst && _pointer)
             {
                 SetPointer(false);
