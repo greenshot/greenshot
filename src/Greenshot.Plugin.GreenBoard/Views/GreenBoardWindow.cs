@@ -1891,8 +1891,8 @@ public sealed class GreenBoardWindow : Window
         {
             int index = i;
             var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name, Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), () => SelectColor(index));
-            swatch.Width = 22;
-            swatch.Content = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
+            swatch.Width = 28;
+            swatch.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
             _colorButtons.Add(swatch);
             panel.Children.Add(swatch);
         }
@@ -1944,7 +1944,7 @@ public sealed class GreenBoardWindow : Window
         return toolbar;
     }
 
-    private static UIElement Separator() => new Border { Width = 1, Height = 20, Margin = new Thickness(3, 4, 3, 4), Background = Brushes.Gray };
+    private static UIElement Separator() => new Border { Width = 1, Height = 26, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
 
     /// <param name="drawsFirst">true: in the pointer mode (the bar on another monitor) the button switches to drawing first</param>
     private Button ToolbarButton(string symbol, string name, Action action, bool drawsFirst = true)
@@ -1954,15 +1954,15 @@ public sealed class GreenBoardWindow : Window
             Content = symbol,
             ToolTip = name,
             // Compact: the bar holds many buttons, it stays in one row on a normal monitor
-            Width = 28,
-            Height = 28,
+            Width = 36,
+            Height = 36,
             // The shared button style is for dialog buttons (MinWidth 88, padding 14,6), a minimum beats the width
             MinWidth = 0,
             MinHeight = 0,
-            Margin = new Thickness(0),
+            Margin = new Thickness(1, 0, 1, 0),
             Padding = new Thickness(0),
             FontFamily = new FontFamily("Segoe UI Symbol"),
-            FontSize = 15,
+            FontSize = 19,
             Foreground = Brushes.White,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
