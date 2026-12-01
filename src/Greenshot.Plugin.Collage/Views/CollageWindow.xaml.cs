@@ -104,7 +104,12 @@ public partial class CollageWindow : Window
         Drop += OnDrop;
         Loaded += (s, e) => AddFilesButton.Focus();
         Closing += OnClosing;
-        Closed += (s, e) => _viewModel.Detach();
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Closed += (s, e) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.Detach();
+        };
     }
 
     private static ICollageLanguage CollageTexts => Texts.Get<ICollageLanguage>();
@@ -135,7 +140,20 @@ public partial class CollageWindow : Window
         }
 
         var modifiers = Keyboard.Modifiers;
-        if (e.Key == Key.Z && modifiers == ModifierKeys.Control)
+        if (modifiers == ModifierKeys.Control && e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0)
+        {
+            if (e.Key is Key.D0 or Key.NumPad0)
+            {
+                FitView();
+            }
+            else
+            {
+                ZoomView(e.Key is Key.OemPlus or Key.Add ? ViewZoomStep : 1 / ViewZoomStep, null);
+            }
+
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Z && modifiers == ModifierKeys.Control)
         {
             _viewModel.Undo();
             e.Handled = true;
@@ -379,6 +397,182 @@ public partial class CollageWindow : Window
         ImageList.ScrollIntoView(image);
         ImageList.UpdateLayout();
         (ImageList.ItemContainerGenerator.ContainerFromItem(image) as ListBoxItem)?.Focus();
+    }
+
+    #endregion
+
+    #region the view
+
+    private const double ViewZoomStep = 1.25;
+    private const double MinViewZoom = 0.1;
+    private const double MaxViewZoom = 10;
+    // The view shows the whole collage (and with "grow to fit" every image), it follows when that changes
+    private bool _viewFitted = true;
+    private bool _fitPending;
+    private Point? _panLast;
+
+    private void OnViewModelPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(CollageViewModel.PreviewScale) or nameof(CollageViewModel.ClipsImages))
+        {
+            ScheduleFit();
+        }
+    }
+
+    /// <summary>
+    /// Fit the view again once the collage is arranged, not while an image is dragged: the view would move under the mouse
+    /// </summary>
+    private void ScheduleFit()
+    {
+        if (!_viewFitted)
+        {
+            UpdateViewZoomText();
+            return;
+        }
+
+        if (_fitPending || Mouse.LeftButton == MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        _fitPending = true;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _fitPending = false;
+            if (_viewFitted)
+            {
+                FitView();
+            }
+        }));
+    }
+
+    /// <summary>
+    /// Show the whole collage; with "grow to fit" also the images over its edge
+    /// </summary>
+    private void FitView()
+    {
+        double width = _viewModel.PreviewWidth;
+        double height = _viewModel.PreviewHeight;
+        var bounds = new Rect(0, 0, width, height);
+        if (!_viewModel.ClipsImages)
+        {
+            foreach (var cell in _viewModel.Cells)
+            {
+                var rect = new Rect(cell.Left, cell.Top, cell.Width, cell.Height);
+                var turn = new RotateTransform(cell.Angle, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+                bounds.Union(turn.TransformBounds(rect));
+            }
+        }
+
+        var matrix = Matrix.Identity;
+        var padding = PreviewArea.Padding;
+        var border = PreviewArea.BorderThickness;
+        double availableWidth = PreviewArea.ActualWidth - padding.Left - padding.Right - border.Left - border.Right;
+        double availableHeight = PreviewArea.ActualHeight - padding.Top - padding.Bottom - border.Top - border.Bottom;
+        if (bounds != new Rect(0, 0, width, height) && bounds.Width > 0 && bounds.Height > 0 && availableWidth > 0 && availableHeight > 0)
+        {
+            double scale = Math.Min(1, Math.Min(availableWidth / bounds.Width, availableHeight / bounds.Height));
+            matrix.Translate(-(bounds.X + bounds.Width / 2), -(bounds.Y + bounds.Height / 2));
+            matrix.Scale(scale, scale);
+            matrix.Translate(width / 2, height / 2);
+        }
+
+        SetView(matrix, true);
+    }
+
+    /// <param name="factor">larger than 1 zooms in</param>
+    /// <param name="around">the point which stays where it is, in the collage; null for the middle of what is shown</param>
+    private void ZoomView(double factor, Point? around)
+    {
+        var matrix = ViewTransform.Matrix;
+        double zoom = matrix.M11 > 0 ? matrix.M11 : 1;
+        factor = Math.Max(MinViewZoom / zoom, Math.Min(MaxViewZoom / zoom, factor));
+        var center = around ?? PreviewArea.TranslatePoint(new Point(PreviewArea.ActualWidth / 2, PreviewArea.ActualHeight / 2), CollageView);
+        var scale = Matrix.Identity;
+        scale.ScaleAt(factor, factor, center.X, center.Y);
+        SetView(scale * matrix, false);
+    }
+
+    private void SetView(Matrix matrix, bool fitted)
+    {
+        _viewFitted = fitted;
+        ViewTransform.Matrix = matrix;
+        UpdateViewZoomText();
+    }
+
+    /// <summary>
+    /// The zoom compared to the pixels of the collage, 100 % shows it in its own size
+    /// </summary>
+    private void UpdateViewZoomText() =>
+        ViewZoomText.Text = string.Format(CultureInfo.CurrentCulture, CollageTexts.Percent, Math.Round(ViewTransform.Matrix.M11 * _viewModel.PreviewScale * 100));
+
+    private void ViewZoomIn_Click(object sender, RoutedEventArgs e) => ZoomView(ViewZoomStep, null);
+
+    private void ViewZoomOut_Click(object sender, RoutedEventArgs e) => ZoomView(1 / ViewZoomStep, null);
+
+    private void ViewFit_Click(object sender, RoutedEventArgs e) => FitView();
+
+    /// <summary>
+    /// Ctrl+wheel zooms the view, the point under the mouse stays there
+    /// </summary>
+    private void PreviewArea_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        ZoomView(e.Delta > 0 ? ViewZoomStep : 1 / ViewZoomStep, e.GetPosition(CollageView));
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// The middle mouse button, or the left one beside the collage, moves the view
+    /// </summary>
+    private void PreviewArea_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle || (e.ChangedButton == MouseButton.Left && ReferenceEquals(e.OriginalSource, PreviewArea)))
+        {
+            _panLast = e.GetPosition(PreviewArea);
+            PreviewArea.CaptureMouse();
+            PreviewArea.Cursor = Cursors.SizeAll;
+            e.Handled = true;
+        }
+    }
+
+    private void PreviewArea_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_panLast is not { } last)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(PreviewArea);
+        var matrix = ViewTransform.Matrix;
+        matrix.Translate(position.X - last.X, position.Y - last.Y);
+        _panLast = position;
+        SetView(matrix, false);
+        e.Handled = true;
+    }
+
+    private void PreviewArea_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_panLast != null)
+        {
+            PreviewArea.ReleaseMouseCapture();
+            e.Handled = true;
+        }
+        else if (e.ChangedButton == MouseButton.Left)
+        {
+            // A dragged image can have grown the collage
+            ScheduleFit();
+        }
+    }
+
+    private void PreviewArea_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        _panLast = null;
+        PreviewArea.Cursor = null;
     }
 
     #endregion
@@ -681,11 +875,22 @@ public partial class CollageWindow : Window
     /// <summary>
     /// The shapes the images can be arranged into, in a menu under the button
     /// </summary>
-    private void ArrangeInShape_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Free layout: start from another layout, or put the images into a shape
+    /// </summary>
+    private void Arrange_Click(object sender, RoutedEventArgs e)
     {
         var texts = CollageTexts;
         var menu = ThemedMenu.CreateContextMenu();
         AddMenuItem(menu, texts.ArrangeGrid, true, () => _viewModel.ArrangeInShape(null));
+        var layouts = ThemedMenu.CreateItem(texts.ArrangeLikeLayout);
+        foreach (var layout in _viewModel.Layouts.Where(layout => !layout.IsFreeform))
+        {
+            var id = layout.Id;
+            layouts.Items.Add(ThemedMenu.CreateItem(layout.Name, null, () => _viewModel.ArrangeLikeLayout(id)));
+        }
+
+        menu.Items.Add(layouts);
         menu.Items.Add(ThemedMenu.CreateSeparator());
         foreach (var shape in _viewModel.Shapes)
         {
@@ -1353,15 +1558,16 @@ public partial class CollageWindow : Window
     #region saving and opening collages, saving images
 
     /// <summary>
-    /// Save as: the image formats of Greenshot, the layout (JSON) or the collage with its images (zip)
+    /// Save as: the image formats of Greenshot, the template (.gsct) or the collage with its images (.gscz)
     /// </summary>
     /// <param name="collage">the collage with images is chosen in the dialog</param>
     /// <returns>true when it was saved</returns>
     private async Task<bool> SaveAsAsync(bool collage)
     {
         var texts = CollageTexts;
-        var dialog = new SaveImageFileDialog(new CaptureDetails { Title = texts.Title, DateTime = DateTime.Now });
-        dialog.AddFileType(texts.LayoutFile, CollageFile.LayoutExtension);
+        var details = new CaptureDetails { Title = texts.Title, DateTime = DateTime.Now };
+        var dialog = new SaveImageFileDialog(details, suggestedPath: SuggestedPath(_viewModel.FileNameTemplate, details));
+        dialog.AddFileType(texts.TemplateFile, CollageFile.TemplateExtension);
         dialog.AddFileType(texts.CollageFile, CollageFile.CollageExtension);
         if (collage)
         {
@@ -1378,9 +1584,9 @@ public partial class CollageWindow : Window
         string name = System.IO.Path.GetFileName(path);
         try
         {
-            if (format == null && string.Equals(System.IO.Path.GetExtension(path), CollageFile.LayoutExtension, StringComparison.OrdinalIgnoreCase))
+            if (format == null && string.Equals(System.IO.Path.GetExtension(path), CollageFile.TemplateExtension, StringComparison.OrdinalIgnoreCase))
             {
-                CollageFile.SaveLayout(path, _viewModel.CaptureState());
+                CollageFile.SaveTemplate(path, _viewModel.CaptureState());
             }
             else if (format == null)
             {
@@ -1400,6 +1606,44 @@ public partial class CollageWindow : Window
 
         _viewModel.StatusText = string.Format(texts.Saved, path);
         return true;
+    }
+
+    /// <summary>
+    /// The file Save as suggests with the file name template of the collage: in the folder Greenshot last saved to (a template with a
+    /// sub folder: in the storage location), with the extension of the default format
+    /// </summary>
+    /// <returns>null for the file name pattern of Greenshot</returns>
+    private static string SuggestedPath(string template, ICaptureDetails details)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            return null;
+        }
+
+        try
+        {
+            var core = Dapplo.Ini.IniConfigRegistry.GetSection<ICoreConfiguration>();
+            var scope = Greenshot.Base.Expressions.VariableScope.ForCapture(details);
+            string folder = Greenshot.Base.Expressions.OutputTemplates.RenderFolder(core?.OutputDirectory, scope, out _);
+            scope.TargetFolder = folder;
+            scope.Preview = true;
+            string extension = Greenshot.Base.Core.FileFormat.FileFormatRegistry.GetPreferredExtensionWithDot(core?.OutputFileFormat);
+            string name = Greenshot.Base.Expressions.OutputTemplates.RenderFileName(template, extension, scope).Name;
+            if (System.IO.Path.IsPathRooted(name))
+            {
+                return name;
+            }
+
+            string lastFolder = string.IsNullOrEmpty(core?.OutputFileAsFullpath) ? null : System.IO.Path.GetDirectoryName(core.OutputFileAsFullpath);
+            bool inSubFolder = !string.IsNullOrEmpty(System.IO.Path.GetDirectoryName(name));
+            string baseFolder = !inSubFolder && System.IO.Directory.Exists(lastFolder) ? lastFolder : folder;
+            return string.IsNullOrEmpty(baseFolder) ? name : System.IO.Path.Combine(baseFolder, name);
+        }
+        catch (Exception ex) when (ex is ArgumentException or System.IO.IOException or NotSupportedException)
+        {
+            Log.Warn($"The collage file name template '{template}' can't be used, the file name pattern of Greenshot is used", ex);
+            return null;
+        }
     }
 
     /// <summary>
@@ -1464,8 +1708,8 @@ public partial class CollageWindow : Window
     private void Open_Click(object sender, RoutedEventArgs e)
     {
         var texts = CollageTexts;
-        string patterns = $"*{CollageFile.CollageExtension};*{CollageFile.LayoutExtension}";
-        string filter = $"{texts.CollageFile} / {texts.LayoutFile} ({patterns})|{patterns}|{texts.CollageFile} (*{CollageFile.CollageExtension})|*{CollageFile.CollageExtension}|{texts.LayoutFile} (*{CollageFile.LayoutExtension})|*{CollageFile.LayoutExtension}";
+        string patterns = $"*{CollageFile.CollageExtension};*{CollageFile.TemplateExtension}";
+        string filter = $"{texts.CollageFile} / {texts.TemplateFile} ({patterns})|{patterns}|{texts.CollageFile} (*{CollageFile.CollageExtension})|*{CollageFile.CollageExtension}|{texts.TemplateFile} (*{CollageFile.TemplateExtension})|*{CollageFile.TemplateExtension}";
         string path = FileDialogs.PickFileToOpen(this, filter, texts.OpenTitle);
         if (path != null)
         {
@@ -1474,7 +1718,12 @@ public partial class CollageWindow : Window
     }
 
     /// <summary>
-    /// A collage (zip) replaces what is in the window, a layout (JSON) keeps the images; both can be undone
+    /// A collage or template file which was opened outside the window, e.g. with a double click
+    /// </summary>
+    internal void OpenFile(string path) => AsyncCommand.Run(() => OpenCollageAsync(path), "Open a collage");
+
+    /// <summary>
+    /// A collage (.gscz) replaces what is in the window, a template (.gsct) keeps the images; both can be undone
     /// </summary>
     private async Task OpenCollageAsync(string path)
     {

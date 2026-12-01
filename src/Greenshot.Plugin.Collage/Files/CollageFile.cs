@@ -38,8 +38,9 @@ using MediaColor = System.Windows.Media.Color;
 namespace Greenshot.Plugin.Collage.Files;
 
 /// <summary>
-/// The collage in a file: the layout (".json": layout, size, look and the shape, effect and border of every placeholder) or the whole
-/// collage (".zip": the same JSON with the images, the zoom, move and rotation of every image and the background, plus the image files).
+/// The collage in a file: a template (".gsct", JSON: layout, size, look and the shape, effect and border of every placeholder) or the whole
+/// collage (".gscz", a zip: the same JSON with the images, the zoom, move and rotation of every image and the background, plus the image
+/// files).
 /// Opening the zip brings the collage back as it was.
 /// </summary>
 internal static class CollageFile
@@ -48,9 +49,15 @@ internal static class CollageFile
 
     public const int Version = 1;
 
-    public const string LayoutExtension = ".json";
+    /// <summary>
+    /// A Greenshot collage template: the layout and the look as JSON, without images
+    /// </summary>
+    public const string TemplateExtension = ".gsct";
 
-    public const string CollageExtension = ".zip";
+    /// <summary>
+    /// A Greenshot collage with its images: a zip
+    /// </summary>
+    public const string CollageExtension = ".gscz";
 
     /// <summary>
     /// The JSON in the zip
@@ -74,10 +81,10 @@ internal static class CollageFile
     };
 
     /// <summary>
-    /// A layout or a collage file
+    /// A template or a collage file
     /// </summary>
     public static bool IsCollageFile(string path) =>
-        string.Equals(Path.GetExtension(path), LayoutExtension, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Path.GetExtension(path), TemplateExtension, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(Path.GetExtension(path), CollageExtension, StringComparison.OrdinalIgnoreCase);
 
     #region writing
@@ -87,7 +94,7 @@ internal static class CollageFile
     /// </summary>
     public static string LayoutJson(CollageState state) => JsonSerializer.Serialize(ToDocument(state, null), Options);
 
-    public static void SaveLayout(string path, CollageState state) => File.WriteAllText(path, LayoutJson(state), new UTF8Encoding(false));
+    public static void SaveTemplate(string path, CollageState state) => File.WriteAllText(path, LayoutJson(state), new UTF8Encoding(false));
 
     /// <summary>
     /// The collage as zip: the JSON with the links to the image files, and the image files. Thread safe, the images are frozen.
@@ -290,18 +297,42 @@ internal static class CollageFile
     #region reading
 
     /// <summary>
-    /// Read a layout (".json") or a collage (".zip"); the images of a collage are read too. Thread safe.
+    /// Read a template or a collage; the images of a collage are read too. A collage is known by what is in the file (a zip), not by
+    /// its extension. Thread safe.
     /// </summary>
-    /// <exception cref="InvalidDataException">the file isn't a collage or layout of Greenshot</exception>
+    /// <exception cref="InvalidDataException">the file isn't a collage or template of Greenshot</exception>
     public static CollageFileContent Open(string path)
     {
-        if (string.Equals(Path.GetExtension(path), CollageExtension, StringComparison.OrdinalIgnoreCase))
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (IsZip(stream))
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             return ReadCollage(stream, path);
         }
 
-        return new CollageFileContent(Parse(File.ReadAllText(path)), Array.Empty<CollageImageData>());
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return new CollageFileContent(Parse(reader.ReadToEnd()), Array.Empty<CollageImageData>());
+    }
+
+    /// <summary>
+    /// The stream starts with the signature of a zip ("PK" 3 4); it is at its start again afterwards
+    /// </summary>
+    private static bool IsZip(Stream stream)
+    {
+        var start = new byte[4];
+        int read = 0;
+        while (read < start.Length)
+        {
+            int count = stream.Read(start, read, start.Length - read);
+            if (count == 0)
+            {
+                break;
+            }
+
+            read += count;
+        }
+
+        stream.Position = 0;
+        return read == 4 && start[0] == (byte)'P' && start[1] == (byte)'K' && start[2] == 3 && start[3] == 4;
     }
 
     public static CollageFileContent ReadCollage(Stream stream, string path)

@@ -33,6 +33,7 @@ using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Threading;
 using Greenshot.Plugin.Collage.Destinations;
+using Greenshot.Plugin.Collage.Files;
 using Greenshot.Plugin.Collage.Rendering;
 using Greenshot.Plugin.Collage.ViewModels;
 using Greenshot.Plugin.Collage.Views;
@@ -45,7 +46,7 @@ namespace Greenshot.Plugin.Collage;
 /// Opened from the tray menu, captures come with the destination "Add to collage". A beta feature: without "beta tester" nothing is shown.
 /// See docs/vNext/collage.md.
 /// </summary>
-public sealed class CollagePlugin : IGreenshotPlugin
+public sealed class CollagePlugin : IGreenshotPlugin, IConfigurablePlugin
 {
     private static readonly ILog Log = LogManager.GetLogger(typeof(CollagePlugin));
     private ICollageConfiguration _configuration;
@@ -69,8 +70,16 @@ public sealed class CollagePlugin : IGreenshotPlugin
         services.AddConfiguration(section);
         _configuration = section;
         services.AddService<IIconProvider>(new CollageIconProvider());
+        services.AddSettingsView<ICollageConfiguration>(configuration => new CollageSettingsView(configuration));
         services.AddServices<IDestination>(() => IsEnabled ? new IDestination[] { new CollageDestination(this) } : Array.Empty<IDestination>());
+        // A double click on a .gscz or .gsct file opens it in the collage window
+        services.AddServices<IFileOpener>(() => IsEnabled ? new IFileOpener[] { new CollageFileOpener(this) } : Array.Empty<IFileOpener>());
     }
+
+    /// <summary>
+    /// The settings of the [Collage] section on the Plugins page; the look is changed in the collage window
+    /// </summary>
+    public object CreateSettingsViewModel(IServiceProvider services) => _configuration;
 
     public Task StartAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
@@ -127,6 +136,11 @@ public sealed class CollagePlugin : IGreenshotPlugin
     /// </summary>
     internal Task AddImagesAsync(IReadOnlyList<CollageImageData> images, CancellationToken cancellationToken = default) =>
         UiDispatcher.Current.RunOnUiAsync(() => EnsureWindow().AddImages(images), cancellationToken);
+
+    /// <summary>
+    /// On the UI thread: open a collage or template file in the window
+    /// </summary>
+    internal void OpenFile(string path) => EnsureWindow().OpenFile(path);
 
     /// <summary>
     /// On the UI thread: the window, brought to the front

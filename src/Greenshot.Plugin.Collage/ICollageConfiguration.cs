@@ -27,7 +27,8 @@ using Dapplo.Ini.Interfaces;
 namespace Greenshot.Plugin.Collage;
 
 /// <summary>
-/// How the collage looks, changed in the collage window and kept for the next collage
+/// How the collage looks, changed in the collage window and kept for the next collage, and the file name of Save as (on the Plugins
+/// page of the settings)
 /// </summary>
 [IniSection("Collage")]
 [Description("Greenshot collage plugin configuration (beta)")]
@@ -88,4 +89,8 @@ public interface ICollageConfiguration : IIniSection
     [Description("Free layout: True makes the collage as large as needed for all images, images over the edge are cut otherwise; a background image keeps the size of the collage")]
     [DefaultValue(false)]
     bool GrowToFit { get; set; }
+
+    [Description("The file name Save as suggests for a collage, a template like the file name pattern of Greenshot, e.g. ${payload.time:yyyy-MM-dd HH_mm_ss}-${payload.title} (the title is Collage); empty for the file name pattern of Greenshot")]
+    [DefaultValue("")]
+    string FileNameTemplate { get; set; }
 }

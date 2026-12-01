@@ -398,6 +398,33 @@ namespace Greenshot.Tests.Collage
             Assert.Equal(scattered, viewModel.Cells.Select(cell => cell.Rect));
         }
             [Fact]
+        public void Freeform_ArrangeLikeALayout_PutsEveryImageIntoAPlaceholderOfIt_AsOneUndoStep()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+            viewModel.AddImages(Enumerable.Range(0, 4).Select(i => Image($"image{i}", 40, 30)));
+            var scattered = viewModel.Cells.Select(cell => cell.Rect).ToList();
+
+            viewModel.ArrangeLikeLayout("grid_2x2");
+
+            Assert.True(viewModel.IsFreeform);
+            Assert.All(viewModel.Cells, cell => Assert.Equal(0, cell.Angle));
+            var rects = viewModel.Cells.Select(cell => cell.Rect).ToList();
+            // Four images side by side, none over another
+            for (int i = 0; i < rects.Count; i++)
+            {
+                for (int j = i + 1; j < rects.Count; j++)
+                {
+                    var overlap = Rect.Intersect(new Rect(rects[i].X, rects[i].Y, rects[i].Width, rects[i].Height), new Rect(rects[j].X, rects[j].Y, rects[j].Width, rects[j].Height));
+                    Assert.True(overlap.IsEmpty || overlap.Width * overlap.Height < 4, $"{rects[i]} and {rects[j]} overlap");
+                }
+            }
+
+            viewModel.Undo();
+            Assert.Equal(scattered, viewModel.Cells.Select(cell => cell.Rect));
+        }
+
+            [Fact]
         public void Freeform_GrowToFit_MakesRoomForImagesOverTheEdge_TheBackgroundKeepsTheSize()
         {
             var viewModel = CreateViewModel(out var configuration);

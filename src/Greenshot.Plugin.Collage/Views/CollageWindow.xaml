@@ -17,6 +17,14 @@
                 <ResourceDictionary Source="/Greenshot.Base;component/Wpf/Styles/GreenshotStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+            <!-- The zoom of the view: small icon buttons, named by their tooltip -->
+            <Style x:Key="ViewButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                <Setter Property="Padding" Value="6,3"/>
+                <Setter Property="Margin" Value="1,0"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.Name)}"/>
+            </Style>
             <!-- The x on an image: removes it (from the list, or from its placeholder); the keyboard has Delete, so it is no tab stop -->
             <Style x:Key="RemoveImageButtonStyle" TargetType="Button">
                 <Setter Property="Tag" Value="RemoveButton"/>
@@ -206,9 +214,16 @@
                     <!-- The collage: the placeholders of the layout -->
                     <Border x:Name="PreviewArea" Grid.Row="3" Margin="0,10,0,0" Padding="8" SizeChanged="PreviewArea_SizeChanged" ClipToBounds="True"
                             Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}"
-                            BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
-                        <Grid Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Background="{Binding BackgroundBrush}" ClipToBounds="{Binding ClipsImages}">
+                            BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1"
+                            PreviewMouseWheel="PreviewArea_PreviewMouseWheel" PreviewMouseDown="PreviewArea_PreviewMouseDown"
+                            PreviewMouseMove="PreviewArea_PreviewMouseMove" PreviewMouseUp="PreviewArea_PreviewMouseUp" LostMouseCapture="PreviewArea_LostMouseCapture">
+                      <Grid>
+                        <!-- Zoomed and moved by the view (Ctrl+wheel, middle mouse button), which doesn't change the collage -->
+                        <Grid x:Name="CollageView" Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Background="{Binding BackgroundBrush}" ClipToBounds="{Binding ClipsImages}" RenderTransformOrigin="0,0">
+                            <Grid.RenderTransform>
+                                <MatrixTransform x:Name="ViewTransform"/>
+                            </Grid.RenderTransform>
                             <!-- The background image covers the collage, cut at two sides like in the result -->
                             <Image Source="{Binding BackgroundPreview}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
@@ -414,6 +429,22 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </Grid>
+                        <!-- Zoom of the view -->
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="4" Padding="2" Opacity="0.9"
+                                Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"
+                                BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource ViewButtonStyle}" Content="&#xE71F;" Click="ViewZoomOut_Click"
+                                        AutomationProperties.Name="{wpf:Text Collage.ViewZoomOut}"/>
+                                <TextBlock x:Name="ViewZoomText" MinWidth="44" TextAlignment="Center" VerticalAlignment="Center" Margin="2,0"
+                                           ToolTip="{wpf:Text Collage.ViewPanHint}"/>
+                                <Button Style="{StaticResource ViewButtonStyle}" Content="&#xE8A3;" Click="ViewZoomIn_Click"
+                                        AutomationProperties.Name="{wpf:Text Collage.ViewZoomIn}"/>
+                                <Button Style="{StaticResource ViewButtonStyle}" Content="&#xE9A6;" Click="ViewFit_Click"
+                                        AutomationProperties.Name="{wpf:Text Collage.ViewFit}"/>
+                            </StackPanel>
+                        </Border>
+                      </Grid>
                     </Border>
 
                     <ProgressBar Grid.Row="4" VerticalAlignment="Top" Height="4" Margin="0,2,0,0" Minimum="0" Maximum="100" Value="{Binding LoadingProgress, Mode=OneWay}"
@@ -501,8 +532,8 @@
                                             Visibility="{Binding SelectedLayout.IsSmart, Converter={StaticResource BooleanToVisibility}}"/>
                                     <TextBlock Text="{wpf:Text Collage.FreeformHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
                                                Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
-                                    <Button Content="{wpf:Text Collage.ArrangeInShape}" ToolTip="{wpf:Text Collage.ArrangeInShapeTooltip}" Style="{StaticResource SecondaryButtonStyle}"
-                                            HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="ArrangeInShape_Click"
+                                    <Button Content="{wpf:Text Collage.Arrange}" ToolTip="{wpf:Text Collage.ArrangeTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                            HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="Arrange_Click"
                                             Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
                                 </StackPanel>
                             </Border>

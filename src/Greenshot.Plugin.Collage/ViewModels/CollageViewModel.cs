@@ -86,6 +86,16 @@ public sealed class CollageViewModel : ObservableObject
             OnPropertyChanged(nameof(HasImagesNotKept));
             OnPropertyChanged(nameof(HasNoImages));
             OnPropertyChanged(nameof(ShowNoImagesHint));
+            // Once after many images were added or restored
+            if (!_tilesPending)
+            {
+                _tilesPending = true;
+                _ = _dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+                {
+                    _tilesPending = false;
+                    UpdateLayoutTiles();
+                }));
+            }
         };
         PendingImages.CollectionChanged += OnPendingImagesChanged;
         Texts.Get<ICollageLanguage>().PropertyChanged += OnLanguageChanged;
@@ -342,6 +352,7 @@ public sealed class CollageViewModel : ObservableObject
         OnPropertyChanged(nameof(PreviewTitleHeight));
         OnPropertyChanged(nameof(PreviewTitleFontSize));
         OnPropertyChanged(nameof(TitleBrush));
+        UpdateLayoutTiles();
     }
 
     public bool HasTitle => CollageText.HasText(_title);
@@ -540,6 +551,11 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// The preview cuts the images at the edge of the collage: not when the free layout grows to fit them
     /// </summary>
+    /// <summary>
+    /// The file name Save as suggests, empty for the file name pattern of Greenshot
+    /// </summary>
+    internal string FileNameTemplate => _configuration.FileNameTemplate;
+
     public bool ClipsImages => !(IsFreeform && _configuration.GrowToFit);
 
     public int CornerRadius
@@ -1579,6 +1595,34 @@ public sealed class CollageViewModel : ObservableObject
         ArrangeCells();
     }
 
+    /// <summary>
+    /// Free layout: put the images where the placeholders of another layout are, as a start to move them from. Every image fills its
+    /// placeholder in its own shape, untilted; images the layout has no placeholder for stay where they are.
+    /// </summary>
+    /// <param name="layoutId">the layout, not the free one</param>
+    internal void ArrangeLikeLayout(string layoutId)
+    {
+        if (!IsFreeform || Cells.Count == 0 || string.Equals(layoutId, CollageLayouts.FreeformId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var area = FreeformArea();
+        var ratios = ImageRatios();
+        var rects = string.Equals(layoutId, CollageLayouts.SmartId, StringComparison.OrdinalIgnoreCase)
+            ? CollageSmartLayout.Calculate(ratios, area.Width, area.Height, 0, Spacing)
+            : CollageGeometry.Calculate(CollageLayouts.Get(layoutId, Cells.Count), area.Width, area.Height, 0, Spacing);
+        RecordUndo();
+        var frames = CollageFrame.All(_frames, Cells.Count, area.Width, area.Height);
+        _frames.Clear();
+        for (int i = 0; i < Cells.Count; i++)
+        {
+            _frames.Add(i < rects.Count ? CollageFrame.Fitting(rects[i], ratios[i], area) : frames[i]);
+        }
+
+        ArrangeCells();
+    }
+
     private static void MoveItem<T>(List<T> list, int from, int to)
     {
         int count = Math.Max(from, to) + 1;
@@ -1745,7 +1789,6 @@ public sealed class CollageViewModel : ObservableObject
         {
             // Another image can need larger placeholders, or placeholders of another shape
             ArrangeCells();
-            UpdateLayoutTiles();
         }
 
         OnPropertyChanged(nameof(HasSelectedImage));
@@ -1760,12 +1803,30 @@ public sealed class CollageViewModel : ObservableObject
         UpdateSteps();
     }
 
+    private string _tilesKey;
+    private bool _tilesPending;
+
+    /// <summary>
+    /// Draw the layouts to choose from. They have the shape of the size which is set and use the images (not the placeholders of the
+    /// layout which is chosen), so they don't change when another layout is chosen.
+    /// </summary>
     private void UpdateLayoutTiles()
     {
-        var ratios = ImageRatios();
+        var ratios = Images
+            .Where(image => !ReferenceEquals(image, _backgroundImage))
+            .Select(image => image.Data.Image.PixelWidth / (double)Math.Max(1, image.Data.Image.PixelHeight))
+            .ToList();
+        double aspectRatio = ClampSide(_configuration.Width) / (double)ClampSide(_configuration.Height);
+        string key = FormattableString.Invariant($"{aspectRatio:R} {string.Join(",", ratios.Select(ratio => ratio.ToString("R", CultureInfo.InvariantCulture)))}");
+        if (key == _tilesKey)
+        {
+            return;
+        }
+
+        _tilesKey = key;
         foreach (var layout in Layouts)
         {
-            layout.UpdateTiles(LayoutImageCount, CollageWidth / (double)CollageHeight, ratios);
+            layout.UpdateTiles(ratios.Count, aspectRatio, ratios);
         }
     }
 

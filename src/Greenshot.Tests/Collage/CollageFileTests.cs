@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -144,6 +145,31 @@ namespace Greenshot.Tests.Collage
         {
             Assert.Equal(expected, CollageFile.SafeName(name));
         }
+            [Fact]
+        public void Open_KnowsACollageAndATemplateByWhatIsInTheFile()
+        {
+            var original = CreateViewModel("grid_2x2");
+            original.AddImages(new[] { Image("a", 40, 30, 10) });
+            string folder = Path.Combine(Path.GetTempPath(), "greenshot-collage-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string collage = Path.Combine(folder, "collage" + CollageFile.CollageExtension);
+                string template = Path.Combine(folder, "template" + CollageFile.TemplateExtension);
+                CollageFile.SaveCollage(collage, original.CaptureState());
+                CollageFile.SaveTemplate(template, original.CaptureState());
+
+                Assert.True(CollageFile.IsCollageFile(collage));
+                Assert.True(CollageFile.IsCollageFile(template));
+                Assert.Single(CollageFile.Open(collage).Images);
+                Assert.Empty(CollageFile.Open(template).Images);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
             [Fact]
         public void Freeform_FramesAreSaved_AndOpenedAgain()
         {

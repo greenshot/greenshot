@@ -41,14 +41,25 @@ public readonly struct CollageFrame : IEquatable<CollageFrame>
     /// </summary>
     public const double MaxSize = 2;
 
-    /// <param name="centerX">the center from the left edge of the area, 0 to 1</param>
-    /// <param name="centerY">the center from the top edge of the area, 0 to 1</param>
+    /// <summary>
+    /// How far the center can be left of or above the area: an image can be moved off the collage, mostly to be cut off at the edge,
+    /// but it can't get lost
+    /// </summary>
+    public const double MinCenter = -0.5;
+
+    /// <summary>
+    /// How far the center can be right of or below the area
+    /// </summary>
+    public const double MaxCenter = 1.5;
+
+    /// <param name="centerX">the center from the left edge of the area, 0 to 1 inside it</param>
+    /// <param name="centerY">the center from the top edge of the area, 0 to 1 inside it</param>
     /// <param name="size">the longer side of the image compared to the shorter side of the area</param>
     /// <param name="angle">tilted clockwise, in degrees</param>
     public CollageFrame(double centerX, double centerY, double size, double angle)
     {
-        CenterX = Clamp(centerX, 0, 1, 0.5);
-        CenterY = Clamp(centerY, 0, 1, 0.5);
+        CenterX = Clamp(centerX, MinCenter, MaxCenter, 0.5);
+        CenterY = Clamp(centerY, MinCenter, MaxCenter, 0.5);
         Size = Clamp(size, MinSize, MaxSize, 0.5);
         Angle = NormalizeAngle(angle);
     }
@@ -118,6 +129,27 @@ public readonly struct CollageFrame : IEquatable<CollageFrame>
     public CollageFrame WithSize(double size) => new(CenterX, CenterY, size, Angle);
 
     public CollageFrame WithAngle(double angle) => new(CenterX, CenterY, Size, angle);
+
+    /// <summary>
+    /// The untilted frame of an image which fills a rectangle in its own shape, centered
+    /// </summary>
+    /// <param name="rect">the rectangle, in the area of the images (from its top left corner)</param>
+    /// <param name="ratio">width / height of the image (turned), 1 for an empty placeholder</param>
+    /// <param name="area">the area of the images in pixels of the collage</param>
+    public static CollageFrame Fitting(Int32Rect rect, double ratio, Int32Rect area)
+    {
+        if (double.IsNaN(ratio) || ratio <= 0)
+        {
+            ratio = 1;
+        }
+
+        double width = Math.Min(rect.Width, rect.Height * ratio);
+        double height = width / ratio;
+        double shorter = Math.Max(1, Math.Min(area.Width, area.Height));
+        double centerX = (rect.X + rect.Width / 2d) / Math.Max(1, area.Width);
+        double centerY = (rect.Y + rect.Height / 2d) / Math.Max(1, area.Height);
+        return new CollageFrame(centerX, centerY, Math.Max(width, height) / shorter, 0);
+    }
 
     // A slight tilt for every image, alternating, like photos thrown on a table
     private static readonly double[] Tilts = { -6, 5, -3, 7, -5, 4, -7, 3, -4, 6 };

@@ -232,12 +232,37 @@ namespace Greenshot.Tests.Collage
         {
             var frame = new CollageFrame(-1, 3, 100, 540);
 
-            Assert.Equal(0, frame.CenterX);
-            Assert.Equal(1, frame.CenterY);
+            Assert.Equal(CollageFrame.MinCenter, frame.CenterX);
+            Assert.Equal(CollageFrame.MaxCenter, frame.CenterY);
             Assert.Equal(CollageFrame.MaxSize, frame.Size);
             Assert.Equal(180, frame.Angle);
             Assert.Equal(-90, CollageFrame.NormalizeAngle(270));
             Assert.Equal(0.5, new CollageFrame(double.NaN, 0.5, 0.5, 0).CenterX);
+        }
+
+        [Fact]
+        public void Frame_CanBeMovedOffTheCollage()
+        {
+            var area = new Int32Rect(0, 0, 400, 200);
+
+            var moved = new CollageFrame(0.9, 0.5, 0.5, 0).MovedBy(new Vector(100, 0), area);
+
+            Assert.Equal(1.15, moved.CenterX, 6);
+            Assert.True(moved.ToRect(1, area).X > area.Width, "the image is off the collage");
+        }
+
+        [Fact]
+        public void Frame_FittingARectangle_FillsItInTheShapeOfTheImage()
+        {
+            var area = new Int32Rect(10, 20, 400, 200);
+            var rect = new Int32Rect(200, 0, 200, 100);
+
+            var wide = CollageFrame.Fitting(rect, 4, area);
+            var tall = CollageFrame.Fitting(rect, 0.5, area);
+
+            Assert.Equal(new Int32Rect(210, 45, 200, 50), wide.ToRect(4, area));
+            Assert.Equal(new Int32Rect(285, 20, 50, 100), tall.ToRect(0.5, area));
+            Assert.Equal(0, wide.Angle);
         }
 
         [Fact]

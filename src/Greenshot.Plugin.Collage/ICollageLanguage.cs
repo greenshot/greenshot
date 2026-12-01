@@ -643,14 +643,9 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string SavedImages { get; }
 
     /// <summary>
-    /// Save the collage as an image, its layout as JSON, or the whole collage with its images as a zip which can be opened again
+    /// Save the collage as an image, as a template (.gsct: layout and look without images), or the whole collage with its images (.gscz) which can be opened again
     /// </summary>
     string SaveTooltip { get; }
-
-    /// <summary>
-    /// Collage layout
-    /// </summary>
-    string LayoutFile { get; }
 
     /// <summary>
     /// Collage with images
@@ -673,12 +668,12 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Open { get; }
 
     /// <summary>
-    /// Open a saved collage (zip) or layout (JSON)
+    /// Open a saved collage (.gscz) or template (.gsct)
     /// </summary>
     string OpenTooltip { get; }
 
     /// <summary>
-    /// Open a collage or layout
+    /// Open a collage or template
     /// </summary>
     string OpenTitle { get; }
 
@@ -863,16 +858,6 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string TiltHandle { get; }
 
     /// <summary>
-    /// Arrange in a shape...
-    /// </summary>
-    string ArrangeInShape { get; }
-
-    /// <summary>
-    /// Put all images into a shape, e.g. a heart or a star; the images can be moved afterwards
-    /// </summary>
-    string ArrangeInShapeTooltip { get; }
-
-    /// <summary>
     /// Scattered, as at the start
     /// </summary>
     string ArrangeGrid { get; }
@@ -906,4 +891,59 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// How large the captions are, compared to the size which fits the image
     /// </summary>
     string CaptionSizeTooltip { get; }
+
+    /// <summary>
+    /// Collage template
+    /// </summary>
+    string TemplateFile { get; }
+
+    /// <summary>
+    /// Arrange...
+    /// </summary>
+    string Arrange { get; }
+
+    /// <summary>
+    /// Start from another layout, or put all images into a shape, e.g. a heart or a star; the images can be moved afterwards
+    /// </summary>
+    string ArrangeTooltip { get; }
+
+    /// <summary>
+    /// Like a layout
+    /// </summary>
+    string ArrangeLikeLayout { get; }
+
+    /// <summary>
+    /// Zoom in (Ctrl+plus or Ctrl+mouse wheel)
+    /// </summary>
+    string ViewZoomIn { get; }
+
+    /// <summary>
+    /// Zoom out (Ctrl+minus or Ctrl+mouse wheel)
+    /// </summary>
+    string ViewZoomOut { get; }
+
+    /// <summary>
+    /// Show the whole collage (Ctrl+0)
+    /// </summary>
+    string ViewFit { get; }
+
+    /// <summary>
+    /// The zoom of the view. Drag with the middle mouse button, or beside the collage, to move the view.
+    /// </summary>
+    string ViewPanHint { get; }
+
+    /// <summary>
+    /// File name for Save as:
+    /// </summary>
+    string SettingsFileName { get; }
+
+    /// <summary>
+    /// A template like the file name pattern on the Output page, the title is "Collage". Empty: the file name pattern of Greenshot.
+    /// </summary>
+    string SettingsFileNameHint { get; }
+
+    /// <summary>
+    /// Size, layout and look are set in the collage window and kept for the next collage.
+    /// </summary>
+    string SettingsLookHint { get; }
 }

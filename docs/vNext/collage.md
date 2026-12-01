@@ -22,10 +22,12 @@ The collage is only there for beta testers: in the settings, *Expert*, check *En
 - *Collage...* in the menu of the tray icon.
 - Send a capture to the destination **Add to collage**: from the destination picker, from the export menu of the editor, or
   as one of the destinations in the settings. The window opens when it isn't shown and the capture is added to it.
+- Open a saved collage (`.gscz`) or collage template (`.gsct`) with a double click: the installer registers both file types, the file
+  opens in the collage window.
 
 There is one collage window. Closing it discards the collage: save it (see *Save as...*) or open it in the editor first. When it has
 images which are only in the window (captures, pasted or dropped images), closing it asks first: *Save images...* into a folder,
-*Save collage...* as zip, *Close without saving* or *Cancel*.
+*Save collage...* (`.gscz`), *Close without saving* or *Cancel*.
 
 ### Collect the images
 
@@ -45,7 +47,7 @@ On an image in the row:
 - the **x** at the top right (or *Remove*, **Delete**) takes it out of the collage,
 - *Background*: it is the background image,
 - *Not saved*: it is only in this window (a capture, a pasted or dropped image). Its right click menu has *Save image as...*;
-  *Save images...* (next to *Add files...*, only shown then) saves all of them as PNG into a folder. Saving the collage as zip keeps
+  *Save images...* (next to *Add files...*, only shown then) saves all of them as PNG into a folder. Saving the collage (`.gscz`) keeps
   them too.
 
 The right click menu of an image (or **Shift+F10**) has *Use as background*, *Save image as...* and *Remove this image*.
@@ -103,13 +105,19 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   (tilt). *Bring to front* (**Page Up**) and *Send to back* (**Page Down**) put an image over or under the others. Where the images are
   is kept relative to the collage, so another size keeps the arrangement. No dividers and no 1:1 here; in the editor a tilted image is an
   element with its caption and step number on it.
-  *Arrange in a shape...* puts all images into a heart, a circle, a star, a diamond, a hexagon or tidy rows (*Rectangle*), upright and
-  as large as the shape allows: a few images go along the outline of the shape (the heart starts in its dip at the top), many fill it.
-  *Scattered, as at the start* brings back the starting grid. One undo step, the images can be moved afterwards.
+  Images can be moved over the edge of the collage, up to half the collage beyond it; without *Grow to fit all images* the part
+  outside is cut.
+  *Arrange...* is a start to move the images from, one undo step:
+  - *Like a layout*: every layout of the list (also *Smart*); every image fills one of its placeholders in its own shape, upright.
+    Images the layout has no placeholder for stay where they are.
+  - a shape: all images in a heart, a circle, a star, a diamond, a hexagon or tidy rows (*Rectangle*), upright and as large as the
+    shape allows: a few images go along the outline of the shape (the heart starts in its dip at the top), many fill it.
+  - *Scattered, as at the start* brings back the starting grid.
   To show another part of an image, zoom in with the wheel and drag it with **Ctrl** held down (or **Shift+arrow**).
   *Grow to fit all images* (under *Size*, instead of 1:1) makes the result as large as all images need, with the margin around them;
   otherwise images over the edge are cut. The background color fills the larger result, a background image and the title keep the
-  size and place of the collage (outside it is the background color). At most 10000 pixels.
+  size and place of the collage (outside it is the background color). At most 10000 pixels. The preview then shows the larger
+  result as well.
 - **Before and after**: two placeholders side by side, labeled *Before* and *After* (in the language of Greenshot). An own caption
   replaces the label; delete the caption to bring the label back.
 - **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
@@ -137,18 +145,34 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   *No background image* (or *Use as background* again) makes it a normal image again, removing the image removes the background.
   It belongs to this collage only and isn't kept in greenshot.ini.
 
-The layout, size and look are kept in greenshot.ini for the next collage.
+The layout, size and look are kept in greenshot.ini for the next collage. The drawings of the layouts have the shape of the size
+which is set and use the images of the collage, they don't change when another layout is chosen.
+
+### Zoom the view
+
+The preview fits into the window. **Ctrl+mouse wheel** zooms the view around the mouse, **Ctrl+plus** and **Ctrl+minus** around its
+middle, and the buttons at the bottom right of the preview do the same; they show the zoom compared to the pixels of the collage
+(100 % is its own size). Drag with the **middle mouse button**, or with the left one beside the collage, to move the view.
+*Show the whole collage* (**Ctrl+0**) fits it again, with *Grow to fit all images* also the images over the edge. The view changes
+nothing of the collage and is no undo step.
 
 ### What to do with it
 
 - **Open in editor**: the background is the capture, every image an element of its own, so you can still move, resize or annotate them;
   title, captions and step numbers are text elements.
 - **Save as...**: the file dialog of Greenshot with its image formats (the Greenshot format keeps every image as an element), plus
-  - *Collage layout* (`.json`): layout, size, look, and the shape, effect and border of every placeholder, without images,
-  - *Collage with images* (`.zip`): the same JSON with the images, which image is in which placeholder with its zoom, position and
-    rotation, and the background image, plus the image files (as they were read, captures as PNG).
-- **Open...** (at the top) or dropping a `.zip` or `.json` onto the window: a collage brings back everything as it was saved, a
-  layout keeps the images and their placeholders and takes the rest. Both can be undone.
+  - *Collage template* (`.gsct`, Greenshot collage template, JSON): layout, size, look, and the shape, effect and border of every
+    placeholder, without images,
+  - *Collage with images* (`.gscz`, Greenshot collage zip): the same JSON with the images, which image is in which placeholder with
+    its zoom, position and rotation, and the background image, plus the image files (as they were read, captures as PNG).
+
+  The suggested file name: the file name pattern of Greenshot (*Output* page of the settings) with the title *Collage*, in the folder
+  Greenshot last saved to. An own pattern for collages is on the *Plugins* page of the settings, under Collage (*File name for Save
+  as*, `FileNameTemplate` in greenshot.ini): the same variables, e.g. `${payload.time:yyyy-MM-dd} ${payload.title}`; empty
+  uses the pattern of Greenshot. Exports to destinations (e.g. *File*) use the pattern of Greenshot.
+- **Open...** (at the top), dropping a `.gscz` or `.gsct` onto the window, or a double click on one: a collage brings back everything
+  as it was saved, a template keeps the images and their placeholders and takes the rest. Both can be undone. A collage is known by
+  what is in the file (a zip), so a renamed file still opens.
 - **Copy**: to the clipboard.
 - A large collage takes a moment: the status line says that the collage is being made, with a running progress bar.
 - **Export to...**: the destination window with a preview, a search and all destinations (also of plugins). Choosing the editor there
@@ -163,7 +187,7 @@ change the text.
 
 ### The collage file
 
-`collage.json` in the zip (a layout file has the same JSON without `images`, `background` and the image of the placeholders):
+`collage.json` in the `.gscz` zip (a `.gsct` template has the same JSON without `images`, `background` and the image of the placeholders):
 
 ```json
 {
@@ -217,7 +241,11 @@ BlurredFill=False
 Font=Segoe UI
 CaptionSize=100
 GrowToFit=False
+FileNameTemplate=
 ```
+
+All settings of the collage are in this section: the size, layout and look are changed in the collage window, the file name of
+*Save as* on the *Plugins* page of the settings.
 
 ---
 
@@ -229,7 +257,7 @@ GrowToFit=False
 | `Layouts/CollageLayout`, `CollageCell` | A layout is a grid of equal columns and rows, a placeholder covers one or more cells (like a WPF `Grid` with spans). |
 | `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
 | `Layouts/CollageSmartLayout` | The smart layout: a slicing tree over the images in their order (as in "Blocked Recursive Image Composition", HP Labs). For every part height = width × P + Q (spacing included), so a tree gives exact placeholders in the shape of the images. Dynamic programming over runs of images keeps 12 trees of different shapes per run; the best whole tree fills the most area with images of similar size. |
-| `Files/CollageFile` | The layout (JSON) and collage (zip) files: writes a `CollageState` with System.Text.Json, reads it back into one (`ToState`), applied by `CollageViewModel.ApplyFile` as an undo step. |
+| `Files/CollageFile` | The template (`.gsct`, JSON) and collage (`.gscz`, zip) files: writes a `CollageState` with System.Text.Json, reads it back into one (`ToState`), applied by `CollageViewModel.ApplyFile` as an undo step. |
 | `Destinations/CollageIconProvider` | The icon of the destination and the tray entry, drawn in every size (`collage:icon`). |
 | `ViewModels/CollageDividerViewModel` | A divider between columns or rows in the preview; moving it changes the weights of the two columns (`CollageGeometry.MoveDivider`), which `Calculate` uses to share the width. |
 | `Rendering/CollageText` | Title band, caption band and step circle in pixels of the collage (sizes follow the collage and the image), used by the preview, the renderer and the text elements for the editor. |
@@ -251,6 +279,11 @@ While the collage window is open Greenshot draws with the graphics card (`Hardwa
 HardwareRendering setting is off: dragging over a large background is slow when the CPU draws it. After the window closed Greenshot is
 back to software, WPF frees the Direct3D device about half a minute later, and the memory of the collage is collected a few seconds after
 closing.
+
+Opening a `.gscz` or `.gsct` from Explorer: the installer registers both types (component *Collage plug-in*) with
+`greenshot-proxy.exe --file`, like the other file types. The plugin registers an `IFileOpener` (Greenshot.Base.Interfaces) for the
+two extensions, only for beta testers; the `OPEN_FILE` command gives such a file to it before the recipes of the "Open file" trigger
+see it. The *Plugins* page of the settings shows `Views/CollageSettingsView` for the `[Collage]` section (`IConfigurablePlugin`).
 
 ### Next steps (not built yet)
 
