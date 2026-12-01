@@ -37,7 +37,8 @@ namespace Greenshot.Base.Wpf
     /// layered window (no AllowsTransparency, which makes WPF render in software and copy every frame), DWM composes its alpha instead
     /// ("blur behind" on an empty region: Windows 8 and newer don't blur, they only blend). Used by the capture window on the live screen,
     /// and by plugins which draw over the screen (e.g. annotations or a pointer).
-    /// The window still gets every click, also where it is transparent, see docs/vNext/live-capture-for-plugins.md.
+    /// The window gets every click, also where it is transparent, until <see cref="IsClickThrough"/> lets them through to the windows below,
+    /// see docs/vNext/live-capture-for-plugins.md.
     /// On the UI thread, after the window has its handle (SourceInitialized).
     /// </summary>
     public sealed class SeeThroughWindow : IDisposable
@@ -46,6 +47,7 @@ namespace Greenshot.Base.Wpf
         private readonly IntPtr _handle;
         private SafeRegionHandle _transparentRegion;
         private bool _takesNoFocus;
+        private bool _isClickThrough;
 
         private SeeThroughWindow(IntPtr handle)
         {
@@ -110,6 +112,29 @@ namespace Greenshot.Base.Wpf
                 var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(_handle, WindowLongIndex.GWL_EXSTYLE);
                 exStyle = value ? exStyle | ExtendedWindowStyleFlags.WS_EX_NOACTIVATE : exStyle & ~ExtendedWindowStyleFlags.WS_EX_NOACTIVATE;
                 User32Api.SetWindowLongWrapper(_handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)exStyle));
+            }
+        }
+
+        /// <summary>
+        /// True: the clicks go through the window to the windows below it, also of other applications (WS_EX_LAYERED | WS_EX_TRANSPARENT,
+        /// with the layered alpha at 255 so the window stays as it is), e.g. a pointer or drawings which stay while the user works in the
+        /// application below. False: the window gets the clicks again, e.g. to draw.
+        /// </summary>
+        public bool IsClickThrough
+        {
+            get => _isClickThrough;
+            set
+            {
+                if (_isClickThrough == value)
+                {
+                    return;
+                }
+                if (!WindowStyleExtensions.SetClickThrough(_handle, value))
+                {
+                    Log.Warn($"Couldn't {(value ? "let the clicks through" : "take the clicks again in")} the see-through window.");
+                    return;
+                }
+                _isClickThrough = value;
             }
         }
 

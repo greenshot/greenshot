@@ -66,8 +66,10 @@ protected override void OnSourceInitialized(EventArgs e)
   `LiveCaptureSource`, but also a screen share or a recording of other programs. Use `false` for something the audience has to see.
 - `TakesNoFocus` (WS_EX_NOACTIVATE): the window doesn't take the focus when it is clicked, its keys then come from a keyboard hook
   (`KeyboardHook` of Dapplo.Windows.Input).
-- The window still gets every click, also where it is transparent. Letting the clicks through (WS_EX_LAYERED | WS_EX_TRANSPARENT)
-  is planned, it needs `SetLayeredWindowAttributes` in Dapplo.Windows first.
+- The window gets every click, also where it is transparent. `IsClickThrough = true` lets the clicks through to the windows below
+  it, also of other applications (WS_EX_LAYERED | WS_EX_TRANSPARENT, with the layered alpha at 255). Switch it on for a pointer or
+  drawings which stay while the user works in the application below, off to draw. Whether the DWM alpha of the window survives
+  WS_EX_LAYERED has to be checked on each Windows version; when it doesn't, keep the click-through part in a window of its own.
 
 ## What plugins can use already
 
