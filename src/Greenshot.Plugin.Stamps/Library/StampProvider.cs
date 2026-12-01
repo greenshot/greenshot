@@ -58,7 +58,7 @@ internal sealed class StampProvider : IStampProvider
         }
         try
         {
-            return StampImages.CreateThumbnail(stamp, maxSize);
+            return StampImages.CreateImage(stamp, maxSize);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
