@@ -26,6 +26,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -53,7 +54,7 @@ namespace Greenshot.Plugin.GreenBoard.Views;
 /// <summary>
 /// The overlay of GreenBoard: a see-through window over one monitor, drawn by the graphics card.
 /// Drawing: the window takes the mouse and the keys. Pointer: the clicks go through it to the applications below (IsClickThrough),
-/// the drawings stay and a laser dot follows the mouse. The hotkey switches between the two, Esc closes it.
+/// the drawings stay. The hotkey switches between the two, Esc closes it.
 /// </summary>
 public sealed class GreenBoardWindow : Window
 {
@@ -94,7 +95,6 @@ public sealed class GreenBoardWindow : Window
     private readonly Grid _surface = new Grid { Background = Brushes.Transparent };
     private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
     private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
-    private readonly Ellipse _laser;
     private readonly Border _toolbar;
     private readonly Border _help;
     private readonly TextBlock _hint;
@@ -195,14 +195,6 @@ public sealed class GreenBoardWindow : Window
         Width = 100;
         Height = 100;
 
-        _laser = new Ellipse
-        {
-            Width = 18,
-            Height = 18,
-            Fill = new RadialGradientBrush(Color.FromArgb(0xFF, 0xFF, 0x30, 0x30), Color.FromArgb(0x00, 0xFF, 0x00, 0x00)),
-            Visibility = Visibility.Collapsed
-        };
-        _pointerLayer.Children.Add(_laser);
         _selectionBox = new Rectangle
         {
             Stroke = new SolidColorBrush(Color.FromRgb(0x60, 0x90, 0xFF)),
@@ -396,7 +388,7 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// Pointer: the clicks go to the applications below, the keys too (the window doesn't take the focus), a laser dot follows the mouse.
+    /// Pointer: the clicks go to the applications below, the keys too (the window doesn't take the focus).
     /// Drawing: the window takes the mouse and the keys again.
     /// </summary>
     private void SetPointer(bool pointer)
@@ -422,18 +414,17 @@ public sealed class GreenBoardWindow : Window
         }
         else
         {
-            _laser.Visibility = Visibility.Collapsed;
             Activate();
             ShowHint(_texts.DrawHint);
         }
     }
 
     /// <summary>
-    /// The laser dot (pointer) and the spotlight follow the mouse every frame, also over the applications below
+    /// The spotlight follows the mouse every frame, also over the applications below (pointer mode)
     /// </summary>
     private void UpdateFollowing()
     {
-        bool follow = _pointer || _spotlightOn;
+        bool follow = _spotlightOn;
         if (follow == _following)
         {
             return;
@@ -454,20 +445,9 @@ public sealed class GreenBoardWindow : Window
         var cursor = User32Api.GetCursorLocation();
         if (!_monitorBounds.Contains(cursor) || PresentationSource.FromVisual(this) == null)
         {
-            _laser.Visibility = Visibility.Collapsed;
             return;
         }
         var position = PointFromScreen(new Point(cursor.X, cursor.Y));
-        if (_pointer)
-        {
-            Canvas.SetLeft(_laser, position.X - _laser.Width / 2);
-            Canvas.SetTop(_laser, position.Y - _laser.Height / 2);
-            _laser.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            _laser.Visibility = Visibility.Collapsed;
-        }
         if (_spotlightOn)
         {
             _spotBrush.Center = position;
@@ -495,6 +475,18 @@ public sealed class GreenBoardWindow : Window
     {
         _spotBrush.RadiusX = _spotRadius / 0.82;
         _spotBrush.RadiusY = _spotRadius / 0.82;
+    }
+
+    /// <summary>
+    /// Show the clock after a choice in its settings, which close
+    /// </summary>
+    private void StartClock(Action start)
+    {
+        start?.Invoke();
+        _clock.Visibility = Visibility.Visible;
+        _clockPopup.IsOpen = false;
+        UpdateToolbar();
+        Activate();
     }
 
     /// <summary>
@@ -532,6 +524,32 @@ public sealed class GreenBoardWindow : Window
         clock.Checked += (_, _) => UpdateInput();
         until.Checked += (_, _) => UpdateInput();
         duration.Checked += (_, _) => UpdateInput();
+        // The usual: until the next full or half hour
+        var marks = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+        foreach (var mark in ClockWidget.NextHalfHours(DateTime.Now, 2))
+        {
+            string time = mark.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+            var button = new Button { Content = "→ " + time, Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(10, 2, 10, 2), MinWidth = 0, FontSize = 14 };
+            AutomationProperties.SetName(button, string.Format(_texts.ClockUntilCaption, time));
+            button.Click += (_, _) => StartClock(() => _clock.CountDownTo(mark, string.Format(_texts.ClockUntilCaption, time)));
+            marks.Children.Add(button);
+        }
+        // One click starts a countdown of that many minutes
+        var presets = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+        foreach (int minutes in new[] { 5, 10, 15, 20, 30, 45, 60 })
+        {
+            var preset = new Button { Content = string.Format(_texts.ClockMinutes, minutes), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1), MinWidth = 0 };
+            preset.Click += (_, _) => StartClock(() => _clock.CountDownFor(TimeSpan.FromMinutes(minutes), _texts.ClockForCaption));
+            presets.Children.Add(preset);
+        }
+        // A running countdown gets more time
+        var add = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+        foreach (int minutes in new[] { -5, 5, 10 })
+        {
+            var more = new Button { Content = (minutes > 0 ? "+" : "−") + string.Format(_texts.ClockMinutes, Math.Abs(minutes)), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1), MinWidth = 0 };
+            more.Click += (_, _) => StartClock(() => _clock.AddTime(TimeSpan.FromMinutes(minutes)));
+            add.Children.Add(more);
+        }
         var show = new Button { Content = _texts.ClockShow, IsDefault = true, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(12, 2, 12, 2) };
         var hide = new Button { Content = _texts.ClockHide, Padding = new Thickness(12, 2, 12, 2), IsEnabled = _clock.Visibility == Visibility.Visible };
         void Apply()
@@ -560,10 +578,7 @@ public sealed class GreenBoardWindow : Window
             {
                 _clock.ShowClock();
             }
-            _clock.Visibility = Visibility.Visible;
-            _clockPopup.IsOpen = false;
-            UpdateToolbar();
-            Activate();
+            StartClock(null);
         }
         show.Click += (_, _) => Apply();
         input.KeyDown += (_, e) =>
@@ -586,6 +601,15 @@ public sealed class GreenBoardWindow : Window
         buttons.Children.Add(hide);
         var content = new StackPanel();
         content.Children.Add(new TextBlock { Text = _texts.ClockTitle, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
+        if (_clock.IsCountingDown && _clock.Visibility == Visibility.Visible)
+        {
+            content.Children.Add(new TextBlock { Text = _texts.ClockAdd, Margin = new Thickness(0, 0, 0, 2) });
+            content.Children.Add(add);
+        }
+        content.Children.Add(new TextBlock { Text = _texts.ClockUntilNext, Margin = new Thickness(0, 0, 0, 2) });
+        content.Children.Add(marks);
+        content.Children.Add(new TextBlock { Text = _texts.ClockPresets, Margin = new Thickness(0, 0, 0, 2) });
+        content.Children.Add(presets);
         content.Children.Add(clock);
         content.Children.Add(until);
         content.Children.Add(duration);
@@ -603,6 +627,8 @@ public sealed class GreenBoardWindow : Window
             Padding = new Thickness(12),
             Child = content
         };
+        // The texts in the colour of the theme too, not black on a dark background
+        TextElement.SetForeground(_clockPopup.Child, ThemeManager.Instance.ForegroundBrush);
         _clockPopup.IsOpen = true;
         show.Focus();
     }

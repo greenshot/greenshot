@@ -26,7 +26,7 @@ in a screen share and a recording, like everything else on that monitor. It is a
 | Space | pointer |
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
 | F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
-| W | clock and timer: the current time, a countdown to a time of day (15:15) or for a duration (10, 10:30); drag it to move it |
+| W | clock and timer: one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
 | M | next monitor |
 | F1 or ? | the keys |
 | Esc | end the selection, without one close GreenBoard (the drawings are gone) |
@@ -35,7 +35,7 @@ The toolbar at the bottom has the same (its tooltips open above it, where a larg
 
 ## Pointer
 
-The clicks and keys go to the applications below, the drawings stay and a red dot follows the mouse. Use it to
+The clicks and keys go to the applications below, the drawings stay. Use it to
 change slides, scroll or click without closing GreenBoard. The mouse cursor stays visible here: it is over the other applications. The hotkey switches
 back to drawing.
 

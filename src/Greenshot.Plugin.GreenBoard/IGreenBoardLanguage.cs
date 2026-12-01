@@ -296,6 +296,26 @@ namespace Greenshot.Plugin.GreenBoard
         string HelpClock { get; }
 
         /// <summary>
+        /// Count down
+        /// </summary>
+        string ClockPresets { get; }
+
+        /// <summary>
+        /// {0} min
+        /// </summary>
+        string ClockMinutes { get; }
+
+        /// <summary>
+        /// Add time
+        /// </summary>
+        string ClockAdd { get; }
+
+        /// <summary>
+        /// Count down to
+        /// </summary>
+        string ClockUntilNext { get; }
+
+        /// <summary>
         /// Camera or capture card as the background (V), right click picks the device
         /// </summary>
         string CaptureCard { get; }

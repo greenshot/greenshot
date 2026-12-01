@@ -152,6 +152,56 @@ internal sealed class ClockWidget : Grid
         StartCountdown(DateTime.Now + duration, duration, caption);
     }
 
+    /// <summary>
+    /// A countdown is shown (not the current time)
+    /// </summary>
+    public bool IsCountingDown => _mode == Mode.Countdown;
+
+    /// <summary>
+    /// More (or less, negative) time for the countdown. Over time, added time counts from now.
+    /// </summary>
+    public void AddTime(TimeSpan time)
+    {
+        if (_mode != Mode.Countdown)
+        {
+            return;
+        }
+        var now = DateTime.Now;
+        if (_end < now && time > TimeSpan.Zero)
+        {
+            _end = now;
+            _total = TimeSpan.Zero;
+        }
+        _end += time;
+        var left = _end - now;
+        _total += time;
+        if (_total < left)
+        {
+            _total = left;
+        }
+        if (_total <= TimeSpan.Zero)
+        {
+            _total = TimeSpan.FromSeconds(1);
+        }
+        _overtime = false;
+        StopPulse();
+        Update();
+    }
+
+    /// <summary>
+    /// The next full or half hours after now, e.g. at 15:07 15:30 and 16:00
+    /// </summary>
+    internal static DateTime[] NextHalfHours(DateTime now, int count)
+    {
+        var mark = now.Date.AddHours(now.Hour).AddMinutes(now.Minute < 30 ? 30 : 60);
+        var marks = new DateTime[count];
+        for (int i = 0; i < count; i++)
+        {
+            marks[i] = mark.AddMinutes(30 * i);
+        }
+        return marks;
+    }
+
     public void Stop() => _timer.Stop();
 
     private void StartCountdown(DateTime end, TimeSpan total, string caption)

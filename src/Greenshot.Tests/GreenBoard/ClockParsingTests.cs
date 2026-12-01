@@ -62,6 +62,19 @@ namespace Greenshot.Tests.GreenBoard
         }
 
         [Theory]
+        [InlineData(15, 7, 15, 30, 16, 0)]
+        [InlineData(15, 30, 16, 0, 16, 30)]
+        [InlineData(15, 40, 16, 0, 16, 30)]
+        [InlineData(23, 50, 24, 0, 24, 30)]
+        public void NextHalfHours(int hour, int minute, int firstHour, int firstMinute, int secondHour, int secondMinute)
+        {
+            var now = new DateTime(2026, 12, 1, hour, minute, 12);
+            var marks = ClockWidget.NextHalfHours(now, 2);
+            Assert.Equal(now.Date.AddHours(firstHour).AddMinutes(firstMinute), marks[0]);
+            Assert.Equal(now.Date.AddHours(secondHour).AddMinutes(secondMinute), marks[1]);
+        }
+
+        [Theory]
         [InlineData("10", 0, 10, 0)]
         [InlineData("10:30", 0, 10, 30)]
         [InlineData("1:00:00", 1, 0, 0)]
