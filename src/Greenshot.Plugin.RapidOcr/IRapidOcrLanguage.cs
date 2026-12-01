@@ -97,6 +97,21 @@ namespace Greenshot.Plugin.RapidOcr
         string KeepModelsLoaded { get; }
 
         /// <summary>
+        /// Text recognition model
+        /// </summary>
+        string Models { get; }
+
+        /// <summary>
+        /// Accurate: best for links, e-mail addresses and numbers
+        /// </summary>
+        string ModelsAccurate { get; }
+
+        /// <summary>
+        /// Fast: about 3 times faster, sometimes loses a space between words
+        /// </summary>
+        string ModelsFast { get; }
+
+        /// <summary>
         /// RapidOCR is chosen for text recognition, but its files in {3} are missing or not the expected ones. Until they are there, Windows OCR recognizes the text.{1}{1}Download them again ({0:0} MB from github.com/microsoft/onnxruntime and {2}), or use Windows OCR from now on?
         /// </summary>
         string RepairQuestion { get; }
