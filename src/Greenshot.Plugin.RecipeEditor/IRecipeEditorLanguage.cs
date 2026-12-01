@@ -4239,6 +4239,16 @@ namespace Greenshot.Plugin.RecipeEditor
         string TemplateRegionToFileDescription { get; }
 
         /// <summary>
+        /// Capture from a camera without preview
+        /// </summary>
+        string TemplateCaptureDeviceName { get; }
+
+        /// <summary>
+        /// A hotkey captures the camera or capture card chosen last, without showing the live picture
+        /// </summary>
+        string TemplateCaptureDeviceDescription { get; }
+
+        /// <summary>
         /// Copy of an existing recipe
         /// </summary>
         string TemplateCopyName { get; }

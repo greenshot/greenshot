@@ -67,6 +67,9 @@ are `Device` (name or device id), `DeviceFormat` (e.g. `1920x1080@60`), `Preview
 first milliseconds after the start are skipped, default 500). Without `Preview`, or when the recipe
 runs unattended, Greenshot takes the first picture which isn't black, so a recipe never waits for a click.
 
+For a hotkey which captures straight away, choose **New** > **Capture from a camera without preview** in the recipe
+editor and record a key: it captures the device chosen last in the preview and sends the picture to your destinations.
+
 ```json
 { "id": "acquire", "stepType": "Source", "parameters": { "SourceType": "CaptureDevice", "Device": "UGREEN 25173", "Preview": true } }
 ```
