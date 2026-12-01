@@ -25,13 +25,17 @@ using Dapplo.Windows.Common.Structs;
 namespace Greenshot.Base.Interfaces.Video
 {
     /// <summary>
-    /// Identifies the capture target type (Screen/Monitor, Window, or Region).
+    /// Identifies the capture target type (Screen/Monitor, Window, Region or a camera / capture card).
     /// </summary>
     public enum VideoCaptureTargetType
     {
         Monitor,
         Window,
-        Region
+        Region,
+        /// <summary>
+        /// A camera, an HDMI capture card or a document camera
+        /// </summary>
+        CaptureDevice
     }
 
     /// <summary>
@@ -43,6 +47,16 @@ namespace Greenshot.Base.Interfaces.Video
         public IntPtr MonitorHandle { get; }
         public IntPtr WindowHandle { get; }
         public NativeRect RegionBounds { get; }
+
+        /// <summary>
+        /// The id or the name of the camera or capture card, empty for the first one (CaptureDevice)
+        /// </summary>
+        public string DeviceIdOrName { get; private set; }
+
+        /// <summary>
+        /// The format of the camera or capture card, e.g. 1920x1080@60, empty for the best (CaptureDevice)
+        /// </summary>
+        public string DeviceFormat { get; private set; }
 
         private VideoCaptureTarget(VideoCaptureTargetType targetType, IntPtr monitorHandle, IntPtr windowHandle, NativeRect regionBounds)
         {
@@ -80,6 +94,20 @@ namespace Greenshot.Base.Interfaces.Video
             return new VideoCaptureTarget(VideoCaptureTargetType.Region, IntPtr.Zero, IntPtr.Zero, regionBounds);
         }
 
+        /// <summary>
+        /// Creates a target for a camera or capture card, recorded with Media Foundation
+        /// </summary>
+        /// <param name="deviceIdOrName">Id or name of the device, null or empty for the first one</param>
+        /// <param name="deviceFormat">The format, e.g. 1920x1080@60, null or empty for the best</param>
+        public static VideoCaptureTarget FromCaptureDevice(string deviceIdOrName, string deviceFormat)
+        {
+            return new VideoCaptureTarget(VideoCaptureTargetType.CaptureDevice, IntPtr.Zero, IntPtr.Zero, NativeRect.Empty)
+            {
+                DeviceIdOrName = deviceIdOrName ?? string.Empty,
+                DeviceFormat = deviceFormat ?? string.Empty
+            };
+        }
+
         public override string ToString()
         {
             return TargetType switch
@@ -87,6 +115,7 @@ namespace Greenshot.Base.Interfaces.Video
                 VideoCaptureTargetType.Monitor => $"Monitor (0x{MonitorHandle.ToInt64():X})",
                 VideoCaptureTargetType.Window => $"Window (0x{WindowHandle.ToInt64():X})",
                 VideoCaptureTargetType.Region => $"Region ({RegionBounds.Width}x{RegionBounds.Height} at {RegionBounds.X},{RegionBounds.Y})",
+                VideoCaptureTargetType.CaptureDevice => $"Capture device ({(string.IsNullOrEmpty(DeviceIdOrName) ? "the first" : DeviceIdOrName)})",
                 _ => base.ToString()
             };
         }

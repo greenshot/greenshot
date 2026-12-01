@@ -34,10 +34,10 @@
                 <Border HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" Padding="16,10" CornerRadius="6"
                         Background="#C0202020"
                         Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock x:Name="StatusText" Text="{Binding Status}" Foreground="White" FontSize="14" TextWrapping="Wrap" MaxWidth="560"
+                    <TextBlock x:Name="StatusText" Text="{Binding Status}" Foreground="White" FontSize="{wpf:FontSize 14}" TextWrapping="Wrap" MaxWidth="560"
                                TextAlignment="Center" wpf:LiveRegion.Mode="Polite"/>
                 </Border>
-                <TextBlock x:Name="CountdownDisplay" Text="{Binding CountdownText}" Foreground="White" FontSize="120" FontWeight="SemiBold"
+                <TextBlock x:Name="CountdownDisplay" Text="{Binding CountdownText}" Foreground="White" FontSize="{wpf:FontSize 120}" FontWeight="SemiBold"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            wpf:LiveRegion.Mode="Assertive"
                            Visibility="{Binding IsCountingDown, Converter={StaticResource BoolToVisibility}}">
@@ -66,15 +66,15 @@
                     <Label Grid.Column="0" Content="{Binding DeviceLabel}" Target="{Binding ElementName=DeviceBox}" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="1" x:Name="DeviceBox" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
                               DisplayMemberPath="Name" VerticalAlignment="Center" Margin="0,0,12,0"
-                              AutomationProperties.Name="{Binding DeviceLabel, FallbackValue=''}"/>
+                              AutomationProperties.Name="{Binding DeviceLabel, FallbackValue='', TargetNullValue=''}"/>
                     <Label Grid.Column="2" Content="{Binding FormatLabel}" Target="{Binding ElementName=FormatBox}" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="3" x:Name="FormatBox" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" DisplayMemberPath="DisplayText"
                               IsEnabled="{Binding CanChooseFormat}" MinWidth="130" VerticalAlignment="Center" Margin="0,0,12,0"
-                              AutomationProperties.Name="{Binding FormatLabel, FallbackValue=''}"/>
+                              AutomationProperties.Name="{Binding FormatLabel, FallbackValue='', TargetNullValue=''}"/>
                     <Label Grid.Column="4" Content="{Binding CountdownLabel}" Target="{Binding ElementName=CountdownBox}" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="5" x:Name="CountdownBox" ItemsSource="{Binding Countdowns}" SelectedItem="{Binding SelectedCountdown}"
                               MinWidth="100" VerticalAlignment="Center"
-                              AutomationProperties.Name="{Binding CountdownLabel, FallbackValue=''}"/>
+                              AutomationProperties.Name="{Binding CountdownLabel, FallbackValue='', TargetNullValue=''}"/>
                     <TextBlock Grid.Column="6" Text="{Binding CaptureCountText}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"
                                Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ForegroundBrush}"
                                wpf:LiveRegion.Mode="Polite"/>
