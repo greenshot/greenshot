@@ -20,6 +20,7 @@
  */
 
 using System.Collections.Generic;
+using Greenshot.Base.Core.FileFormat;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Languages;
 
@@ -34,13 +35,13 @@ internal sealed class CollageFileOpener : IFileOpener
 
     public CollageFileOpener(CollagePlugin plugin) => _plugin = plugin;
 
-    // Read when needed, the descriptions follow the language
-    public IReadOnlyCollection<PluginFileType> FileTypes
+    // Read when needed, the names follow the language
+    public IReadOnlyCollection<FileFormatDefinition> FileFormats
     {
         get
         {
             var texts = Texts.Get<ICollageLanguage>();
-            return new[] { new PluginFileType(CollageFile.CollageExtension, texts.CollageFile), new PluginFileType(CollageFile.TemplateExtension, texts.TemplateFile) };
+            return new[] { CollageFile.CollageFormat(texts.CollageFile), CollageFile.TemplateFormat(texts.TemplateFile) };
         }
     }
 

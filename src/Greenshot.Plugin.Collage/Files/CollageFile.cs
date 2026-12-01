@@ -81,6 +81,18 @@ internal static class CollageFile
     };
 
     /// <summary>
+    /// The collage with its images as a file format, named in the language of Greenshot (not an image format of the registry)
+    /// </summary>
+    public static Greenshot.Base.Core.FileFormat.FileFormatDefinition CollageFormat(string displayName) =>
+        new("greenshot-collage", new[] { CollageExtension }, new[] { CollageExtension }, CollageExtension, "application/x-greenshot-collage+zip", null, displayName);
+
+    /// <summary>
+    /// The template as a file format, named in the language of Greenshot
+    /// </summary>
+    public static Greenshot.Base.Core.FileFormat.FileFormatDefinition TemplateFormat(string displayName) =>
+        new("greenshot-collage-template", new[] { TemplateExtension }, new[] { TemplateExtension }, TemplateExtension, "application/x-greenshot-collage-template+json", null, displayName);
+
+    /// <summary>
     /// A template or a collage file
     /// </summary>
     public static bool IsCollageFile(string path) =>

@@ -1573,8 +1573,8 @@ public partial class CollageWindow : Window
         var texts = CollageTexts;
         var details = new CaptureDetails { Title = texts.Title, DateTime = DateTime.Now };
         var dialog = new SaveImageFileDialog(details, suggestedPath: SuggestedPath(_viewModel.FileNameTemplate, details));
-        dialog.AddFileType(texts.TemplateFile, CollageFile.TemplateExtension);
-        dialog.AddFileType(texts.CollageFile, CollageFile.CollageExtension);
+        dialog.AddFileType(CollageFile.TemplateFormat(texts.TemplateFile));
+        dialog.AddFileType(CollageFile.CollageFormat(texts.CollageFile));
         if (collage)
         {
             dialog.Extension = CollageFile.CollageExtension;
