@@ -36,9 +36,9 @@ namespace Greenshot.Plugin.Collage.Rendering;
 internal static class CollageRenderer
 {
     /// <summary>
-    /// The largest side of a collage, larger values are cut: a bigger bitmap takes too much memory
+    /// The largest side of a collage, larger values are cut: 16383 is the largest side WebP can save, and each copy of a bitmap this large already takes about 1 GB
     /// </summary>
-    public const int MaxSide = 10000;
+    public const int MaxSide = 16383;
 
     /// <summary>
     /// The whole collage as one image

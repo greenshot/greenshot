@@ -124,17 +124,17 @@ while the window is open.
   To show another part of an image, zoom in with the wheel and drag it with **Ctrl** held down (or **Shift+arrow**).
   *Grow to fit all images* (under *Size*, instead of 1:1) makes the result as large as all images need, with the margin around them;
   otherwise images over the edge are cut. The background color fills the larger result, a background image and the title keep the
-  size and place of the collage (outside it is the background color). At most 10000 pixels. The preview then shows the larger
+  size and place of the collage (outside it is the background color). At most 16383 pixels. The preview then shows the larger
   result as well.
 - **Before and after**: two placeholders side by side, labeled *Before* and *After* (in the language of Greenshot). An own caption
   replaces the label; delete the caption to bring the label back.
 - **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
   smaller; a double click makes them equal again; **Alt+arrow** on a placeholder moves the divider at its edge. Not with *Smart* (it
   follows the images) and not with 1:1 (the images decide). Another layout starts with equal columns and rows again.
-- **Size**: width and height in pixels (16 to 10000), a preset, or *Swap width and height*.
+- **Size**: width and height in pixels (16 to 16383), a preset, or *Swap width and height*.
 - **Images in their own size (1:1)**: the columns and rows get as large as the largest image needs, so that one is shown in its own
   size; the other placeholders follow the layout and their images are fitted into them as always. That gives the size of the collage
-  (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 10000 pixels.
+  (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 16383 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
 - **Font** and **Caption size**: the font of the title, the captions and the step numbers (every installed font, shown in itself), and
