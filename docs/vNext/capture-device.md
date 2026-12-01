@@ -40,9 +40,9 @@ Greenshot gets only what the capture card sends to the PC:
 - **No signal**: without a source, or when the source is off, a card sends black or its own "no signal" picture. The
   window shows that picture. A recipe without the preview waits up to 10 seconds for a picture which isn't black, then
   fails with *No picture from ...*.
-- **The logo of the card**: some cards (e.g. the UGREEN CM700) show their own logo for a moment after they start or after
-  the format changed, while they lock onto the signal. In the preview, wait until your source shows. A recipe without the
-  preview would take the logo: set `WarmUpMs` to a bit more than the logo is shown.
+- **The logo of the card**: some cards show their own logo while they start, e.g. the UGREEN CM700 for about 6 seconds,
+  only the first time after it was plugged in. In the preview, wait until your source shows. A recipe without the preview
+  would take the logo then: when it may run right after plugging in, set `WarmUpMs` to a bit more (e.g. 7000).
 - **Copy protection (HDCP)**: whether protected content (streaming apps, Blu-ray) comes through depends on the card. Most
   cards send black for it. Some sources (game consoles) can switch HDCP off in their settings.
 - **HDR**: the card converts HDR input to a normal (SDR) picture, or sends a 10-bit format which Greenshot doesn't use.
