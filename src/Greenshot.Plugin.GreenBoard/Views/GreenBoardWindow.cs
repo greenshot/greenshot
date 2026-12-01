@@ -1236,7 +1236,12 @@ public sealed class GreenBoardWindow : Window
     {
         // On a narrow monitor (or a high scaling) the buttons go on into a second row instead of being cut off
         var panel = new WrapPanel { Orientation = Orientation.Horizontal };
-        _surface.SizeChanged += (_, _) => panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
+        _surface.SizeChanged += (_, _) =>
+        {
+            panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
+            // Another monitor or DPI: a moved bar stays on the monitor, after the new layout
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => MoveToolbar(new Vector())));
+        };
         // The grip: the bar is moved by dragging it anywhere outside its buttons
         var grip = new TextBlock
         {
