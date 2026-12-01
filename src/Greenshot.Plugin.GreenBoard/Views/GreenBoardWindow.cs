@@ -72,15 +72,17 @@ public sealed class GreenBoardWindow : Window
         Select
     }
 
-    private static readonly (string Name, Color Color)[] Palette =
+    // The letters are the pen colours of ZoomIt, Shift with a letter is the highlighter in that colour (like ZoomIt)
+    private static readonly (string Name, Color Color, Key Letter)[] Palette =
     {
-        ("red", Color.FromRgb(0xE5, 0x1C, 0x23)),
-        ("green", Color.FromRgb(0x2E, 0xB8, 0x4B)),
-        ("blue", Color.FromRgb(0x1E, 0x6F, 0xE6)),
-        ("yellow", Color.FromRgb(0xFF, 0xD6, 0x00)),
-        ("orange", Color.FromRgb(0xFF, 0x8A, 0x00)),
-        ("black", Colors.Black),
-        ("white", Colors.White)
+        ("red", Color.FromRgb(0xE5, 0x1C, 0x23), Key.R),
+        ("green", Color.FromRgb(0x2E, 0xB8, 0x4B), Key.G),
+        ("blue", Color.FromRgb(0x1E, 0x6F, 0xE6), Key.B),
+        ("yellow", Color.FromRgb(0xFF, 0xD6, 0x00), Key.Y),
+        ("orange", Color.FromRgb(0xFF, 0x8A, 0x00), Key.O),
+        ("pink", Color.FromRgb(0xFF, 0x4F, 0xB4), Key.P),
+        ("black", Colors.Black, Key.None),
+        ("white", Colors.White, Key.None)
     };
 
     private const double MinThickness = 1;
@@ -147,6 +149,9 @@ public sealed class GreenBoardWindow : Window
     private CaptureDeviceSource _cardSource;
     private bool _cardStarting;
 
+    // A whiteboard or blackboard instead of the desktop (W and K, like ZoomIt)
+    private readonly Border _board = new Border { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+
     private SeeThroughWindow _seeThrough;
     private NativeRect _monitorBounds;
     private bool _pointer;
@@ -157,6 +162,7 @@ public sealed class GreenBoardWindow : Window
     // The shape which is drawn while the mouse button is down
     private Point _start;
     private Shape _drawing;
+    private Tool _drawingTool;
     private TextBox _editing;
 
     // The select tool: the drawing which is selected, and where the mouse was while it is moved
@@ -231,6 +237,7 @@ public sealed class GreenBoardWindow : Window
         _cardBackground = new Border { Background = Brushes.Black, Child = _cardImage, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         AutomationProperties.SetName(_cardImage, _texts.CaptureCard);
         _surface.Children.Add(_cardBackground);
+        _surface.Children.Add(_board);
         _spotBrush = new RadialGradientBrush
         {
             MappingMode = BrushMappingMode.Absolute,
@@ -665,11 +672,12 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         var brush = new SolidColorBrush(CurrentColor);
-        switch (_tool)
+        _drawingTool = ShapeOfPen();
+        switch (_drawingTool)
         {
             case Tool.Pen:
             case Tool.Highlighter:
-                bool highlighter = _tool == Tool.Highlighter;
+                bool highlighter = _drawingTool == Tool.Highlighter;
                 var polyline = new Polyline
                 {
                     Stroke = highlighter ? new SolidColorBrush(Color.FromArgb(0x70, CurrentColor.R, CurrentColor.G, CurrentColor.B)) : brush,
@@ -713,6 +721,34 @@ public sealed class GreenBoardWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>
+    /// Like ZoomIt: with the pen (or highlighter) a held key draws a shape, Shift a line, Ctrl a rectangle, Tab an ellipse
+    /// and Ctrl+Shift an arrow. The shapes keep their own buttons too.
+    /// </summary>
+    private Tool ShapeOfPen()
+    {
+        if (_tool != Tool.Pen && _tool != Tool.Highlighter)
+        {
+            return _tool;
+        }
+        var modifiers = Keyboard.Modifiers;
+        bool control = (modifiers & ModifierKeys.Control) != 0;
+        bool shift = (modifiers & ModifierKeys.Shift) != 0;
+        if (control && shift)
+        {
+            return Tool.Arrow;
+        }
+        if (control)
+        {
+            return Tool.Rectangle;
+        }
+        if (shift)
+        {
+            return Tool.Line;
+        }
+        return Keyboard.IsKeyDown(Key.Tab) ? Tool.Ellipse : _tool;
+    }
+
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
         var position = e.GetPosition(_ink);
@@ -750,7 +786,7 @@ public sealed class GreenBoardWindow : Window
         _surface.ReleaseMouseCapture();
         var end = e.GetPosition(_ink);
         UpdateDrawing(end);
-        bool tooSmall = _tool != Tool.Pen && _tool != Tool.Highlighter && (end - _start).Length < 3;
+        bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && (end - _start).Length < 3;
         if (tooSmall)
         {
             _ink.Children.Remove(_drawing);
@@ -900,7 +936,24 @@ public sealed class GreenBoardWindow : Window
         }
 
         bool control = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         e.Handled = true;
+        // The keys of ZoomIt, and PowerPoint's Ctrl keys of the slide show, so a presenter knows them already
+        int letterColor = control ? -1 : Array.FindIndex(Palette, entry => entry.Letter == key);
+        if (letterColor >= 0)
+        {
+            SelectColor(letterColor);
+            // A letter is the pen in that colour, Shift with it the highlighter (ZoomIt)
+            if (shift)
+            {
+                SelectTool(Tool.Highlighter);
+            }
+            else if (_tool == Tool.Highlighter)
+            {
+                SelectTool(Tool.Pen);
+            }
+            return;
+        }
         switch (key)
         {
             case Key.Escape when _selected != null:
@@ -913,57 +966,63 @@ public sealed class GreenBoardWindow : Window
             case Key.Back when _selected != null:
                 RemoveSelected();
                 break;
+            case Key.Tab:
+                // Held while drawing it makes an ellipse, it doesn't move the focus
+                break;
+            case Key.Z when control:
+                Undo();
+                break;
+            case Key.P when control:
+                SelectTool(Tool.Pen);
+                break;
+            case Key.I when control:
+                SelectTool(Tool.Highlighter);
+                break;
+            case Key.L when control:
+                ToggleSpotlight();
+                break;
+            case Key.H when control:
+                ToggleCursor();
+                break;
+            case Key.A when control:
+                ActOnRelease(key, () => SetPointer(true));
+                break;
+            case Key.K when control && shift:
+                OpenStampPicker();
+                break;
+            case Key.D3 when control:
+            case Key.NumPad3 when control:
+                OpenClockSettings();
+                break;
+            case Key.T:
+                SelectTool(Tool.Text);
+                break;
+            case Key.OemPeriod:
+            case Key.Decimal:
+                OpenEmojiPicker();
+                break;
             case Key.S:
                 SelectTool(Tool.Select);
                 break;
-            case Key.C:
-                ToggleCursor();
-                break;
-            case Key.F:
-                ToggleSpotlight();
+            case Key.E:
+            case Key.Delete:
+            case Key.Back:
+                ClearAll();
                 break;
             case Key.W:
-                OpenClockSettings();
+                ToggleBoard(Brushes.White);
+                break;
+            case Key.K:
+                ToggleBoard(Brushes.Black);
+                break;
+            case Key.C:
+                ToggleCursor();
                 break;
             case Key.V:
                 _ = ToggleCardAsync(null);
                 break;
             case Key.Space:
                 ActOnRelease(key, () => SetPointer(true));
-                break;
-            case Key.Z when control:
-                Undo();
-                break;
-            case Key.Delete:
-            case Key.Back:
-                ClearAll();
-                break;
-            case Key.P:
-                SelectTool(Tool.Pen);
-                break;
-            case Key.H:
-                SelectTool(Tool.Highlighter);
-                break;
-            case Key.L:
-                SelectTool(Tool.Line);
-                break;
-            case Key.A:
-                SelectTool(Tool.Arrow);
-                break;
-            case Key.R:
-                SelectTool(Tool.Rectangle);
-                break;
-            case Key.E:
-                SelectTool(Tool.Ellipse);
-                break;
-            case Key.T:
-                SelectTool(Tool.Text);
-                break;
-            case Key.I:
-                OpenEmojiPicker();
-                break;
-            case Key.K:
-                OpenStampPicker();
                 break;
             case Key.M:
                 MoveToNextMonitor();
@@ -972,24 +1031,40 @@ public sealed class GreenBoardWindow : Window
             case Key.OemQuestion:
                 ToggleHelp();
                 break;
+            case Key.Up:
             case Key.OemPlus:
             case Key.Add:
                 ChangeThickness(1);
                 break;
+            case Key.Down:
             case Key.OemMinus:
             case Key.Subtract:
                 ChangeThickness(-1);
                 break;
-            case >= Key.D1 and <= Key.D7:
+            case >= Key.D1 and <= Key.D8 when !control:
                 SelectColor(key - Key.D1);
                 break;
-            case >= Key.NumPad1 and <= Key.NumPad7:
+            case >= Key.NumPad1 and <= Key.NumPad8 when !control:
                 SelectColor(key - Key.NumPad1);
                 break;
             default:
                 e.Handled = false;
                 break;
         }
+    }
+
+    /// <summary>
+    /// A white or black board over the desktop (or the camera), the same key again shows the desktop
+    /// </summary>
+    private void ToggleBoard(Brush brush)
+    {
+        bool show = _board.Visibility != Visibility.Visible || !ReferenceEquals(_board.Background, brush);
+        if (show)
+        {
+            StopCard();
+        }
+        _board.Background = brush;
+        _board.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -1189,6 +1264,7 @@ public sealed class GreenBoardWindow : Window
             _cardSource.Closed += OnCardClosed;
             _cardImage.CaptureSource = _cardSource;
             _cardBackground.Visibility = Visibility.Visible;
+            _board.Visibility = Visibility.Collapsed;
             ShowHint(string.Format(_texts.CaptureCardHint, _cardSource.Device.Name));
         }
         catch (CaptureDeviceException ex)
@@ -1570,7 +1646,7 @@ public sealed class GreenBoardWindow : Window
         for (int i = 0; i < Palette.Length; i++)
         {
             int index = i;
-            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name, i + 1), () => SelectColor(index));
+            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name, Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), () => SelectColor(index));
             swatch.Content = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
             _colorButtons.Add(swatch);
             panel.Children.Add(swatch);
@@ -1713,7 +1789,7 @@ public sealed class GreenBoardWindow : Window
         string hotkey = GreenBoardRecipes.GetHotkey();
         var lines = new StackPanel();
         lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
-        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpSpotlight, _texts.HelpClock, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
+        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpSpotlight, _texts.HelpClock, _texts.HelpBoard, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
         {
             lines.Children.Add(new TextBlock { Text = line, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) });
         }

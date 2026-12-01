@@ -344,5 +344,10 @@ namespace Greenshot.Plugin.GreenBoard
         /// V: a camera or capture card as the background, or the desktop again
         /// </summary>
         string HelpCaptureCard { get; }
+
+        /// <summary>
+        /// W: whiteboard, K: blackboard
+        /// </summary>
+        string HelpBoard { get; }
     }
 }

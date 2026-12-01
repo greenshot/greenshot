@@ -12,24 +12,33 @@ in a screen share and a recording, like everything else on that monitor. It is a
 
 ## Drawing
 
+The keys are the ones of [ZoomIt](https://learn.microsoft.com/sysinternals/downloads/zoomit), with the Ctrl keys of
+PowerPoint's slide show (its keyboard shortcuts for delivering a presentation) for what ZoomIt doesn't have, so a presenter knows them already.
+
 | Key | |
 |---|---|
-| P, H, L, A, R, E, T | pen, highlighter, line, arrow, rectangle, ellipse, text |
-| I | emoji: pick one in the emoji picker of the editor, each click places it; its size follows the thickness |
-| K | stamp: pick one of the stamps of the Stamps plugin (beta), each click places it; its size follows the thickness. *Edit stamps...* at the top opens the stamps of the Stamps plugin in a window to add, name and delete them |
+| R, G, B, Y, O, P | pen in red, green, blue, yellow, orange, pink (ZoomIt) |
+| Shift+R, G, B, Y, O, P | highlighter in that colour (ZoomIt) |
+| 1 to 8 | the colours, 7 black, 8 white |
+| Ctrl+P, Ctrl+I | pen, highlighter (PowerPoint) |
+| Hold Shift, Ctrl, Tab, Ctrl+Shift while drawing with the pen | line, rectangle, ellipse, arrow (ZoomIt); the shapes have their own buttons too |
+| T | text (ZoomIt) |
+| . | emoji: pick one in the emoji picker of the editor, each click places it; its size follows the thickness |
+| Ctrl+Shift+K | stamp (the key of the Stamps panel in the editor): pick one of the stamps of the Stamps plugin (beta), each click places it; its size follows the thickness. *Edit stamps...* at the top opens the stamps of the Stamps plugin in a window to add, name and delete them |
 | S | select: drag a drawing, text or emoji to move it; the wheel sizes a selected text or emoji |
-| 1 to 7 | red, green, blue, yellow, orange, black, white |
-| Mouse wheel, + and - | thicker or thinner; the wheel sets the size of the text you type or have selected |
-| Ctrl+Z | undo |
+| Mouse wheel, arrow up and down, + and - | thicker or thinner (ZoomIt); the wheel sets the size of the text you type or have selected |
+| Ctrl+Z | undo (ZoomIt) |
+| E | clear all (ZoomIt, PowerPoint) |
 | Delete | remove the selection, without one clear all |
-| C | hide the mouse cursor while drawing, a dot in the colour and thickness shows where you draw |
-| Space | pointer |
+| W, K | whiteboard, blackboard (ZoomIt); the same key again shows the desktop |
+| C or Ctrl+H | hide the mouse cursor while drawing (Ctrl+H in PowerPoint), a dot in the colour and thickness shows where you draw |
+| Space or Ctrl+A | pointer (Ctrl+A shows the pointer in PowerPoint) |
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
-| F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
-| W | clock and timer: one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
+| Ctrl+L | spotlight (PowerPoint's laser pointer key): everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
+| Ctrl+3 | clock and timer (ZoomIt's break timer key): one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
 | M | next monitor |
 | F1 or ? | the keys |
-| Esc | end the selection, without one close GreenBoard (the drawings are gone) |
+| Esc | end the selection, without one close GreenBoard (the drawings are gone) (ZoomIt) |
 
 The toolbar at the bottom has the same (its tooltips open above it, where a large mouse pointer doesn't cover them), drag it by its grip (or anywhere outside its buttons) to move it. Text: click where it goes, type, Enter or Esc finishes it (Shift+Enter for a new line).
 
@@ -63,4 +72,4 @@ built-in recipe of the plugin (`recipe_greenboard`, step `GreenBoard`).
 ## Not in the prototype yet
 
 See the assessment of the presentation tools: capture of the screen with the drawings into the editor, freeze, zoom,
-toolbar and help on another monitor, fading ink, the settings page and the other 39 languages.
+help on another monitor, fading ink, the settings page and the other 39 languages.
