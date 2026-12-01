@@ -279,13 +279,18 @@ namespace Greenshot.Tests.RapidOcr
             report.AppendLine($"{bitmap.Width}x{bitmap.Height}, {Environment.ProcessorCount} logical processors, vectors of {System.Numerics.Vector<float>.Count} floats");
             string threadsVariable = Environment.GetEnvironmentVariable("GREENSHOT_OCR_BENCHMARK_THREADS");
             var threadCounts = string.IsNullOrEmpty(threadsVariable) ? new[] { 0 } : threadsVariable.Split(',').Select(int.Parse).ToArray();
+            // EXPERIMENT: -1 in the thread list = DirectML on the first GPU
             foreach (int threads in threadCounts)
             {
                 foreach (int batchSize in new[] { 6, 12, 24 })
                 {
-                    using var pipeline = new RapidOcrPipeline(Path.Combine(models, "det.onnx"), Path.Combine(models, "rec.onnx"), threads, batchSize);
-                    // The first run warms up ONNX Runtime
+                    var load = System.Diagnostics.Stopwatch.StartNew();
+                    using var pipeline = new RapidOcrPipeline(Path.Combine(models, "det.onnx"), Path.Combine(models, "rec.onnx"), Math.Max(0, threads), batchSize, threads < 0);
+                    report.AppendLine($"threads {threads}, batch {batchSize}: models loaded in {load.ElapsedMilliseconds} ms");
+                    // The first run warms up ONNX Runtime (DirectML compiles each new input size here)
+                    var warmUp = System.Diagnostics.Stopwatch.StartNew();
                     pipeline.Read(pixels);
+                    report.AppendLine($"threads {threads}, batch {batchSize}, warm-up: {warmUp.ElapsedMilliseconds} ms, {pipeline.LastTimings}");
                     var times = new System.Collections.Generic.List<long>();
                     int lines = 0;
                     for (int run = 0; run < 3; run++)

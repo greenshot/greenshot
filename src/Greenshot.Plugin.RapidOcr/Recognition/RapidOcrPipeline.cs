@@ -76,7 +76,7 @@ internal sealed class RapidOcrPipeline : IDisposable
     /// <summary>
     /// For the timing test: the threads of ONNX Runtime (0: its default, one per physical core) and the lines per recognition run
     /// </summary>
-    internal RapidOcrPipeline(string detectionModel, string recognitionModel, int threads, int batchSize)
+    internal RapidOcrPipeline(string detectionModel, string recognitionModel, int threads, int batchSize, bool directMl = false)
     {
         var options = new SessionOptions
         {
@@ -89,6 +89,12 @@ internal sealed class RapidOcrPipeline : IDisposable
         if (threads > 0)
         {
             options.IntraOpNumThreads = threads;
+        }
+        if (directMl)
+        {
+            // EXPERIMENT: DirectML needs memory patterns off (already) and sequential execution
+            options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+            options.AppendExecutionProvider_DML(0);
         }
         _detector = new TextDetector(new InferenceSession(detectionModel, options));
         try
