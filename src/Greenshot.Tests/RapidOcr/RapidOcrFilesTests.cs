@@ -22,6 +22,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Greenshot.Base.Http;
@@ -88,6 +89,8 @@ namespace Greenshot.Tests.RapidOcr
         public async Task Models_FromTheRelease_HaveTheExpectedHash()
         {
             Assert.SkipWhen(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GREENSHOT_RAPIDOCR_ONLINE")), "Set GREENSHOT_RAPIDOCR_ONLINE to download");
+            // As Greenshot itself does at its start: .NET Framework may otherwise not offer TLS 1.2 to GitHub
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
             var files = new RapidOcrFiles(_directory);
             Directory.CreateDirectory(_directory);
             foreach (var file in RapidOcrFiles.All.Where(file => file.ZipEntry == null))
