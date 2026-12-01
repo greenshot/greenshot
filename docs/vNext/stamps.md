@@ -25,6 +25,8 @@ in the full and the custom installation.
   every editor window has its own, all show the same stamps folder, in the colors of the editor theme. Esc goes back to the
   capture. Picking the emoji tool switches to the *Selection* panel to choose the emoji, and back to the stamps once the emoji
   is placed.
+- Without the editor: other parts which use the stamps (e.g. GreenBoard) open them in a window of their own, with everything
+  of the panel except *Insert*. Esc closes it.
 - To give a stamp to another program, open an editor and copy or drag it from the panel.
 
 ### Use a stamp
@@ -83,7 +85,8 @@ which every plugin can use, so the plugin carries over to a new editor. It has n
   gives the capture which is shown (`CurrentSurface`, it changes with the tabs) and `FocusCanvas()` after an insert.
 - **`IStampProvider`** (`Greenshot.Base/Interfaces`): the stamps for other parts than the editor, e.g. GreenBoard. The plugin
   registers it for beta testers only; it gives the stamps (`StampInfo`: key, name, category) and a frozen `BitmapSource` of a
-  stamp. Without the plugin there is no `IStampProvider`, so a part asks with `GetAllInstances<IStampProvider>()` and shows no
+  stamp, and `ShowManager(owner)` shows the stamps in a window of their own (`Views/StampsWindow`, the same view without
+  *Insert*), to manage them without the editor. Without the plugin there is no `IStampProvider`, so a part asks with `GetAllInstances<IStampProvider>()` and shows no
   stamps then.
 - **`ISurface.InsertElements`**: adds elements in the middle of the visible part of the canvas, made smaller when they don't fit,
   as one undo step, and selects them instead of the selection before.
