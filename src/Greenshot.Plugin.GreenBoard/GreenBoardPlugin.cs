@@ -51,7 +51,6 @@ public sealed class GreenBoardPlugin : IGreenshotPlugin, IRecipeStepProvider
     public void ConfigureServices(IPluginServices services)
     {
         Texts.Register<IGreenBoardLanguage>(new GreenBoardLanguageImpl());
-        services.AddConfiguration(new GreenBoardConfigurationImpl());
         services.AddRecipeStepProvider(this);
         // The hotkey and the menu entry are a built-in recipe, so they are listed and can be changed like the others
         services.AddService<IBuiltInRecipeProvider>(new GreenBoardRecipes());

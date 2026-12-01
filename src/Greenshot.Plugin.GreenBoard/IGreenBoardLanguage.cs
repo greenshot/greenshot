@@ -36,6 +36,11 @@ namespace Greenshot.Plugin.GreenBoard
         string Menu { get; }
 
         /// <summary>
+        /// Label of the hotkey in Settings > Recipes
+        /// </summary>
+        string Hotkey { get; }
+
+        /// <summary>
         /// GreenBoard
         /// </summary>
         string Title { get; }

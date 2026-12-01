@@ -20,7 +20,9 @@
  */
 
 using System.Collections.Generic;
+using System.Linq;
 using Greenshot.Base.Recipes;
+using Greenshot.Base.Recipes.Contracts;
 using Greenshot.Base.Recipes.Triggers;
 
 namespace Greenshot.Plugin.GreenBoard.Recipes;
@@ -32,19 +34,40 @@ internal sealed class GreenBoardRecipes : IBuiltInRecipeProvider
 {
     public const string RecipeId = "recipe_greenboard";
     private const string BetaTesterCondition = "${config.Core.BetaTester}";
+    private const string HotkeyOption = "hotkey";
 
     public IEnumerable<CaptureRecipe> CreateRecipes()
     {
         var recipe = new CaptureRecipe(RecipeId, "GreenBoard", "Opens GreenBoard to draw on the screen, again switches between drawing and the pointer")
             .AddNode(new RecipeNodeConfig("greenboard", GreenBoardStep.StepType, "GreenBoard"));
         recipe.Flow = new RecipeFlowConfig("greenboard");
+        // The user changes the hotkey in Settings > Recipes, with the check for conflicts
+        recipe.Options = new List<RecipeOption>
+        {
+            new RecipeOption
+            {
+                Key = HotkeyOption,
+                Type = ContractDataType.Hotkey,
+                DefaultValue = "Pause",
+                Label = "GreenBoard.hotkey"
+            }
+        };
 
-        var hotkey = TriggerConfig.CreateHotkey("${config.GreenBoard.Hotkey}", "GreenBoard Hotkey");
+        var hotkey = TriggerConfig.CreateHotkey("${option." + HotkeyOption + "}", "GreenBoard Hotkey");
         hotkey.When = BetaTesterCondition;
         recipe.AddTrigger(hotkey);
         var menu = TriggerConfig.CreateMainMenu("GreenBoard.menu", 60);
         menu.When = BetaTesterCondition;
         recipe.AddTrigger(menu);
         yield return recipe;
+    }
+
+    /// <summary>
+    /// The hotkey which opens GreenBoard and switches between drawing and the pointer, as the user set it (empty when there is none)
+    /// </summary>
+    public static string GetHotkey()
+    {
+        var recipe = new GreenBoardRecipes().CreateRecipes().First();
+        return recipe.Triggers.First(t => t.TriggerType == TriggerConfig.TypeHotkey).GetHotkey(recipe);
     }
 }

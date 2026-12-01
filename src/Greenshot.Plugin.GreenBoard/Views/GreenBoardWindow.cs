@@ -30,13 +30,13 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Dapplo.Ini;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
+using Greenshot.Plugin.GreenBoard.Recipes;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
 
@@ -270,7 +270,7 @@ public sealed class GreenBoardWindow : Window
         if (pointer)
         {
             CompositionTarget.Rendering += FollowMouse;
-            string hotkey = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.Hotkey ?? string.Empty;
+            string hotkey = GreenBoardRecipes.GetHotkey();
             ShowHint(string.Format(_texts.PointerHint, hotkey));
         }
         else
@@ -712,7 +712,7 @@ public sealed class GreenBoardWindow : Window
 
     private Border CreateHelp()
     {
-        string hotkey = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.Hotkey ?? string.Empty;
+        string hotkey = GreenBoardRecipes.GetHotkey();
         var lines = new StackPanel();
         lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
         foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpMonitor, _texts.HelpClose })

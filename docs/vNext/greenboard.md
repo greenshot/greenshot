@@ -6,7 +6,7 @@ in a screen share and a recording, like everything else on that monitor. It is a
 
 ## Start
 
-- Hotkey `Ctrl + Shift + F9` (setting `[GreenBoard] Hotkey`, also in the list of hotkeys), or "GreenBoard" in the tray menu.
+- The Pause key (an option of the GreenBoard recipe in Settings > Recipes, also in the list of hotkeys; keyboards without Pause need another key there), or "GreenBoard" in the tray menu.
 - It opens on the monitor under the mouse, in drawing mode.
 - The hotkey again switches between drawing and the pointer.
 
