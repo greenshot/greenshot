@@ -203,30 +203,35 @@ public partial class CollageWindow : Window
 
     private async Task CaptureAsync()
     {
-        var pipeline = SimpleServiceProvider.Current.GetInstance<ICapturePipeline>(isOptional: true);
-        if (pipeline == null)
+        var runner = SimpleServiceProvider.Current.GetInstance<ICaptureFlowRunner>(isOptional: true);
+        if (runner == null)
         {
             return;
         }
 
+        // No destination: the image comes back here
         var recipe = new CaptureRecipe("collage_capture_region", CollageTexts.Capture)
             .AddNode(RecipeStepConfig.CreateSource("acquire", CaptureSourceType.Region))
-            .AddNode(RecipeStepConfig.CreateSelection("select", Greenshot.Base.Interfaces.CaptureMode.Region))
-            .AddNode(RecipeStepConfig.CreateDestinations("export", new[] { CollageDestination.DesignationName }));
+            .AddNode(RecipeStepConfig.CreateSelection("select", Greenshot.Base.Interfaces.CaptureMode.Region));
         recipe.Flow = new RecipeFlowConfig("acquire")
-            .AddTransition("acquire", "select")
-            .AddTransition("select", "export");
+            .AddTransition("acquire", "select");
         Hide();
+        CollageImageData image;
         try
         {
             // The window is gone from the screen before the capture is taken
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            await pipeline.ExecuteAsync(recipe);
+            image = await runner.RunForImageAsync(recipe, (captured, details) => CollageImages.FromImage(captured, details?.Title ?? CollageTexts.Title));
         }
         finally
         {
             Show();
             Activate();
+        }
+
+        if (image != null)
+        {
+            AddImages(new[] { image });
         }
     }
 

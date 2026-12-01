@@ -22,8 +22,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Windows.Media.Imaging;
@@ -201,8 +199,7 @@ internal static class CollageImages
         var watch = System.Diagnostics.Stopwatch.StartNew();
         byte[] bytes = File.ReadAllBytes(path);
         long read = watch.ElapsedMilliseconds;
-        using var image = ImageIO.FromStream(new MemoryStream(bytes, writable: false), Path.GetExtension(path));
-        var result = image == null ? null : FromImage(image, Path.GetFileNameWithoutExtension(path));
+        var result = FromBitmapSource(ImageIO.BitmapSourceFromStream(new MemoryStream(bytes, writable: false), Path.GetExtension(path)), Path.GetFileNameWithoutExtension(path));
         Log.InfoFormat("Collage: read {0} ({1} bytes) in {2} ms, decoded and prepared in {3} ms", path, bytes.Length, read, watch.ElapsedMilliseconds - read);
         if (result != null)
         {
@@ -238,9 +235,8 @@ internal static class CollageImages
     /// <returns>the image, null when the bytes have no image Greenshot can read</returns>
     public static CollageImageData FromBytes(byte[] bytes, string extension, string name)
     {
-        // FromStream disposes the stream
-        using var image = ImageIO.FromStream(new MemoryStream(bytes, writable: false), extension);
-        var result = image == null ? null : FromImage(image, name);
+        // BitmapSourceFromStream disposes the stream
+        var result = FromBitmapSource(ImageIO.BitmapSourceFromStream(new MemoryStream(bytes, writable: false), extension), name);
         if (result != null)
         {
             result.Encoded = bytes;
@@ -342,33 +338,21 @@ internal static class CollageImages
             return null;
         }
 
-        var full = image.ToBitmapSource() ?? throw new InvalidDataException($"The image {name} can't be converted");
-        return new CollageImageData(name, full, CreatePreview(image));
+        return FromBitmapSource(image.ToBitmapSource() ?? throw new InvalidDataException($"The image {name} can't be converted"), name);
     }
 
-    private static BitmapSource CreatePreview(Image image)
+    /// <summary>
+    /// The image with its preview, scaled by WIC
+    /// </summary>
+    /// <param name="image">a frozen image, null when there is none</param>
+    /// <param name="name">the name of the image</param>
+    public static CollageImageData FromBitmapSource(BitmapSource image, string name)
     {
-        double factor = Math.Min(PreviewSize / (double)image.Width, PreviewSize / (double)image.Height);
-        if (factor >= 1)
+        if (image == null || image.PixelWidth == 0 || image.PixelHeight == 0)
         {
             return null;
         }
 
-        int width = Math.Max(1, (int)Math.Round(image.Width * factor));
-        int height = Math.Max(1, (int)Math.Round(image.Height * factor));
-        using var preview = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-        using (var graphics = Graphics.FromImage(preview))
-        {
-            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            graphics.CompositingMode = CompositingMode.SourceCopy;
-            using var attributes = new ImageAttributes();
-            // No half transparent border from the pixels outside the image
-            attributes.SetWrapMode(WrapMode.TileFlipXY);
-            graphics.DrawImage(image, new Rectangle(0, 0, width, height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
-        }
-
-        preview.SetResolution(96, 96);
-        return preview.ToBitmapSource();
+        return new CollageImageData(name, image, image.ScaleToFit(PreviewSize));
     }
 }
