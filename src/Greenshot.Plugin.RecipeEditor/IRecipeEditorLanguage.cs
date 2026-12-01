@@ -582,6 +582,26 @@ namespace Greenshot.Plugin.RecipeEditor
         string SourceFilePath { get; }
 
         /// <summary>
+        /// Camera or capture card
+        /// </summary>
+        string SourceCaptureDevice { get; }
+
+        /// <summary>
+        /// Device: its name or id (empty = the one chosen last in the preview)
+        /// </summary>
+        string SourceCaptureDeviceName { get; }
+
+        /// <summary>
+        /// Format, e.g. 1920x1080@60 (empty = the largest picture)
+        /// </summary>
+        string SourceCaptureDeviceFormat { get; }
+
+        /// <summary>
+        /// Show the live picture first (only when started by hand)
+        /// </summary>
+        string SourceCaptureDevicePreview { get; }
+
+        /// <summary>
         /// Window Title Pattern (Regex)
         /// </summary>
         string WindowTitlePattern { get; }

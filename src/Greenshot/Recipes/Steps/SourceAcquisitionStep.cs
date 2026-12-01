@@ -57,8 +57,11 @@ namespace Greenshot.Recipes.Steps
     /// </summary>
     [StepInfo(WellKnownStepTypes.Source, "Acquire Source", "Acquires the image: captures the screen, a region, a window, the clipboard, a file or the current editor. A capture handed to the flow (forwarded from another recipe, imported from the browser extension) is used instead of capturing.", "Acquisition")]
     [StepPayload(RawCapture = PayloadRequirement.Created, Surface = PayloadRequirement.Created)]
-    [StepParameter("SourceType", ContractDataType.Enum, DefaultValue = "Region", SupportsExpressions = false, Description = "What to capture", AllowedValues = new[] { "Region", "Window", "ActiveWindow", "FullScreen", "LastRegion", "Clipboard", "File", "TextOcr", "CurrentEditor", "Extension" })]
+    [StepParameter("SourceType", ContractDataType.Enum, DefaultValue = "Region", SupportsExpressions = false, Description = "What to capture", AllowedValues = new[] { "Region", "Window", "ActiveWindow", "FullScreen", "LastRegion", "Clipboard", "File", "TextOcr", "CurrentEditor", "Extension", "CaptureDevice" })]
     [StepParameter("Filename", ContractDataType.FilePath, Description = "File to load (SourceType File); default: variable Filename")]
+    [StepParameter(CaptureDeviceCaptureSource.DeviceParameter, ContractDataType.String, Description = "The camera or capture card (SourceType CaptureDevice): its device id or its name; default: the one chosen last in the preview, else the first")]
+    [StepParameter(CaptureDeviceCaptureSource.FormatParameter, ContractDataType.String, Description = "The format of the camera or capture card (SourceType CaptureDevice), e.g. 1920x1080@60; default: the largest picture with at least 25 frames per second")]
+    [StepParameter(CaptureDeviceCaptureSource.PreviewParameter, ContractDataType.Boolean, DefaultValue = false, Description = "Show the live picture of the camera or capture card first, the user captures at the right moment (SourceType CaptureDevice). Only when the user started the recipe; otherwise the first picture which isn't black is taken.")]
     [StepParameter("CaptureMouseCursor", ContractDataType.Boolean, Description = "Include the mouse cursor (default: settings)")]
     [StepParameter("DelayMs", ContractDataType.Integer, Description = "Delay before capturing in milliseconds (default: settings)")]
     [StepParameter("ScreenCaptureMode", ContractDataType.Enum, Description = "Which screen(s) to capture for FullScreen (default: settings)", AllowedValues = new[] { "Auto", "FullScreen", "Fixed" })]
@@ -228,6 +231,9 @@ namespace Greenshot.Recipes.Steps
                 CaptureSourceType.CurrentEditor =>
                     new CurrentEditorCaptureSource(),
 
+                CaptureSourceType.CaptureDevice =>
+                    new CaptureDeviceCaptureSource(Config),
+
                 CaptureSourceType.Extension =>
                     null,
 
@@ -257,8 +263,9 @@ namespace Greenshot.Recipes.Steps
             var acquired = await source.AcquireAsync(context, cancellationToken).ConfigureAwait(false);
             if (acquired != null)
             {
-                // Clipboard, file and editor contents are the user's, everything else is taken from the screen
-                bool fromScreen = sourceType != CaptureSourceType.Clipboard && sourceType != CaptureSourceType.File && sourceType != CaptureSourceType.CurrentEditor;
+                // Clipboard, file and editor contents are the user's, a camera isn't the screen, everything else is taken from the screen
+                bool fromScreen = sourceType != CaptureSourceType.Clipboard && sourceType != CaptureSourceType.File && sourceType != CaptureSourceType.CurrentEditor &&
+                                  sourceType != CaptureSourceType.CaptureDevice;
 #if !GREENSHOT_LIGHT
                 if (fromScreen)
                 {
@@ -270,8 +277,8 @@ namespace Greenshot.Recipes.Steps
                 {
                     RememberWindowCapture(context, acquired.RawCapture);
                 }
-                // Align DPI for raw captured pixels (screen, window, active window, region, last region)
-                if (alignDpi && sourceType != CaptureSourceType.File)
+                // Align DPI for raw captured pixels (screen, window, active window, region, last region); a camera picture has no screen DPI
+                if (alignDpi && sourceType != CaptureSourceType.File && sourceType != CaptureSourceType.CaptureDevice)
                 {
                     AlignDpi(acquired);
                 }

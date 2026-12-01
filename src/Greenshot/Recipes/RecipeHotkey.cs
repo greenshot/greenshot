@@ -41,7 +41,8 @@ namespace Greenshot.Recipes
             ("WindowHotkey", () => Texts.Core.ContextmenuCapturewindow),
             ("RegionHotkey", () => Texts.Core.ContextmenuCapturearea),
             ("LastregionHotkey", () => Texts.Core.ContextmenuCapturelastregion),
-            ("ClipboardHotkey", () => Texts.Core.ContextmenuCaptureclipboard)
+            ("ClipboardHotkey", () => Texts.Core.ContextmenuCaptureclipboard),
+            ("CaptureDeviceHotkey", () => Texts.Core.ContextmenuCapturedevice)
         };
 
         public CaptureRecipe Recipe { get; set; }

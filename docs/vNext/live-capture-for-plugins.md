@@ -33,7 +33,7 @@ so the picture doesn't jump when a bright window opens or a video cuts. So a win
 or recorded, and looks like the screen. The format is chosen when the source starts: a window which moves to a monitor with other
 HDR settings keeps the format of the start. There is no HDR output.
 
-`Greenshot.Base.Wpf.LiveCaptureImage` is an `Image` which shows a source:
+`Greenshot.Base.Wpf.LiveCaptureImage` is an `Image` which shows a source (any `ILiveFrameSource`):
 
 ```csharp
 _hardware = HardwareRendering.Use(); // before the window is created
@@ -47,6 +47,35 @@ var image = new LiveCaptureImage { CaptureSource = source };
 - It skips frames when the UI thread is busy, it never queues them up.
 - Draw on top of it with other WPF elements in the same window.
 - WPF shows only 8-bit pictures, which is why the source tone maps.
+
+## A camera or capture card: `CaptureDeviceSource`
+
+`Greenshot.Base.Capturing.CaptureDeviceSource` reads a camera, an HDMI capture card or a document camera with
+Windows.Media.Capture. It is an `ILiveFrameSource` like `LiveCaptureSource`, so `LiveCaptureImage` shows it the same way:
+
+```csharp
+var devices = await CaptureDeviceInfo.FindAllAsync();           // name, id and formats of each device
+try
+{
+    var source = await CaptureDeviceSource.StartAsync(devices[0].Id, "1920x1080@60"); // format: null for the best
+    image.CaptureSource = source;
+}
+catch (CaptureDeviceException ex)
+{
+    // ex.Problem: NotFound, AccessDenied (Windows privacy settings), InUse, Failed
+}
+```
+
+- Windows converts the frames of the device (NV12, YUY2, MJPEG, ...) to BGRA, they are copied into the shared texture once.
+  Only 8-bit formats are chosen (`CaptureDeviceFormat.IsUsable`), a 10-bit format of a capture card isn't.
+- When another program uses the device, Greenshot reads it shared: `IsShared` is true and `Format` is what that program chose.
+- `Closed` is raised when the device is unplugged.
+- `WaitForPictureAsync` waits for the first picture which isn't black (a card without signal, a camera which starts).
+- Remember a device by `CaptureDeviceInfo.Id`; names aren't unique.
+
+`ILiveFrameSource` is the contract of both: `Size`, `FrameArrived`, `Closed`, `SharedFrame` (the shared handle of an 8-bit
+B8G8R8A8 texture with a version which changes for a new texture) and `GetFrameAsync`. Another source of live pictures can
+implement it to be shown by `LiveCaptureImage`.
 
 ## Drawing over the screen: `SeeThroughWindow`
 

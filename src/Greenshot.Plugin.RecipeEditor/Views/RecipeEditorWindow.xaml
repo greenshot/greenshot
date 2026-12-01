@@ -1010,7 +1010,21 @@
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceTextOcr}" Tag="TextOcr"/>
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceCurrentEditor}" Tag="CurrentEditor"/>
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceBrowserExtension}" Tag="Extension"/>
+                                                <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceCaptureDevice}" Tag="CaptureDevice"/>
                                             </ComboBox>
+
+                                            <StackPanel Visibility="{Binding SelectedNode.IsCaptureDeviceSource, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{wpf:Text RecipeEditor.SourceCaptureDeviceName}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                                                <TextBox AutomationProperties.Name="{wpf:Text RecipeEditor.SourceCaptureDeviceName}" Text="{Binding SelectedNode.CaptureDeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Background="{Binding CardBackgroundBrush}" Foreground="{Binding TextPrimaryBrush}"
+                                                         Margin="0,0,0,8"/>
+                                                <TextBlock Text="{wpf:Text RecipeEditor.SourceCaptureDeviceFormat}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                                                <TextBox AutomationProperties.Name="{wpf:Text RecipeEditor.SourceCaptureDeviceFormat}" Text="{Binding SelectedNode.CaptureDeviceFormat, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Background="{Binding CardBackgroundBrush}" Foreground="{Binding TextPrimaryBrush}" FontFamily="Consolas"
+                                                         Margin="0,0,0,8"/>
+                                                <CheckBox Content="{wpf:Text RecipeEditor.SourceCaptureDevicePreview}" IsChecked="{Binding SelectedNode.CaptureDevicePreview, Mode=TwoWay}"
+                                                          Foreground="{Binding TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                            </StackPanel>
 
                                             <StackPanel Visibility="{Binding SelectedNode.IsFileSource, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{wpf:Text RecipeEditor.SourceFilePath}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2"/>

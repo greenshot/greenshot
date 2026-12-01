@@ -2233,7 +2233,30 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
         public string SourceType
         {
             get => GetParam("SourceType", "Region");
-            set { SetParam("SourceType", value); OnPropertyChanged(nameof(IsWindowSource)); OnPropertyChanged(nameof(IsFileSource)); }
+            set { SetParam("SourceType", value); OnPropertyChanged(nameof(IsWindowSource)); OnPropertyChanged(nameof(IsFileSource)); OnPropertyChanged(nameof(IsCaptureDeviceSource)); }
+        }
+
+        public bool IsCaptureDeviceSource => SourceType == "CaptureDevice";
+
+        /// <summary>The camera or capture card (SourceType CaptureDevice): name or id; empty uses the one chosen last.</summary>
+        public string CaptureDeviceName
+        {
+            get => GetParam("Device", "");
+            set { SetParamOrRemoveIfEmpty("Device", value); OnPropertyChanged(nameof(CaptureDeviceName)); }
+        }
+
+        /// <summary>The format of the camera or capture card, e.g. 1920x1080@60; empty uses the largest picture.</summary>
+        public string CaptureDeviceFormat
+        {
+            get => GetParam("DeviceFormat", "");
+            set { SetParamOrRemoveIfEmpty("DeviceFormat", value); OnPropertyChanged(nameof(CaptureDeviceFormat)); }
+        }
+
+        /// <summary>Show the live picture first (SourceType CaptureDevice, only when the user started the recipe).</summary>
+        public bool CaptureDevicePreview
+        {
+            get => GetParamBool("Preview", false);
+            set { SetParam("Preview", value); OnPropertyChanged(nameof(CaptureDevicePreview)); }
         }
 
         public bool IsWindowSource => SourceType == "Window" || SourceType == "ActiveWindow";
@@ -4167,6 +4190,10 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
             OnPropertyChanged(nameof(StderrAbort));
             OnPropertyChanged(nameof(IsFileSource));
             OnPropertyChanged(nameof(SourceFilename));
+            OnPropertyChanged(nameof(IsCaptureDeviceSource));
+            OnPropertyChanged(nameof(CaptureDeviceName));
+            OnPropertyChanged(nameof(CaptureDeviceFormat));
+            OnPropertyChanged(nameof(CaptureDevicePreview));
             OnPropertyChanged(nameof(WindowMatchCase));
             OnPropertyChanged(nameof(ExternalCommandCommand));
             OnPropertyChanged(nameof(PlaySound));

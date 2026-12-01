@@ -35,6 +35,10 @@ namespace Greenshot.Base.Recipes
         File,
         TextOcr,
         CurrentEditor,
-        Extension
+        Extension,
+        /// <summary>
+        /// A camera, an HDMI capture card or a document camera
+        /// </summary>
+        CaptureDevice
     }
 }
