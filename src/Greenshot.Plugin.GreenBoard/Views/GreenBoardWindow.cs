@@ -1715,7 +1715,7 @@ public sealed class GreenBoardWindow : Window
                 var overlay = RenderSurface(width, height, dpi, editable ? _ink : null, null);
                 var flat = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 using (var graphics = System.Drawing.Graphics.FromImage(flat))
-                using (var overlayBitmap = overlay.ToBitmap())
+                using (var overlayBitmap = ToGdiBitmap(overlay))
                 {
                     if (background != null)
                     {
@@ -1779,6 +1779,16 @@ public sealed class GreenBoardWindow : Window
             }
             _exporting = false;
         }
+    }
+
+    /// <summary>
+    /// A rendered picture for Greenshot: WPF renders premultiplied (Pbgra32), Greenshot's images take straight alpha (Bgra32)
+    /// </summary>
+    internal static System.Drawing.Bitmap ToGdiBitmap(BitmapSource rendered)
+    {
+        var straight = new FormatConvertedBitmap(rendered, PixelFormats.Bgra32, null, 0);
+        straight.Freeze();
+        return straight.ToBitmap();
     }
 
     /// <summary>
@@ -1866,7 +1876,7 @@ public sealed class GreenBoardWindow : Window
         cropped.Freeze();
         x = pixels.X;
         y = pixels.Y;
-        return cropped.ToBitmap();
+        return ToGdiBitmap(cropped);
     }
 
     /// <summary>
