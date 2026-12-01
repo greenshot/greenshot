@@ -27,7 +27,7 @@ in a screen share and a recording, like everything else on that monitor. It is a
 | F1 or ? | the keys |
 | Esc | end the selection, without one close GreenBoard (the drawings are gone) |
 
-The toolbar at the top has the same, drag it by its grip (or anywhere outside its buttons) to move it. Text: click where it goes, type, Enter or Esc finishes it (Shift+Enter for a new line).
+The toolbar at the bottom has the same (its tooltips open above it, where a large mouse pointer doesn't cover them), drag it by its grip (or anywhere outside its buttons) to move it. Text: click where it goes, type, Enter or Esc finishes it (Shift+Enter for a new line).
 
 ## Pointer
 
