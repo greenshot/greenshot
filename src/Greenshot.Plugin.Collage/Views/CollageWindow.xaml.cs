@@ -236,6 +236,26 @@ public partial class CollageWindow : Window
         }
     }
 
+    /// <summary>
+    /// The live picture of a camera or capture card: every capture from its window goes into the collage. With "Close after capture" off
+    /// the window stays open and each further capture runs this recipe again, so many pictures can be taken one after the other.
+    /// </summary>
+    private void CaptureDevice_Click(object sender, RoutedEventArgs e)
+    {
+        var runner = SimpleServiceProvider.Current.GetInstance<ICaptureFlowRunner>(isOptional: true);
+        if (runner == null)
+        {
+            return;
+        }
+
+        var recipe = new CaptureRecipe("collage_capture_device", CollageTexts.CaptureDevice)
+            .AddNode(RecipeStepConfig.CreateSource("acquire", CaptureSourceType.CaptureDevice, captureMouse: false).Set("Preview", true))
+            .AddNode(RecipeStepConfig.CreateDestinations("collage", new[] { CollageDestination.DesignationName }));
+        recipe.Flow = new RecipeFlowConfig("acquire")
+            .AddTransition("acquire", "collage");
+        runner.Start(recipe);
+    }
+
     private void RemoveImage_Click(object sender, RoutedEventArgs e) => RemoveSelectedImage();
 
     private void EmptyAll_Click(object sender, RoutedEventArgs e)

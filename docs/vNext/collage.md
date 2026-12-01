@@ -37,6 +37,8 @@ The images are in the row at the top. Add them with
 - dropping files from Explorer or an image from a browser onto the window,
 - *Paste* or **Ctrl+V**: the image of the clipboard,
 - *Capture region*: the window hides, you select a region, the capture is added,
+- *Camera*: the live picture of a camera or capture card opens; every capture from it is added. Switch off *Close after capture*
+  there to take several pictures one after the other,
 - the destination *Add to collage*, see above.
 
 Several files are read one after another: every file shows a placeholder with a spinner at the end of the row, replaced by its image

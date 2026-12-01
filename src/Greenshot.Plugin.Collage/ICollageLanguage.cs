@@ -98,6 +98,16 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string CaptureTooltip { get; }
 
     /// <summary>
+    /// Camera
+    /// </summary>
+    string CaptureDevice { get; }
+
+    /// <summary>
+    /// Take pictures with a camera or capture card and add them to the collage; switch off "Close after capture" to take several one after the other
+    /// </summary>
+    string CaptureDeviceTooltip { get; }
+
+    /// <summary>
     /// Remove
     /// </summary>
     string RemoveImage { get; }
