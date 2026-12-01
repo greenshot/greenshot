@@ -77,6 +77,12 @@ The Jira upload window (`Greenshot.Plugin.Atlassian/Jira/Views/JiraUploadWindow.
   contrast, the dark palette in dark) and `EditorTheme.Changed` is raised when they change. Editor controls take their colors from there,
   never from `SystemColors` directly. The capture and its elements are never themed. The title bar follows the editor setting too: a `GreenshotForm` with its own
   theme overrides `IsDarkTitleBar` and calls `WindowFrameTheme.Update(handle)` when it changes.
+- **Resources:** with an explicit `<ResourceDictionary>` (to merge `GreenshotStyles.xaml`) every own style or template goes inside it,
+  never beside it: two children of `Window.Resources` set `Resources` twice and the window can't be opened
+  (`AccessibilityXamlTests.Resources_WithAResourceDictionary_HaveNothingBesideIt` checks this).
+- **Graphics card:** Greenshot draws its windows in software by default (less memory). A window which moves large images around
+  (e.g. dragging over a big background) takes `HardwareRendering.Use()` when it opens and disposes it when it closes: the whole
+  process draws with the graphics card while at least one such window is open, then goes back to the setting.
 - **Message boxes:** use `ThemedMessageBox.Show` (or `ShowChoice` with own button texts) instead of `MessageBox.Show`, so the message box has the theme too.
 
 ## Reuse the shared styles
@@ -228,6 +234,18 @@ The settings window shows the view (a `UserControl`, e.g. `JiraConfigurationView
 `CreateSettingsViewModel` returns, here the configuration section itself. Returned sections are swapped for their drafts, so OK
 applies them and Cancel drops them. A view model of its own takes its sections through `services.SettingsSection(section)`
 (e.g. `AtlassianPlugin`), else it would change the live sections.
+
+## Files of a plugin
+
+A plugin with its own file type (e.g. a document which isn't an image):
+
+- **Save as:** `SaveImageFileDialog.AddFileType(label, extension)` adds the type after the image formats. After `ShowDialog()`,
+  `FormatId` is the chosen image format, or null for an added type: then the plugin writes `FileNameWithExtension` itself.
+- **Opening it** (double click, "Open with", `Greenshot.exe --file`): the plugin registers an `IFileOpener`
+  (Greenshot.Base.Interfaces) with its extensions, e.g. `services.AddServices<IFileOpener>(() => ...)`. The `OPEN_FILE` command gives
+  such files to it on the UI thread, before the recipes of the "Open file" trigger see them; other extensions still need to be
+  images. The installer registers the extension with a ProgID that runs `greenshot-proxy.exe --file "%1"`, in the plugin's
+  component.
 
 ## Images
 

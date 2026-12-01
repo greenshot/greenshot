@@ -109,6 +109,14 @@ namespace Greenshot.Ipc
         /// <summary>
         /// Validates whether a file extension is supported for loading by registered IFileFormatHandler instances.
         /// </summary>
+        /// <summary>
+        /// The plugin which opens files with this extension (e.g. a collage), null for none
+        /// </summary>
+        internal static IFileOpener FileOpenerFor(string extension) =>
+            string.IsNullOrWhiteSpace(extension) ? null
+                : SimpleServiceProvider.Current?.GetAllInstances<IFileOpener>()?.FirstOrDefault(opener =>
+                    opener.Extensions?.Any(e => string.Equals(e, extension, StringComparison.OrdinalIgnoreCase)) == true);
+
         public static bool IsAllowedImageExtension(string extension)
         {
             if (string.IsNullOrWhiteSpace(extension)) return false;
@@ -1258,7 +1266,7 @@ namespace Greenshot.Ipc
                 }
 
                 string ext = Path.GetExtension(fullPath);
-                if (string.IsNullOrEmpty(ext) || !IsAllowedImageExtension(ext))
+                if (string.IsNullOrEmpty(ext) || (!IsAllowedImageExtension(ext) && FileOpenerFor(ext) == null))
                 {
                     Log.Warn($"[SECURITY] OPEN_FILE rejected: File extension '{ext}' is not permitted.");
                     string clientErr = IsUntrustedSource(context.Envelope.Source)
@@ -1289,6 +1297,29 @@ namespace Greenshot.Ipc
                 }
 
                 validFiles.Add(fullPath);
+            }
+
+            // The files of a plugin (e.g. a collage) go to the plugin, not to the recipes
+            int openedByPlugins = 0;
+            foreach (var file in validFiles.ToList())
+            {
+                if (FileOpenerFor(Path.GetExtension(file)) is { } opener)
+                {
+                    validFiles.Remove(file);
+                    InvokeOnUi(shell, () => opener.Open(file));
+                    openedByPlugins++;
+                }
+            }
+
+            if (validFiles.Count == 0)
+            {
+                await context.ReplyAsync(new
+                {
+                    status = "ok",
+                    exit_code = 0,
+                    stdout = $"Opened {openedByPlugins} file(s)."
+                }).ConfigureAwait(false);
+                return;
             }
 
             var recipeManager = SimpleServiceProvider.Current?.GetInstance<IRecipeManager>(isOptional: true) ?? RecipeManager.Instance;

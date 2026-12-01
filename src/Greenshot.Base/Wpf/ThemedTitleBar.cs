@@ -28,7 +28,10 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Shell;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Languages;
 
 namespace Greenshot.Base.Wpf
@@ -270,6 +273,7 @@ namespace Greenshot.Base.Wpf
                     WindowFrameTheme.CloakUntilRendered(window);
                 }
                 UpdateMode();
+                HwndSource.FromHwnd(new WindowInteropHelper(window).Handle)?.AddHook(OnWindowMessage);
             };
             WindowTitleDescriptor.AddValueChanged(window, OnWindowTitleChanged);
             WindowIconDescriptor.AddValueChanged(window, OnWindowTitleChanged);
@@ -292,6 +296,55 @@ namespace Greenshot.Base.Wpf
         }
 
         private void OnWindowClosed(object sender, EventArgs e) => DetachFromWindow((Window)sender);
+
+        private const int WmGetMinMaxInfo = 0x0024;
+
+        /// <summary>
+        /// MINMAXINFO of Windows, in physical pixels
+        /// </summary>
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MinMaxInfo
+        {
+            public Dapplo.Windows.Common.Structs.NativePoint Reserved;
+            public Dapplo.Windows.Common.Structs.NativePoint MaxSize;
+            public Dapplo.Windows.Common.Structs.NativePoint MaxPosition;
+            public Dapplo.Windows.Common.Structs.NativePoint MinTrackSize;
+            public Dapplo.Windows.Common.Structs.NativePoint MaxTrackSize;
+        }
+
+        /// <summary>
+        /// Without the frame of Windows (WindowStyle None) Windows maximizes the window over the whole monitor, like a full screen game:
+        /// the task bar covered its bottom (e.g. the buttons of the collage window). Maximized it gets the work area of its monitor instead.
+        /// </summary>
+        private IntPtr OnWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (message != WmGetMinMaxInfo || IsSystemTitleBar || lParam == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+
+            var monitor = User32Api.MonitorFromWindow(hwnd, MonitorFrom.DefaultToNearest);
+            if (monitor == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+
+            var display = User32Api.GetDisplayInfo(monitor, 0);
+            var work = display.WorkingArea;
+            var bounds = display.Bounds;
+            if (work.Width <= 0 || work.Height <= 0)
+            {
+                return IntPtr.Zero;
+            }
+
+            var info = System.Runtime.InteropServices.Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            // Relative to the monitor of the window
+            info.MaxPosition = new Dapplo.Windows.Common.Structs.NativePoint(work.Left - bounds.Left, work.Top - bounds.Top);
+            info.MaxSize = new Dapplo.Windows.Common.Structs.NativePoint(work.Width, work.Height);
+            System.Runtime.InteropServices.Marshal.StructureToPtr(info, lParam, false);
+            // Not handled: WPF still adds MinWidth, MaxWidth, ... of the window
+            return IntPtr.Zero;
+        }
 
         private void OnWindowTitleChanged(object sender, EventArgs e) => UpdateTitle();
 
