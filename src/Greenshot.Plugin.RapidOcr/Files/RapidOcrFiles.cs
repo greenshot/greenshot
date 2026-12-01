@@ -128,8 +128,8 @@ internal sealed class RapidOcrFiles
     private static readonly RapidOcrFile FastRecognition = new(FastRecognitionFile, ModelBase + FastRecognitionFile, null, FastRecognitionSize, FastRecognitionSize,
         "e16e242de5937ad92609223f19bc2aff3727ee40b095f996907c24749bad251b");
 
-    // TODO before merge: the size of PP-OCRv6_rec_tiny.onnx (RapidOCR 3.10), measured on Windows
-    private const long FastRecognitionSize = 0;
+    // PP-OCRv6_rec_tiny.onnx of RapidOCR 3.10
+    private const long FastRecognitionSize = 4489813;
 
     /// <summary>
     /// Every file of every choice of model
