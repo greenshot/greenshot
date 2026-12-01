@@ -239,14 +239,18 @@ applies them and Cancel drops them. A view model of its own takes its sections t
 
 A plugin with its own file type (e.g. a document which isn't an image):
 
-- **Save as:** `SaveImageFileDialog.AddFileType(label, extension)` adds the type after the image formats. After `ShowDialog()`,
-  `FormatId` is the chosen image format, or null for an added type: then the plugin writes `FileNameWithExtension` itself.
+A plugin describes its file formats with the `FileFormatDefinition` of the image formats (id, extensions, MIME type, display name
+in the language of Greenshot), but doesn't register them in the `IFileFormatRegistry`: they are no output format of a capture.
+Images come first: an extension an image format can load is never given to a plugin.
+
+- **Save as:** `SaveImageFileDialog.AddFileType(format)` adds the format after the image formats. After `ShowDialog()`, `FormatId` is
+  the chosen image format, or null for an added format: then the plugin writes `FileNameWithExtension` itself.
 - **Opening it** (double click, "Open with", `Greenshot.exe --file`, *Open image from file*): the plugin registers an `IFileOpener`
-  (Greenshot.Base.Interfaces) with its `FileTypes` (`PluginFileType`: extension and a description in the language of Greenshot, read
-  each time), e.g. `services.AddServices<IFileOpener>(() => ...)`. The `OPEN_FILE` command gives such files to it on the UI thread,
-  before the recipes of the "Open file" trigger see them; other extensions still need to be images. The open dialog of
-  *Open image from file* lists the file types after the image formats, and a chosen file goes to the plugin instead of the editor.
-  `FileOpeners.For(extension)` (Greenshot.Base.Core) finds the plugin of a file. The installer registers the extension with a ProgID that runs `greenshot-proxy.exe --file "%1"`, in the plugin's
+  (Greenshot.Base.Interfaces) with its `FileFormats` (read each time, so the display names follow the language), e.g.
+  `services.AddServices<IFileOpener>(() => ...)`. The `OPEN_FILE` command gives such files to it on the UI thread, before the
+  recipes of the "Open file" trigger see them. The open dialog of *Open image from file* lists the formats after the image formats,
+  and a chosen file goes to the plugin instead of the editor. `FileOpeners.For(extension)` (Greenshot.Base.Core) finds the plugin of
+  a file. The installer registers the extension with a ProgID that runs `greenshot-proxy.exe --file "%1"`, in the plugin's
   component.
 
 ## Images

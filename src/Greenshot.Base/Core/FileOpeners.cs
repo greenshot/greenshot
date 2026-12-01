@@ -22,37 +22,48 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Greenshot.Base.Core.FileFormat;
+using Greenshot.Base.Core.FileFormatHandlers;
 using Greenshot.Base.Interfaces;
 
 namespace Greenshot.Base.Core
 {
     /// <summary>
-    /// The file types the plugins open (<see cref="IFileOpener"/>)
+    /// The file formats the plugins open (<see cref="IFileOpener"/>). Images come first: an extension an image format can load is
+    /// never given to a plugin.
     /// </summary>
     public static class FileOpeners
     {
         /// <summary>
-        /// The plugin which opens files with this extension (e.g. a collage), null for none
+        /// The plugin which opens files with this extension (e.g. a collage), null for none or for an image extension
         /// </summary>
         /// <param name="extension">the extension with or without its dot</param>
         public static IFileOpener For(string extension)
         {
-            if (string.IsNullOrWhiteSpace(extension))
+            string normalized = extension?.Trim().TrimStart('.');
+            if (string.IsNullOrEmpty(normalized) || IsImageExtension(normalized))
             {
                 return null;
             }
 
-            string withDot = "." + extension.Trim().TrimStart('.');
             return SimpleServiceProvider.Current?.GetAllInstances<IFileOpener>()?.FirstOrDefault(opener =>
-                opener.FileTypes?.Any(type => string.Equals(type.Extension, withDot, StringComparison.OrdinalIgnoreCase)) == true);
+                opener.FileFormats?.Any(format => format.LoadableExtensions.Contains(normalized, StringComparer.OrdinalIgnoreCase)) == true);
         }
 
         /// <summary>
-        /// The file types of all plugins, e.g. for the open dialog
+        /// The formats of all plugins, e.g. for the open dialog, without extensions which are images
         /// </summary>
-        public static IReadOnlyList<PluginFileType> AllFileTypes() =>
+        public static IReadOnlyList<FileFormatDefinition> AllFileFormats() =>
             (SimpleServiceProvider.Current?.GetAllInstances<IFileOpener>() ?? Array.Empty<IFileOpener>())
-            .SelectMany(opener => opener.FileTypes ?? Array.Empty<PluginFileType>())
+            .SelectMany(opener => opener.FileFormats ?? Array.Empty<FileFormatDefinition>())
+            .Where(format => format.LoadableExtensions.Any(extension => !IsImageExtension(extension)))
             .ToList();
+
+        private static bool IsImageExtension(string extension)
+        {
+            var handlers = SimpleServiceProvider.Current?.GetAllInstances<IFileFormatHandler>();
+            return handlers != null && handlers.ExtensionsFor(FileFormatHandlerActions.LoadFromStream)
+                .Any(loadable => string.Equals(loadable.TrimStart('.'), extension, StringComparison.OrdinalIgnoreCase));
+        }
     }
 }

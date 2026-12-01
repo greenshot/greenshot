@@ -20,51 +20,27 @@
  */
 
 using System.Collections.Generic;
+using Greenshot.Base.Core.FileFormat;
 
 namespace Greenshot.Base.Interfaces
 {
     /// <summary>
-    /// A file type of a plugin which isn't an image, e.g. a collage: Greenshot gives such a file to the plugin when it is opened
-    /// ("Open with", double click, the command line, the "Open image from file" dialog), before the recipes see it
+    /// The file formats of a plugin which aren't images, e.g. a collage: Greenshot gives such a file to the plugin when it is opened
+    /// ("Open with", double click, the command line, the "Open image from file" dialog), before the recipes see it.
+    /// The formats use the <see cref="FileFormatDefinition"/> of the image formats, but aren't registered in the
+    /// <see cref="IFileFormatRegistry"/>: they are no output format of a capture. An extension an image format can load stays an image.
     /// </summary>
     public interface IFileOpener
     {
         /// <summary>
-        /// The file types, read each time they are needed: the descriptions follow the language
+        /// The formats the plugin opens (their loadable extensions), read each time they are needed: the display names follow the language
         /// </summary>
-        IReadOnlyCollection<PluginFileType> FileTypes { get; }
+        IReadOnlyCollection<FileFormatDefinition> FileFormats { get; }
 
         /// <summary>
         /// Open the file; called on the UI thread
         /// </summary>
-        /// <param name="path">the full path of an existing file of one of the file types</param>
+        /// <param name="path">the full path of an existing file with one of the loadable extensions</param>
         void Open(string path);
-    }
-
-    /// <summary>
-    /// A file type of a plugin: its extension and what it is, e.g. ".gscz" "Greenshot collage"
-    /// </summary>
-    public sealed class PluginFileType
-    {
-        /// <param name="extension">the extension, with or without its dot</param>
-        /// <param name="description">the name of the file type in the language of Greenshot, shown in the open dialog</param>
-        public PluginFileType(string extension, string description)
-        {
-            string normalized = extension?.Trim().TrimStart('.');
-            if (string.IsNullOrEmpty(normalized))
-            {
-                throw new System.ArgumentException("A file type needs an extension", nameof(extension));
-            }
-
-            Extension = "." + normalized;
-            Description = string.IsNullOrWhiteSpace(description) ? normalized : description;
-        }
-
-        /// <summary>
-        /// The extension with its dot, e.g. ".gscz"
-        /// </summary>
-        public string Extension { get; }
-
-        public string Description { get; }
     }
 }
