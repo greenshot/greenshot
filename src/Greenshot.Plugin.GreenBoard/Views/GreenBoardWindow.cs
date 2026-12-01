@@ -1,0 +1,728 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Dapplo.Ini;
+using Dapplo.Windows.Common.Extensions;
+using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
+using Greenshot.Base.Languages;
+using Greenshot.Base.Wpf;
+
+namespace Greenshot.Plugin.GreenBoard.Views;
+
+/// <summary>
+/// The overlay of GreenBoard: a see-through window over one monitor, drawn by the graphics card.
+/// Drawing: the window takes the mouse and the keys. Pointer: the clicks go through it to the applications below (IsClickThrough),
+/// the drawings stay and a laser dot follows the mouse. The hotkey switches between the two, Esc closes it.
+/// </summary>
+public sealed class GreenBoardWindow : Window
+{
+    private enum Tool
+    {
+        Pen,
+        Highlighter,
+        Line,
+        Arrow,
+        Rectangle,
+        Ellipse,
+        Text
+    }
+
+    private static readonly (string Name, Color Color)[] Palette =
+    {
+        ("red", Color.FromRgb(0xE5, 0x1C, 0x23)),
+        ("green", Color.FromRgb(0x2E, 0xB8, 0x4B)),
+        ("blue", Color.FromRgb(0x1E, 0x6F, 0xE6)),
+        ("yellow", Color.FromRgb(0xFF, 0xD6, 0x00)),
+        ("orange", Color.FromRgb(0xFF, 0x8A, 0x00)),
+        ("black", Colors.Black),
+        ("white", Colors.White)
+    };
+
+    private const double MinThickness = 1;
+    private const double MaxThickness = 40;
+
+    private static GreenBoardWindow _current;
+
+    private readonly IDisposable _hardware;
+    private readonly IGreenBoardLanguage _texts = Texts.Get<IGreenBoardLanguage>();
+    private readonly Grid _surface = new Grid { Background = Brushes.Transparent };
+    private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
+    private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
+    private readonly Ellipse _laser;
+    private readonly Border _toolbar;
+    private readonly Border _help;
+    private readonly TextBlock _hint;
+    private readonly DispatcherTimer _hintTimer;
+    private readonly Dictionary<Tool, Button> _toolButtons = new Dictionary<Tool, Button>();
+    private readonly List<Button> _colorButtons = new List<Button>();
+    private readonly List<UIElement> _drawn = new List<UIElement>();
+
+    private SeeThroughWindow _seeThrough;
+    private NativeRect _monitorBounds;
+    private bool _pointer;
+    private Tool _tool = Tool.Pen;
+    private int _colorIndex;
+    private double _thickness = 4;
+
+    // The shape which is drawn while the mouse button is down
+    private Point _start;
+    private Shape _drawing;
+    private TextBox _editing;
+
+    private GreenBoardWindow(NativeRect monitorBounds)
+    {
+        _monitorBounds = monitorBounds;
+        // Before the window is created: WPF draws it with the graphics card, nothing goes through the CPU
+        _hardware = HardwareRendering.Use();
+
+        Title = _texts.Title;
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        AllowsTransparency = false;
+        ShowInTaskbar = false;
+        Topmost = true;
+        Background = Brushes.Transparent;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        // The real place is set in pixels when the window has its handle, see PlaceWindow
+        Left = monitorBounds.X;
+        Top = monitorBounds.Y;
+        Width = 100;
+        Height = 100;
+
+        _laser = new Ellipse
+        {
+            Width = 18,
+            Height = 18,
+            Fill = new RadialGradientBrush(Color.FromArgb(0xFF, 0xFF, 0x30, 0x30), Color.FromArgb(0x00, 0xFF, 0x00, 0x00)),
+            Visibility = Visibility.Collapsed
+        };
+        _pointerLayer.Children.Add(_laser);
+
+        _toolbar = CreateToolbar();
+        _help = CreateHelp();
+        _hint = new TextBlock
+        {
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromArgb(0xC0, 0x20, 0x20, 0x20)),
+            Padding = new Thickness(12, 6, 12, 6),
+            FontSize = 14,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 40),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false
+        };
+        AutomationProperties.SetLiveSetting(_hint, AutomationLiveSetting.Polite);
+        _hintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _hintTimer.Tick += (_, _) =>
+        {
+            _hintTimer.Stop();
+            _hint.Visibility = Visibility.Collapsed;
+        };
+
+        _surface.Children.Add(_ink);
+        _surface.Children.Add(_pointerLayer);
+        _surface.Children.Add(_toolbar);
+        _surface.Children.Add(_help);
+        _surface.Children.Add(_hint);
+        Content = _surface;
+
+        _surface.MouseLeftButtonDown += OnMouseDown;
+        _surface.MouseMove += OnMouseMove;
+        _surface.MouseLeftButtonUp += OnMouseUp;
+        _surface.MouseWheel += (_, e) => ChangeThickness(e.Delta > 0 ? 1 : -1);
+        PreviewKeyDown += OnKey;
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The hotkey: open GreenBoard on the monitor under the mouse, or switch between drawing and the pointer when it is open.
+    /// On the UI thread.
+    /// </summary>
+    public static void OpenOrSwitchMode()
+    {
+        if (_current != null)
+        {
+            _current.SetPointer(!_current._pointer);
+            return;
+        }
+
+        var cursor = User32Api.GetCursorLocation();
+        var displays = DisplayInfo.AllDisplayInfos;
+        var display = displays.FirstOrDefault(d => d.Bounds.Contains(cursor)) ?? displays.FirstOrDefault();
+        if (display == null)
+        {
+            return;
+        }
+        _current = new GreenBoardWindow(display.Bounds);
+        _current.Show();
+        _current.Activate();
+        _current.ShowHint(_current._texts.DrawHint);
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        // In every capture and screen share: the audience has to see the drawings
+        _seeThrough = SeeThroughWindow.Apply(this, excludeFromCapture: false);
+        PlaceWindow();
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        // WPF resized the window for the new DPI, it has to cover the monitor again
+        PlaceWindow();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        CompositionTarget.Rendering -= FollowMouse;
+        _hintTimer.Stop();
+        _seeThrough?.Dispose();
+        _hardware.Dispose();
+        if (_current == this)
+        {
+            _current = null;
+        }
+    }
+
+    /// <summary>
+    /// Cover the monitor, in pixels: the window has the DPI of that monitor (PerMonitorV2)
+    /// </summary>
+    private void PlaceWindow()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+        User32Api.SetWindowPos(handle, IntPtr.Zero, _monitorBounds.X, _monitorBounds.Y, _monitorBounds.Width, _monitorBounds.Height,
+            WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
+    }
+
+    private void MoveToNextMonitor()
+    {
+        var displays = DisplayInfo.AllDisplayInfos;
+        if (displays.Length < 2)
+        {
+            return;
+        }
+        int index = Array.FindIndex(displays, d => d.Bounds.Equals(_monitorBounds));
+        _monitorBounds = displays[(index + 1) % displays.Length].Bounds;
+        PlaceWindow();
+    }
+
+    /// <summary>
+    /// Pointer: the clicks go to the applications below, the keys too (the window doesn't take the focus), a laser dot follows the mouse.
+    /// Drawing: the window takes the mouse and the keys again.
+    /// </summary>
+    private void SetPointer(bool pointer)
+    {
+        if (_pointer == pointer || _seeThrough == null)
+        {
+            return;
+        }
+        CommitText();
+        _pointer = pointer;
+        _seeThrough.TakesNoFocus = pointer;
+        _seeThrough.IsClickThrough = pointer;
+        _toolbar.Visibility = pointer ? Visibility.Collapsed : Visibility.Visible;
+        _help.Visibility = Visibility.Collapsed;
+        if (pointer)
+        {
+            CompositionTarget.Rendering += FollowMouse;
+            string hotkey = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.Hotkey ?? string.Empty;
+            ShowHint(string.Format(_texts.PointerHint, hotkey));
+        }
+        else
+        {
+            CompositionTarget.Rendering -= FollowMouse;
+            _laser.Visibility = Visibility.Collapsed;
+            Activate();
+            ShowHint(_texts.DrawHint);
+        }
+    }
+
+    private void FollowMouse(object sender, EventArgs e)
+    {
+        var cursor = User32Api.GetCursorLocation();
+        if (!_monitorBounds.Contains(cursor) || PresentationSource.FromVisual(this) == null)
+        {
+            _laser.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var position = PointFromScreen(new Point(cursor.X, cursor.Y));
+        Canvas.SetLeft(_laser, position.X - _laser.Width / 2);
+        Canvas.SetTop(_laser, position.Y - _laser.Height / 2);
+        _laser.Visibility = Visibility.Visible;
+    }
+
+    private void ShowHint(string text)
+    {
+        _hint.Text = text;
+        _hint.Visibility = Visibility.Visible;
+        _hintTimer.Stop();
+        _hintTimer.Start();
+    }
+
+    private Color CurrentColor => Palette[_colorIndex].Color;
+
+    private void OnMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_pointer)
+        {
+            return;
+        }
+        CommitText();
+        _help.Visibility = Visibility.Collapsed;
+        _start = e.GetPosition(_ink);
+        var brush = new SolidColorBrush(CurrentColor);
+        switch (_tool)
+        {
+            case Tool.Pen:
+            case Tool.Highlighter:
+                bool highlighter = _tool == Tool.Highlighter;
+                var polyline = new Polyline
+                {
+                    Stroke = highlighter ? new SolidColorBrush(Color.FromArgb(0x70, CurrentColor.R, CurrentColor.G, CurrentColor.B)) : brush,
+                    StrokeThickness = highlighter ? _thickness * 4 : _thickness,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round
+                };
+                polyline.Points.Add(_start);
+                polyline.Points.Add(_start);
+                _drawing = polyline;
+                break;
+            case Tool.Line:
+                _drawing = new Line { X1 = _start.X, Y1 = _start.Y, X2 = _start.X, Y2 = _start.Y, Stroke = brush, StrokeThickness = _thickness, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+                break;
+            case Tool.Arrow:
+                _drawing = new Path { Stroke = brush, Fill = brush, StrokeThickness = _thickness, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round };
+                break;
+            case Tool.Rectangle:
+                _drawing = new Rectangle { Stroke = brush, StrokeThickness = _thickness };
+                break;
+            case Tool.Ellipse:
+                _drawing = new Ellipse { Stroke = brush, StrokeThickness = _thickness };
+                break;
+            case Tool.Text:
+                StartText(_start);
+                e.Handled = true;
+                return;
+        }
+        _ink.Children.Add(_drawing);
+        UpdateDrawing(_start);
+        _surface.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_drawing != null && e.LeftButton == MouseButtonState.Pressed)
+        {
+            UpdateDrawing(e.GetPosition(_ink));
+        }
+    }
+
+    private void OnMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_drawing == null)
+        {
+            return;
+        }
+        _surface.ReleaseMouseCapture();
+        var end = e.GetPosition(_ink);
+        UpdateDrawing(end);
+        bool tooSmall = _tool != Tool.Pen && _tool != Tool.Highlighter && (end - _start).Length < 3;
+        if (tooSmall)
+        {
+            _ink.Children.Remove(_drawing);
+        }
+        else
+        {
+            _drawn.Add(_drawing);
+        }
+        _drawing = null;
+    }
+
+    private void UpdateDrawing(Point point)
+    {
+        switch (_drawing)
+        {
+            case Polyline polyline:
+                polyline.Points.Add(point);
+                break;
+            case Line line:
+                line.X2 = point.X;
+                line.Y2 = point.Y;
+                break;
+            case Path path:
+                path.Data = ArrowGeometry(_start, point, _thickness);
+                break;
+            case Rectangle or Ellipse:
+                Canvas.SetLeft(_drawing, Math.Min(_start.X, point.X));
+                Canvas.SetTop(_drawing, Math.Min(_start.Y, point.Y));
+                _drawing.Width = Math.Abs(point.X - _start.X);
+                _drawing.Height = Math.Abs(point.Y - _start.Y);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A line with a filled head at the end, the head grows with the thickness
+    /// </summary>
+    internal static Geometry ArrowGeometry(Point from, Point to, double thickness)
+    {
+        var direction = to - from;
+        double length = direction.Length;
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            if (length < 0.5)
+            {
+                context.BeginFigure(from, false, false);
+                context.LineTo(to, true, false);
+            }
+            else
+            {
+                direction /= length;
+                double headLength = Math.Min(length, 4 * thickness + 10);
+                var normal = new Vector(-direction.Y, direction.X);
+                var headBase = to - direction * headLength;
+                // The line ends inside the head, so its round cap doesn't show at the tip
+                context.BeginFigure(from, false, false);
+                context.LineTo(headBase + direction * (headLength / 2), true, true);
+                context.BeginFigure(to, true, true);
+                context.LineTo(headBase + normal * (headLength / 2), true, true);
+                context.LineTo(headBase - normal * (headLength / 2), true, true);
+            }
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private void StartText(Point at)
+    {
+        _editing = new TextBox
+        {
+            Foreground = new SolidColorBrush(CurrentColor),
+            CaretBrush = new SolidColorBrush(CurrentColor),
+            Background = Brushes.Transparent,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x80, 0x80, 0x80, 0x80)),
+            BorderThickness = new Thickness(1),
+            FontSize = 12 + _thickness * 3,
+            MinWidth = 40,
+            AcceptsReturn = true
+        };
+        AutomationProperties.SetName(_editing, _texts.Text);
+        Canvas.SetLeft(_editing, at.X);
+        Canvas.SetTop(_editing, at.Y);
+        _ink.Children.Add(_editing);
+        _editing.Focus();
+    }
+
+    /// <summary>
+    /// The text which is typed becomes a text on the screen
+    /// </summary>
+    private void CommitText()
+    {
+        if (_editing == null)
+        {
+            return;
+        }
+        var editing = _editing;
+        _editing = null;
+        int index = _ink.Children.IndexOf(editing);
+        _ink.Children.Remove(editing);
+        if (string.IsNullOrWhiteSpace(editing.Text) || index < 0)
+        {
+            return;
+        }
+        var text = new TextBlock
+        {
+            Text = editing.Text,
+            Foreground = editing.Foreground,
+            FontSize = editing.FontSize,
+            // Where the text of the TextBox was: inside its border and padding
+            Margin = new Thickness(editing.BorderThickness.Left + editing.Padding.Left + 2, editing.BorderThickness.Top + editing.Padding.Top + 1, 0, 0)
+        };
+        Canvas.SetLeft(text, Canvas.GetLeft(editing));
+        Canvas.SetTop(text, Canvas.GetTop(editing));
+        _ink.Children.Insert(index, text);
+        _drawn.Add(text);
+        Activate();
+    }
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        if (_pointer)
+        {
+            return;
+        }
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (_editing != null)
+        {
+            // Enter (without Shift) or Esc finish the text, everything else is typed
+            if (key == Key.Escape || (key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0))
+            {
+                CommitText();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        bool control = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        e.Handled = true;
+        switch (key)
+        {
+            case Key.Escape:
+                Close();
+                break;
+            case Key.Space:
+                SetPointer(true);
+                break;
+            case Key.Z when control:
+                Undo();
+                break;
+            case Key.Delete:
+            case Key.Back:
+                ClearAll();
+                break;
+            case Key.P:
+                SelectTool(Tool.Pen);
+                break;
+            case Key.H:
+                SelectTool(Tool.Highlighter);
+                break;
+            case Key.L:
+                SelectTool(Tool.Line);
+                break;
+            case Key.A:
+                SelectTool(Tool.Arrow);
+                break;
+            case Key.R:
+                SelectTool(Tool.Rectangle);
+                break;
+            case Key.E:
+                SelectTool(Tool.Ellipse);
+                break;
+            case Key.T:
+                SelectTool(Tool.Text);
+                break;
+            case Key.M:
+                MoveToNextMonitor();
+                break;
+            case Key.F1:
+            case Key.OemQuestion:
+                ToggleHelp();
+                break;
+            case Key.OemPlus:
+            case Key.Add:
+                ChangeThickness(1);
+                break;
+            case Key.OemMinus:
+            case Key.Subtract:
+                ChangeThickness(-1);
+                break;
+            case >= Key.D1 and <= Key.D7:
+                SelectColor(key - Key.D1);
+                break;
+            case >= Key.NumPad1 and <= Key.NumPad7:
+                SelectColor(key - Key.NumPad1);
+                break;
+            default:
+                e.Handled = false;
+                break;
+        }
+    }
+
+    private void SelectTool(Tool tool)
+    {
+        CommitText();
+        _tool = tool;
+        UpdateToolbar();
+    }
+
+    private void SelectColor(int index)
+    {
+        if (index < 0 || index >= Palette.Length)
+        {
+            return;
+        }
+        _colorIndex = index;
+        UpdateToolbar();
+    }
+
+    private void ChangeThickness(int step)
+    {
+        if (_pointer)
+        {
+            return;
+        }
+        _thickness = Math.Max(MinThickness, Math.Min(MaxThickness, _thickness + step * (_thickness < 6 ? 1 : 2)));
+    }
+
+    private void Undo()
+    {
+        CommitText();
+        if (_drawn.Count == 0)
+        {
+            return;
+        }
+        var last = _drawn[_drawn.Count - 1];
+        _drawn.RemoveAt(_drawn.Count - 1);
+        _ink.Children.Remove(last);
+    }
+
+    private void ClearAll()
+    {
+        CommitText();
+        _drawn.Clear();
+        _ink.Children.Clear();
+    }
+
+    private void ToggleHelp()
+    {
+        _help.Visibility = _help.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private Border CreateToolbar()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        void AddTool(Tool tool, string symbol, string name)
+        {
+            var button = ToolbarButton(symbol, name, () => SelectTool(tool));
+            _toolButtons[tool] = button;
+            panel.Children.Add(button);
+        }
+        AddTool(Tool.Pen, "✎", _texts.Pen);
+        AddTool(Tool.Highlighter, "▒", _texts.Highlighter);
+        AddTool(Tool.Line, "╱", _texts.Line);
+        AddTool(Tool.Arrow, "➔", _texts.Arrow);
+        AddTool(Tool.Rectangle, "▭", _texts.Rectangle);
+        AddTool(Tool.Ellipse, "◯", _texts.Ellipse);
+        AddTool(Tool.Text, "T", _texts.Text);
+        panel.Children.Add(Separator());
+
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name, i + 1), () => SelectColor(index));
+            swatch.Content = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
+            _colorButtons.Add(swatch);
+            panel.Children.Add(swatch);
+        }
+        panel.Children.Add(Separator());
+
+        panel.Children.Add(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(true)));
+        panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
+        panel.Children.Add(ToolbarButton("⌧", _texts.Clear, ClearAll));
+        panel.Children.Add(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor));
+        panel.Children.Add(ToolbarButton("?", _texts.Help, ToggleHelp));
+        panel.Children.Add(ToolbarButton("✕", _texts.Close, Close));
+
+        return new Border
+        {
+            Child = panel,
+            Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x20, 0x20, 0x20)),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(4),
+            Margin = new Thickness(0, 8, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+    }
+
+    private static UIElement Separator() => new Border { Width = 1, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
+
+    private static Button ToolbarButton(string symbol, string name, Action action)
+    {
+        var button = new Button
+        {
+            Content = symbol,
+            ToolTip = name,
+            Width = 32,
+            Height = 32,
+            Margin = new Thickness(1),
+            FontFamily = new FontFamily("Segoe UI Symbol"),
+            FontSize = 16,
+            Foreground = Brushes.White,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            // The keys stay with the window
+            Focusable = false
+        };
+        AutomationProperties.SetName(button, name);
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private void UpdateToolbar()
+    {
+        var selected = new SolidColorBrush(Color.FromArgb(0x80, 0x60, 0x90, 0xFF));
+        foreach (var pair in _toolButtons)
+        {
+            pair.Value.Background = pair.Key == _tool ? selected : Brushes.Transparent;
+        }
+        for (int i = 0; i < _colorButtons.Count; i++)
+        {
+            _colorButtons[i].Background = i == _colorIndex ? selected : Brushes.Transparent;
+        }
+    }
+
+    private Border CreateHelp()
+    {
+        string hotkey = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.Hotkey ?? string.Empty;
+        var lines = new StackPanel();
+        lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
+        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpMonitor, _texts.HelpClose })
+        {
+            lines.Children.Add(new TextBlock { Text = line, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) });
+        }
+        return new Border
+        {
+            Child = lines,
+            Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x20, 0x20, 0x20)),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(20),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false
+        };
+    }
+}
