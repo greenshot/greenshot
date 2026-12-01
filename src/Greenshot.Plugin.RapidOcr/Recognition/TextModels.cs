@@ -30,6 +30,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -134,14 +136,17 @@ internal sealed class TextRecognizer : IDisposable
 {
     private const int ImageHeight = 48;
     private const int DefaultImageWidth = 320;
-    private const int BatchSize = 6;
+    /// <summary>The lines per model run (as RapidOCR)</summary>
+    internal const int DefaultBatchSize = 6;
+    private readonly int _batchSize;
     private readonly InferenceSession _session;
     private readonly string _inputName;
     private readonly string[] _characters;
 
-    public TextRecognizer(InferenceSession session)
+    public TextRecognizer(InferenceSession session, int batchSize = DefaultBatchSize)
     {
         _session = session;
+        _batchSize = batchSize;
         _inputName = session.InputMetadata.Keys.First();
         if (!session.ModelMetadata.CustomMetadataMap.TryGetValue("character", out string characters))
         {
@@ -169,9 +174,9 @@ internal sealed class TextRecognizer : IDisposable
         int batches = 0;
         // Similar widths together, the batch is padded to the widest
         var order = Enumerable.Range(0, lines.Count).OrderBy(index => (double)lines[index].Width / lines[index].Height).ToArray();
-        for (int start = 0; start < order.Length; start += BatchSize)
+        for (int start = 0; start < order.Length; start += _batchSize)
         {
-            var batch = order.Skip(start).Take(BatchSize).ToArray();
+            var batch = order.Skip(start).Take(_batchSize).ToArray();
             double maxRatio = Math.Max((double)DefaultImageWidth / ImageHeight, batch.Max(index => (double)lines[index].Width / lines[index].Height));
             int imageWidth = (int)(ImageHeight * maxRatio);
 
@@ -221,6 +226,39 @@ internal sealed class TextRecognizer : IDisposable
     /// <summary>
     /// Greedy CTC: the most likely class per step, repeats and blanks removed; words split at spaces
     /// </summary>
+    /// <summary>
+    /// The index of the largest value (the first of equal ones) and the value: the most likely of about 18000 characters, for every step
+    /// of every line, so the maximum is found with the vector instructions of the processor, then its first index
+    /// </summary>
+    internal static int ArgMax(ReadOnlySpan<float> row, out float max)
+    {
+        max = float.MinValue;
+        int scalarStart = 0;
+        if (Vector.IsHardwareAccelerated && row.Length >= Vector<float>.Count)
+        {
+            var vectors = MemoryMarshal.Cast<float, Vector<float>>(row);
+            var vectorMax = vectors[0];
+            for (int i = 1; i < vectors.Length; i++)
+            {
+                vectorMax = Vector.Max(vectorMax, vectors[i]);
+            }
+            for (int i = 0; i < Vector<float>.Count; i++)
+            {
+                if (vectorMax[i] > max) max = vectorMax[i];
+            }
+            scalarStart = vectors.Length * Vector<float>.Count;
+        }
+        for (int i = scalarStart; i < row.Length; i++)
+        {
+            if (row[i] > max) max = row[i];
+        }
+        for (int i = 0; i < row.Length; i++)
+        {
+            if (row[i] == max) return i;
+        }
+        return 0;
+    }
+
     private RecognizedLine Decode(ReadOnlySpan<float> values, int steps, int classes, double stepWidth)
     {
         var text = new System.Text.StringBuilder();
@@ -232,17 +270,7 @@ internal sealed class TextRecognizer : IDisposable
         int previous = -1;
         for (int step = 0; step < steps; step++)
         {
-            int best = 0;
-            float bestValue = float.MinValue;
-            var row = values.Slice(step * classes, classes);
-            for (int c = 0; c < row.Length; c++)
-            {
-                if (row[c] > bestValue)
-                {
-                    bestValue = row[c];
-                    best = c;
-                }
-            }
+            int best = ArgMax(values.Slice(step * classes, classes), out float bestValue);
 
             bool selected = best != previous && best != 0;
             previous = best;

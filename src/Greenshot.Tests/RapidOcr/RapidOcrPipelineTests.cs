@@ -240,6 +240,67 @@ namespace Greenshot.Tests.RapidOcr
             Assert.Empty(pipeline.Read(pixels, new Dapplo.Windows.Common.Structs.NativeRect(600, 0, 600, 300), () => known));
         }
 
+        [Theory]
+        [InlineData(3)]
+        [InlineData(8)]
+        [InlineData(17)]
+        [InlineData(18385)]
+        public void ArgMax_FindsTheFirstLargest(int length)
+        {
+            var random = new Random(length);
+            var values = new float[length];
+            for (int i = 0; i < length; i++)
+            {
+                values[i] = (float)random.NextDouble() - 20;
+            }
+            // The largest twice: the first counts, also in the part after the last full vector
+            int index = length * 2 / 3;
+            values[index] = 5;
+            values[length - 1] = 5;
+
+            Assert.Equal(index == length - 1 ? length - 1 : index, TextRecognizer.ArgMax(values, out float max));
+            Assert.Equal(5, max);
+        }
+
+        /// <summary>
+        /// The time of the batch sizes and thread counts on one capture of the screen: set GREENSHOT_OCR_BENCHMARK to a PNG, the results are
+        /// written next to it (.benchmark.txt). Run it in Release.
+        /// </summary>
+        [Fact]
+        public void Benchmark_BatchSizesAndThreads()
+        {
+            string models = Environment.GetEnvironmentVariable(ModelsVariable);
+            string sample = Environment.GetEnvironmentVariable("GREENSHOT_OCR_BENCHMARK");
+            Assert.SkipWhen(string.IsNullOrEmpty(models) || string.IsNullOrEmpty(sample), $"Set {ModelsVariable} and GREENSHOT_OCR_BENCHMARK");
+
+            using var bitmap = new Bitmap(sample);
+            using var pixels = RapidOcrPipeline.FromBitmap(bitmap);
+            var report = new StringBuilder();
+            report.AppendLine($"{bitmap.Width}x{bitmap.Height}, {Environment.ProcessorCount} logical processors, vectors of {System.Numerics.Vector<float>.Count} floats");
+            string threadsVariable = Environment.GetEnvironmentVariable("GREENSHOT_OCR_BENCHMARK_THREADS");
+            var threadCounts = string.IsNullOrEmpty(threadsVariable) ? new[] { 0 } : threadsVariable.Split(',').Select(int.Parse).ToArray();
+            foreach (int threads in threadCounts)
+            {
+                foreach (int batchSize in new[] { 6, 12, 24 })
+                {
+                    using var pipeline = new RapidOcrPipeline(Path.Combine(models, "det.onnx"), Path.Combine(models, "rec.onnx"), threads, batchSize);
+                    // The first run warms up ONNX Runtime
+                    pipeline.Read(pixels);
+                    var times = new System.Collections.Generic.List<long>();
+                    int lines = 0;
+                    for (int run = 0; run < 3; run++)
+                    {
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        lines = pipeline.Read(pixels).Count;
+                        times.Add(watch.ElapsedMilliseconds);
+                        report.AppendLine($"threads {threads}, batch {batchSize}, run {run + 1}: {watch.ElapsedMilliseconds} ms, {pipeline.LastTimings}");
+                    }
+                    report.AppendLine($"threads {threads}, batch {batchSize}: best {times.Min()} ms, {lines} lines");
+                }
+            }
+            File.WriteAllText(Path.ChangeExtension(sample, ".benchmark.txt"), report.ToString(), Encoding.UTF8);
+        }
+
         [Fact]
         public void Samples_AreRead()
         {

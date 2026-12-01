@@ -64,9 +64,19 @@ internal sealed class RapidOcrPipeline : IDisposable
     /// <summary>The overlap of the tiles of a large capture: more than the height of a line, so a line across an edge is found in both</summary>
     private const int TileOverlap = 400;
     private readonly TextDetector _detector;
+
+    /// <summary>The timings of the last read which found text, as logged</summary>
+    internal string LastTimings { get; private set; }
     private readonly TextRecognizer _recognizer;
 
-    public RapidOcrPipeline(string detectionModel, string recognitionModel)
+    public RapidOcrPipeline(string detectionModel, string recognitionModel) : this(detectionModel, recognitionModel, 0, TextRecognizer.DefaultBatchSize)
+    {
+    }
+
+    /// <summary>
+    /// For the timing test: the threads of ONNX Runtime (0: its default, one per physical core) and the lines per recognition run
+    /// </summary>
+    internal RapidOcrPipeline(string detectionModel, string recognitionModel, int threads, int batchSize)
     {
         var options = new SessionOptions
         {
@@ -76,10 +86,14 @@ internal sealed class RapidOcrPipeline : IDisposable
             // gives it back at its end (TextModels.Run), else it keeps the largest working memory of all runs (three screens: 1.5 GB)
             EnableMemoryPattern = false
         };
+        if (threads > 0)
+        {
+            options.IntraOpNumThreads = threads;
+        }
         _detector = new TextDetector(new InferenceSession(detectionModel, options));
         try
         {
-            _recognizer = new TextRecognizer(new InferenceSession(recognitionModel, options));
+            _recognizer = new TextRecognizer(new InferenceSession(recognitionModel, options), batchSize);
         }
         catch
         {
@@ -202,9 +216,10 @@ internal sealed class RapidOcrPipeline : IDisposable
         }
 
         // The time of each step, to see where it goes on other computers
-        Log.InfoFormat("RapidOCR {0}x{1}: {2} boxes found in {3} ms, {4} under known text not read; {5} lines read in {6} ms (cutting out {7} ms, " +
+        LastTimings = string.Format("RapidOCR {0}x{1}: {2} boxes found in {3} ms, {4} under known text not read; {5} lines read in {6} ms (cutting out {7} ms, " +
             "preparing {8} ms, model {9} ms in {10} batches, decoding {11} ms)", original.Width, original.Height, found, detection, found - boxes.Count,
             lines.Count, stopwatch.ElapsedMilliseconds - detection, cut - detection, times.Preparing, times.Model, times.Batches, times.Decoding);
+        Log.Info(LastTimings);
         return lines;
     }
 
