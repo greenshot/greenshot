@@ -31,7 +31,8 @@ images which are only in the window (captures, pasted or dropped images), closin
 
 ### Collect the images
 
-The images are in the row at the top. Add them with
+The images are in the row at the top. The buttons above it show only an icon, their name is in the tooltip (and read by screen
+readers); the icons are the ones Greenshot uses for the same action, a symbol of Windows where Greenshot has none. Add images with
 
 - *Add files...*: every image format Greenshot opens,
 - dropping files from Explorer or an image from a browser onto the window,
