@@ -140,6 +140,21 @@ namespace Greenshot.Tests.Core
         }
 
         [InteractiveDesktopFact]
+        public void RoundTrip_Png_FastestLevel()
+        {
+            using var bitmap = CreateTestBitmap();
+            // Level 1 for very large images: bigger, but the same pixels
+            using (var content = ClipboardHelper.CreateContent(bitmap, new[] { ClipboardFormat.PNG }, pngCompressionLevel: 1))
+            {
+                Assert.True(content.HasData);
+                ClipboardHelper.SetClipboardData(content.Contents);
+            }
+
+            using var image = ReadImage();
+            AssertSamePixels(bitmap, image, compareAlpha: true);
+        }
+
+        [InteractiveDesktopFact]
         public void RoundTrip_Dib()
         {
             using var bitmap = CreateTestBitmap();
