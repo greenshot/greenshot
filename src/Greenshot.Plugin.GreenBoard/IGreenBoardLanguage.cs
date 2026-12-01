@@ -194,6 +194,16 @@ namespace Greenshot.Plugin.GreenBoard
         string Spotlight { get; }
 
         /// <summary>
+        /// Numbered step (N): each click places the next number
+        /// </summary>
+        string Step { get; }
+
+        /// <summary>
+        /// Shown when the element spotlight turns on
+        /// </summary>
+        string SpotlightElementHint { get; }
+
+        /// <summary>
         /// Spotlight on: Ctrl+mouse wheel sizes it, F turns it off
         /// </summary>
         string SpotlightHint { get; }
@@ -452,6 +462,26 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help (F1): what the key does
         /// </summary>
         string KeySpotlight { get; }
+
+        /// <summary>
+        /// Key help: spotlight on the element under the mouse
+        /// </summary>
+        string KeySpotlightElement { get; }
+
+        /// <summary>
+        /// Key help: numbered step
+        /// </summary>
+        string KeyStep { get; }
+
+        /// <summary>
+        /// Key help: snap to the larger element
+        /// </summary>
+        string KeySnapLarger { get; }
+
+        /// <summary>
+        /// Key help: snap to the smaller element
+        /// </summary>
+        string KeySnapSmaller { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
