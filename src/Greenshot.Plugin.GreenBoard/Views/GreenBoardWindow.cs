@@ -1,0 +1,2724 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Dapplo.Ini;
+using Dapplo.Windows.Common.Extensions;
+using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.Desktop;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
+using Greenshot.Base;
+using Greenshot.Base.Capturing;
+using Greenshot.Base.Core;
+using Greenshot.Base.Core.Export;
+using Greenshot.Base.Interfaces;
+using Greenshot.Base.Interfaces.Capture;
+using Greenshot.Base.Languages;
+using Greenshot.Base.Wpf;
+using Greenshot.Editor.Configuration;
+using Greenshot.Editor.Controls.Emoji;
+using Greenshot.Editor.Drawing.Emoji;
+using Greenshot.Plugin.GreenBoard.Recipes;
+
+namespace Greenshot.Plugin.GreenBoard.Views;
+
+/// <summary>
+/// The overlay of GreenBoard: a see-through window over one monitor, drawn by the graphics card.
+/// Drawing: the window takes the mouse and the keys. Pointer: the clicks go through it to the applications below (IsClickThrough),
+/// the drawings stay. The hotkey switches between the two, Esc closes it.
+/// </summary>
+public sealed class GreenBoardWindow : Window
+{
+    private enum Tool
+    {
+        Pen,
+        Highlighter,
+        Line,
+        Arrow,
+        Rectangle,
+        Ellipse,
+        Text,
+        Emoji,
+        Stamp,
+        Blur,
+        Redact,
+        Select
+    }
+
+    // The letters are the pen colours of ZoomIt, Shift with a letter is the highlighter in that colour (like ZoomIt)
+    private static readonly (string Name, Color Color, Key Letter)[] Palette =
+    {
+        ("red", Color.FromRgb(0xE5, 0x1C, 0x23), Key.R),
+        ("green", Color.FromRgb(0x2E, 0xB8, 0x4B), Key.G),
+        ("blue", Color.FromRgb(0x1E, 0x6F, 0xE6), Key.B),
+        ("yellow", Color.FromRgb(0xFF, 0xD6, 0x00), Key.Y),
+        ("orange", Color.FromRgb(0xFF, 0x8A, 0x00), Key.O),
+        ("pink", Color.FromRgb(0xFF, 0x4F, 0xB4), Key.P),
+        ("black", Colors.Black, Key.None),
+        ("white", Colors.White, Key.None)
+    };
+
+    private const double MinThickness = 1;
+    private const double MaxThickness = 40;
+    private const double MinFontSize = 10;
+    private const double MaxFontSize = 200;
+
+    private static GreenBoardWindow _current;
+
+    private readonly IDisposable _hardware;
+    private readonly IGreenBoardLanguage _texts = Texts.Get<IGreenBoardLanguage>();
+    private readonly Grid _surface = new Grid { Background = Brushes.Transparent };
+    private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
+    private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
+
+    // The frozen zoom (Ctrl+1, like ZoomIt): a capture of the monitor under the drawings, both enlarged together, so the drawings
+    // stay on what they mark. The view follows the mouse, the point under the mouse is where it is on the monitor.
+    private const double MaxZoom = 8;
+    // The designation of the editor destination (as the collage uses it)
+    private readonly Grid _stage = new Grid();
+    private readonly Image _frozen = new Image { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly MatrixTransform _zoomTransform = new MatrixTransform();
+    private double _zoom = 1;
+    private bool _zoomed;
+    private bool _freezing;
+    // The frozen picture blurred, for the blur pen; made once for each frozen picture
+    private ImageSource _blurredFor;
+    private ImageBrush _blurred;
+    private const double BlurRadius = 20;
+    private static readonly Brush RedactBrush = CreateFrozenBrush(Color.FromRgb(0x20, 0x20, 0x20));
+    // Frozen: the picture of the monitor is shown (L, or for the zoom); by L it stays when the zoom ends
+    private bool _frozenOn;
+    private bool _frozenByKey;
+    private bool _exporting;
+    private readonly Border _toolbar;
+    // The keys, like the capture window: registered with what they do, F1 shows them with the same panel
+    private readonly CaptureKeyRegistry _keys = new CaptureKeyRegistry();
+    private readonly KeyHelpView _help;
+    // The first time: GreenBoard is a beta feature, gone with the first click or key
+    private Border _notice;
+    private readonly TextBlock _hint;
+    private readonly DispatcherTimer _hintTimer;
+    private readonly Dictionary<Tool, Button> _toolButtons = new Dictionary<Tool, Button>();
+    private readonly List<Button> _colorButtons = new List<Button>();
+    private readonly List<UIElement> _drawn = new List<UIElement>();
+    private readonly Rectangle _selectionBox;
+    private readonly Ellipse _tip;
+    private Button _cursorButton;
+    private Button _cardButton;
+
+    // The emoji tool: the emoji which a click places, picked in the emoji picker of the editor (colour emoji with Twemoji)
+    private const int EmojiRenderSize = 256;
+    private static readonly Dictionary<string, ImageSource> EmojiImages = new Dictionary<string, ImageSource>();
+    private string _emoji = EmojiRenderer.EmojiButtonEmoji;
+    private Button _emojiButton;
+    private Popup _emojiPopup;
+
+    // The stamp tool: the stamps of the Stamps plugin, when it is there
+    private const int StampImageSize = 512;
+    private readonly IStampProvider _stamps = SimpleServiceProvider.Current.GetAllInstances<IStampProvider>().FirstOrDefault();
+    private readonly Dictionary<string, ImageSource> _stampImages = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+    private string _stampKey;
+    private Button _stampButton;
+    private Popup _stampPopup;
+
+    // The spotlight: everything darker except a circle around the mouse
+    private const double MinSpotRadius = 60;
+    private const double MaxSpotRadius = 600;
+    private readonly Rectangle _spotlight;
+    private readonly RadialGradientBrush _spotBrush;
+    private bool _spotlightOn;
+    private double _spotRadius = 180;
+    private bool _following;
+
+    // The clock and timer, moved with the mouse while drawing
+    private readonly ClockWidget _clock = new ClockWidget();
+    private readonly TranslateTransform _clockOffset = new TranslateTransform();
+    private bool _movingClock;
+    private Point _clockLast;
+    private Popup _clockPopup;
+    // The break (like ZoomIt's break timer): the monitor covered, the clock large in the middle
+    private readonly Border _breakCover = new Border { Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x10, 0x14, 0x18)), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly TextBlock _breakTitle = new TextBlock
+    {
+        Foreground = Brushes.White,
+        FontFamily = new FontFamily("Segoe UI Light"),
+        FontSize = 64,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(0, 80, 0, 0)
+    };
+    private readonly ScaleTransform _clockScale = new ScaleTransform(1, 1);
+    private bool _breakMode;
+    private bool _onBreak;
+    private Button _spotlightButton;
+    private Button _laserButton;
+    private Button _zoomButton;
+    private Button _freezeButton;
+    private Button _clockButton;
+
+    // The board: a camera or capture card as the background instead of the desktop
+    private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
+    private readonly Border _cardBackground;
+    private CaptureDeviceSource _cardSource;
+    private bool _cardStarting;
+
+    // A whiteboard or blackboard instead of the desktop (W and K, like ZoomIt)
+    private readonly Border _board = new Border { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+
+    private SeeThroughWindow _seeThrough;
+    private NativeRect _monitorBounds;
+    private bool _pointer;
+    private Tool _tool = Tool.Pen;
+    private int _colorIndex;
+    private double _thickness = 4;
+
+    // The shape which is drawn while the mouse button is down
+    private Point _start;
+    private Shape _drawing;
+    private Tool _drawingTool;
+    private TextBox _editing;
+
+    // The select tool: the drawing which is selected, and where the mouse was while it is moved
+    private UIElement _selected;
+    private bool _moving;
+    private Point _moveLast;
+
+    // The bar is a window of its own: it can be on another monitor (the presenter's screen) and it is in no capture or screen share
+    private Window _barWindow;
+    private SeeThroughWindow _barSeeThrough;
+    // Where the bar was (top left in pixels), also for the next time GreenBoard opens
+    private static NativePoint? _barLocation;
+
+    // The laser pointer: a red dot instead of the mouse cursor, while drawing and in the pointer mode
+    private readonly Ellipse _laser;
+    private bool _laserOn;
+
+    // While drawing, a dot in the colour and thickness replaces the mouse cursor
+    private bool _hideCursor;
+
+    // A key which closes GreenBoard or switches to the pointer acts on its release, see OnKeyUp
+    private Key _pendingKey = Key.None;
+    private Action _pendingAction;
+
+    private GreenBoardWindow(NativeRect monitorBounds)
+    {
+        _monitorBounds = monitorBounds;
+        // Before the window is created: WPF draws it with the graphics card, nothing goes through the CPU
+        _hardware = HardwareRendering.Use();
+
+        Title = _texts.Title;
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        AllowsTransparency = false;
+        ShowInTaskbar = false;
+        Topmost = true;
+        Background = Brushes.Transparent;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        // The real place is set in pixels when the window has its handle, see PlaceWindow
+        Left = monitorBounds.X;
+        Top = monitorBounds.Y;
+        Width = 100;
+        Height = 100;
+
+        _selectionBox = new Rectangle
+        {
+            Stroke = new SolidColorBrush(Color.FromRgb(0x60, 0x90, 0xFF)),
+            StrokeThickness = 1.5,
+            StrokeDashArray = new DoubleCollection { 4, 3 },
+            Visibility = Visibility.Collapsed
+        };
+        _pointerLayer.Children.Add(_selectionBox);
+        _tip = new Ellipse { Visibility = Visibility.Collapsed };
+        _pointerLayer.Children.Add(_tip);
+        _laser = new Ellipse
+        {
+            Width = 26,
+            Height = 26,
+            Visibility = Visibility.Collapsed,
+            Fill = new RadialGradientBrush
+            {
+                GradientStops =
+                {
+                    new GradientStop(Color.FromRgb(0xFF, 0xF0, 0xF0), 0),
+                    new GradientStop(Color.FromRgb(0xFF, 0x30, 0x30), 0.25),
+                    new GradientStop(Color.FromArgb(0xC0, 0xE5, 0x1C, 0x23), 0.5),
+                    new GradientStop(Color.FromArgb(0x00, 0xE5, 0x1C, 0x23), 1)
+                }
+            }
+        };
+        _pointerLayer.Children.Add(_laser);
+
+        _toolbar = CreateToolbar();
+        _help = new KeyHelpView
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed
+        };
+        RegisterKeys();
+        _hint = new TextBlock
+        {
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromArgb(0xC0, 0x20, 0x20, 0x20)),
+            Padding = new Thickness(12, 6, 12, 6),
+            FontSize = 14,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 40, 0, 0),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false
+        };
+        AutomationProperties.SetLiveSetting(_hint, AutomationLiveSetting.Polite);
+        _hintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _hintTimer.Tick += (_, _) =>
+        {
+            _hintTimer.Stop();
+            _hint.Visibility = Visibility.Collapsed;
+        };
+
+        _cardBackground = new Border { Background = Brushes.Black, Child = _cardImage, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        AutomationProperties.SetName(_cardImage, _texts.CaptureCard);
+        _surface.Children.Add(_cardBackground);
+        _surface.Children.Add(_board);
+        _spotBrush = new RadialGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute,
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0x00, 0, 0, 0), 0),
+                new GradientStop(Color.FromArgb(0x00, 0, 0, 0), 0.82),
+                new GradientStop(Color.FromArgb(0xB4, 0, 0, 0), 1)
+            }
+        };
+        _spotlight = new Rectangle { Fill = _spotBrush, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        _clock.HorizontalAlignment = HorizontalAlignment.Right;
+        _clock.VerticalAlignment = VerticalAlignment.Top;
+        _clock.Margin = new Thickness(0, 24, 24, 0);
+        _clock.Visibility = Visibility.Collapsed;
+        _clock.RenderTransform = _clockOffset;
+        _clock.Cursor = Cursors.SizeAll;
+        AutomationProperties.SetName(_clock, _texts.Clock);
+        AutomationProperties.SetLiveSetting(_clock, AutomationLiveSetting.Off);
+        _clock.MouseLeftButtonDown += (_, e) =>
+        {
+            _movingClock = true;
+            _clockLast = e.GetPosition(_surface);
+            _clock.CaptureMouse();
+            e.Handled = true;
+        };
+        _clock.MouseMove += (_, e) =>
+        {
+            if (!_movingClock)
+            {
+                return;
+            }
+            var position = e.GetPosition(_surface);
+            _clockOffset.X += position.X - _clockLast.X;
+            _clockOffset.Y += position.Y - _clockLast.Y;
+            _clockLast = position;
+            e.Handled = true;
+        };
+        _clock.MouseLeftButtonUp += (_, e) =>
+        {
+            if (_movingClock)
+            {
+                _movingClock = false;
+                _clock.ReleaseMouseCapture();
+                e.Handled = true;
+            }
+        };
+        _stage.Children.Add(_frozen);
+        _stage.Children.Add(_ink);
+        _stage.RenderTransform = _zoomTransform;
+        _surface.Children.Add(_stage);
+        _surface.Children.Add(_spotlight);
+        _surface.Children.Add(_pointerLayer);
+        _clock.LayoutTransform = _clockScale;
+        _breakCover.Child = _breakTitle;
+        _surface.Children.Add(_breakCover);
+        _surface.Children.Add(_clock);
+        _surface.Children.Add(_help);
+        _surface.Children.Add(_hint);
+        ShowNoticeTheFirstTime();
+        Content = _surface;
+
+        _surface.MouseLeftButtonDown += OnMouseDown;
+        _surface.MouseMove += OnMouseMove;
+        _surface.MouseLeftButtonUp += OnMouseUp;
+        _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
+        _surface.MouseLeave += (_, _) => _tip.Visibility = Visibility.Collapsed;
+        PreviewKeyDown += OnKey;
+        PreviewKeyUp += OnKeyUp;
+        Loaded += (_, _) => ShowBar();
+        // The release goes elsewhere now, no reason to wait for it
+        Deactivated += (_, _) => RunPendingKey(_pendingKey);
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The hotkey: open GreenBoard on the monitor under the mouse, or switch between drawing and the pointer when it is open.
+    /// On the UI thread.
+    /// </summary>
+    public static void OpenOrSwitchMode()
+    {
+        if (_current != null)
+        {
+            _current.SetPointer(!_current._pointer);
+            return;
+        }
+
+        var cursor = User32Api.GetCursorLocation();
+        var displays = DisplayInfo.AllDisplayInfos;
+        var display = displays.FirstOrDefault(d => d.Bounds.Contains(cursor)) ?? displays.FirstOrDefault();
+        if (display == null)
+        {
+            return;
+        }
+        _current = new GreenBoardWindow(display.Bounds);
+        _current.Show();
+        _current.Activate();
+        _current.ShowHint(_current._texts.DrawHint);
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        // In every capture and screen share: the audience has to see the drawings
+        _seeThrough = SeeThroughWindow.Apply(this, excludeFromCapture: false);
+        // Chromium based browsers treat a window as hidden while an opaque window covers it, and then stop showing their video.
+        // GreenBoard covers the whole monitor and takes the focus, so the video under it went black. Chromium doesn't count
+        // tool windows as covering (gfx::IsWindowVisibleAndFullyOpaque in ui/gfx/win/hwnd_util.cc), the capture window does the same.
+        var handle = new WindowInteropHelper(this).Handle;
+        var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
+        User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
+        PlaceWindow();
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        // WPF resized the window for the new DPI, it has to cover the monitor again
+        PlaceWindow();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        CompositionTarget.Rendering -= FollowMouse;
+        SystemCursor.Show();
+        _hintTimer.Stop();
+        _clock.Stop();
+        StopCard();
+        _cardImage.Dispose();
+        _seeThrough?.Dispose();
+        _hardware.Dispose();
+        if (_current == this)
+        {
+            _current = null;
+        }
+    }
+
+    /// <summary>
+    /// Cover the monitor, in pixels: the window has the DPI of that monitor (PerMonitorV2)
+    /// </summary>
+    private void PlaceWindow()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+        User32Api.SetWindowPos(handle, IntPtr.Zero, _monitorBounds.X, _monitorBounds.Y, _monitorBounds.Width, _monitorBounds.Height,
+            WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
+    }
+
+    private void MoveToNextMonitor()
+    {
+        var displays = DisplayInfo.AllDisplayInfos;
+        if (displays.Length < 2)
+        {
+            return;
+        }
+        int index = Array.FindIndex(displays, d => d.Bounds.Equals(_monitorBounds));
+        bool barAlong = IsBarOnMonitor(_monitorBounds);
+        _monitorBounds = displays[(index + 1) % displays.Length].Bounds;
+        PlaceWindow();
+        if (barAlong)
+        {
+            PlaceBarOn(_monitorBounds);
+        }
+    }
+
+    private void ShowNoticeTheFirstTime()
+    {
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration == null || configuration.BetaNoticeShown)
+        {
+            return;
+        }
+        var text = new TextBlock { Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+        text.Inlines.Add(new Run(_texts.ExperimentalTitle + " ") { FontWeight = FontWeights.SemiBold });
+        text.Inlines.Add(new Run(_texts.ExperimentalNotice));
+        _notice = new Border
+        {
+            Child = text,
+            MaxWidth = 560,
+            Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x20, 0x20, 0x20)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20)),
+            BorderThickness = new Thickness(0, 0, 0, 3),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(16, 10, 16, 10),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 90, 0, 0),
+            IsHitTestVisible = false
+        };
+        AutomationProperties.SetName(_notice, _texts.ExperimentalTitle + " " + _texts.ExperimentalNotice);
+        AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
+        _surface.Children.Add(_notice);
+    }
+
+    /// <summary>
+    /// The first click, key or button: the beta notice goes, and doesn't come again
+    /// </summary>
+    private void DismissNotice()
+    {
+        if (_notice == null)
+        {
+            return;
+        }
+        _surface.Children.Remove(_notice);
+        _notice = null;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.BetaNoticeShown = true;
+            IniConfigRegistry.Get()?.Save();
+        }
+    }
+
+    private void ShowBar()
+    {
+        _barWindow = new Window
+        {
+            Owner = this,
+            Title = _texts.Title,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = false,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Topmost = true,
+            Background = Brushes.Transparent,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            // Out of sight until it has its size, see ContentRendered
+            Left = -32000,
+            Top = -32000,
+            Content = _toolbar
+        };
+        _barWindow.SourceInitialized += (_, _) =>
+        {
+            // Only for the presenter: Windows leaves it out of screen shares, recordings and captures
+            _barSeeThrough = SeeThroughWindow.Apply(_barWindow, excludeFromCapture: true);
+            var handle = new WindowInteropHelper(_barWindow).Handle;
+            var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
+            User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
+        };
+        _barWindow.ContentRendered += (_, _) =>
+        {
+            var location = _barLocation;
+            if (location.HasValue && DisplayInfo.AllDisplayInfos.Any(display => Contains(display.Bounds, location.Value)))
+            {
+                MoveBarTo(location.Value);
+            }
+            else
+            {
+                PlaceBarOn(_monitorBounds);
+            }
+        };
+        // A click on the bar makes it the active window, the keys still do the same
+        _barWindow.PreviewKeyDown += OnKey;
+        _barWindow.PreviewKeyUp += OnKeyUp;
+        _barWindow.Closed += (_, _) => _barSeeThrough?.Dispose();
+        _barWindow.Show();
+    }
+
+    private static bool Contains(NativeRect bounds, NativePoint point) =>
+        point.X >= bounds.X && point.X < bounds.X + bounds.Width && point.Y >= bounds.Y && point.Y < bounds.Y + bounds.Height;
+
+    private NativeRect BarBounds()
+    {
+        var handle = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        return handle == IntPtr.Zero ? NativeRect.Empty : InteropWindowFactory.CreateFor(handle).GetInfo(true).Bounds;
+    }
+
+    private bool IsBarOnMonitor(NativeRect monitor)
+    {
+        var bar = BarBounds();
+        return !bar.IsEmpty && Contains(monitor, new NativePoint(bar.X + bar.Width / 2, bar.Y + bar.Height / 2));
+    }
+
+    private void MoveBarTo(NativePoint location)
+    {
+        var handle = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+        User32Api.SetWindowPos(handle, IntPtr.Zero, location.X, location.Y, 0, 0, WindowPos.SWP_NOSIZE | WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
+        var bar = BarBounds();
+        _barLocation = new NativePoint(bar.X, bar.Y);
+    }
+
+    /// <summary>
+    /// The bar at the bottom in the middle of the monitor
+    /// </summary>
+    private void PlaceBarOn(NativeRect monitor)
+    {
+        void Place()
+        {
+            var bar = BarBounds();
+            if (bar.IsEmpty)
+            {
+                return;
+            }
+            int margin = 12;
+            MoveBarTo(new NativePoint(monitor.X + Math.Max(0, (monitor.Width - bar.Width) / 2), monitor.Y + Math.Max(0, monitor.Height - bar.Height - margin)));
+        }
+        Place();
+        // On a monitor with another DPI the bar gets another size, place it again with that
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(Place));
+    }
+
+    /// <summary>
+    /// The bar to the next monitor, e.g. the presenter's screen where the audience doesn't see it
+    /// </summary>
+    private void MoveBarToNextMonitor()
+    {
+        var displays = DisplayInfo.AllDisplayInfos;
+        if (displays.Length < 2 || _barWindow == null)
+        {
+            return;
+        }
+        int index = Array.FindIndex(displays, display => IsBarOnMonitor(display.Bounds));
+        PlaceBarOn(displays[(index + 1) % displays.Length].Bounds);
+    }
+
+    /// <summary>
+    /// In the pointer mode the bar would cover the applications on the monitor, on another monitor it stays
+    /// </summary>
+    private void UpdateBarVisibility()
+    {
+        if (_barWindow == null)
+        {
+            return;
+        }
+        if (!_pointer || !IsBarOnMonitor(_monitorBounds))
+        {
+            _barWindow.Show();
+        }
+        else
+        {
+            _barWindow.Hide();
+        }
+    }
+
+    /// <summary>
+    /// Pointer: the clicks go to the applications below, the keys too (the window doesn't take the focus).
+    /// Drawing: the window takes the mouse and the keys again.
+    /// </summary>
+    private void SetPointer(bool pointer)
+    {
+        DismissNotice();
+        if (_pointer == pointer || _seeThrough == null)
+        {
+            return;
+        }
+        if (pointer)
+        {
+            // The clicks would go to the applications under a picture of them
+            Unfreeze();
+        }
+        CommitText();
+        Select(null);
+        _pointer = pointer;
+        _tip.Visibility = Visibility.Collapsed;
+        UpdateCursor();
+        _seeThrough.TakesNoFocus = pointer;
+        _seeThrough.IsClickThrough = pointer;
+        UpdateBarVisibility();
+        _help.Visibility = Visibility.Collapsed;
+        UpdateFollowing();
+        if (pointer)
+        {
+            string hotkey = GreenBoardRecipes.GetHotkey();
+            ShowHint(string.Format(_texts.PointerHint, hotkey));
+        }
+        else
+        {
+            Activate();
+            ShowHint(_texts.DrawHint);
+        }
+    }
+
+    /// <summary>
+    /// The spotlight follows the mouse every frame, also over the applications below (pointer mode)
+    /// </summary>
+    private void UpdateFollowing()
+    {
+        bool follow = _spotlightOn || _laserOn;
+        if (follow == _following)
+        {
+            return;
+        }
+        _following = follow;
+        if (follow)
+        {
+            CompositionTarget.Rendering += FollowMouse;
+        }
+        else
+        {
+            CompositionTarget.Rendering -= FollowMouse;
+        }
+    }
+
+    private void FollowMouse(object sender, EventArgs e)
+    {
+        var cursor = User32Api.GetCursorLocation();
+        bool onMonitor = _monitorBounds.Contains(cursor) && PresentationSource.FromVisual(this) != null;
+        // The laser replaces the cursor: over the applications below (pointer mode) only Windows can hide it, on the bar it shows
+        bool overBar = _barWindow?.IsVisible == true && Contains(BarBounds(), cursor);
+        if (_laserOn && _pointer && onMonitor && !overBar)
+        {
+            SystemCursor.Hide();
+        }
+        else
+        {
+            SystemCursor.Show();
+        }
+        _laser.Visibility = _laserOn && onMonitor && !overBar ? Visibility.Visible : Visibility.Collapsed;
+        if (!onMonitor)
+        {
+            return;
+        }
+        var position = PointFromScreen(new Point(cursor.X, cursor.Y));
+        if (_laserOn)
+        {
+            Canvas.SetLeft(_laser, position.X - _laser.Width / 2);
+            Canvas.SetTop(_laser, position.Y - _laser.Height / 2);
+        }
+        if (_spotlightOn)
+        {
+            _spotBrush.Center = position;
+            _spotBrush.GradientOrigin = position;
+        }
+    }
+
+    private void ToggleLaser()
+    {
+        _laserOn = !_laserOn;
+        if (!_laserOn)
+        {
+            _laser.Visibility = Visibility.Collapsed;
+            SystemCursor.Show();
+        }
+        UpdateFollowing();
+        UpdateCursor();
+        UpdateToolbar();
+        ShowHint(_laserOn ? _texts.LaserHint : _texts.LaserOffHint);
+    }
+
+    private void ToggleSpotlight()
+    {
+        _spotlightOn = !_spotlightOn;
+        UpdateSpotlightSize();
+        _spotlight.Visibility = _spotlightOn ? Visibility.Visible : Visibility.Collapsed;
+        UpdateFollowing();
+        UpdateToolbar();
+        if (_spotlightOn)
+        {
+            ShowHint(_texts.SpotlightHint);
+        }
+    }
+
+    /// <summary>
+    /// The soft edge is the last part of the gradient: clear to 82 percent of its radius, then darker
+    /// </summary>
+    private void UpdateSpotlightSize()
+    {
+        _spotBrush.RadiusX = _spotRadius / 0.82;
+        _spotBrush.RadiusY = _spotRadius / 0.82;
+    }
+
+    /// <summary>
+    /// Show the clock after a choice in its settings, which close
+    /// </summary>
+    private void StartClock(Action start)
+    {
+        start?.Invoke();
+        SetBreak(_breakMode);
+        _clock.Visibility = Visibility.Visible;
+        _clockPopup.IsOpen = false;
+        UpdateToolbar();
+        Activate();
+    }
+
+    /// <summary>
+    /// The clock and timer settings above their button
+    /// </summary>
+    /// <summary>
+    /// The break: the monitor covered and the clock three times as large in the middle, Esc ends it. Without: the clock in its corner.
+    /// </summary>
+    private void SetBreak(bool onBreak)
+    {
+        _onBreak = onBreak;
+        _breakTitle.Text = _texts.ClockBreakTitle;
+        _breakCover.Visibility = onBreak ? Visibility.Visible : Visibility.Collapsed;
+        _clockScale.ScaleX = _clockScale.ScaleY = onBreak ? 3 : 1;
+        _clock.HorizontalAlignment = onBreak ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        _clock.VerticalAlignment = onBreak ? VerticalAlignment.Center : VerticalAlignment.Top;
+        _clock.Margin = onBreak ? new Thickness(0) : new Thickness(0, 24, 24, 0);
+        _clockOffset.X = 0;
+        _clockOffset.Y = 0;
+    }
+
+    /// <summary>
+    /// A break until the next full or half hour, in one key
+    /// </summary>
+    private void StartBreakToNextHalfHour()
+    {
+        CommitText();
+        var mark = ClockWidget.NextHalfHours(DateTime.Now, 1).First();
+        string time = mark.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+        _clock.CountDownTo(mark, string.Format(_texts.ClockUntilCaption, time));
+        SetBreak(true);
+        _clock.Visibility = Visibility.Visible;
+        _clockPopup?.SetCurrentValue(Popup.IsOpenProperty, false);
+        UpdateToolbar();
+    }
+
+    private void EndBreak()
+    {
+        SetBreak(false);
+        _clock.Visibility = Visibility.Collapsed;
+        UpdateToolbar();
+    }
+
+    private void OpenClockSettings()
+    {
+        CommitText();
+        if (_clockPopup == null)
+        {
+            _clockPopup = new Popup
+            {
+                PlacementTarget = _clockButton ?? (UIElement)_toolbar,
+                Placement = PlacementMode.Top,
+                StaysOpen = false,
+                AllowsTransparency = true
+            };
+        }
+        // The radio buttons have a foreground of their own (their style), the one of the popup doesn't reach them
+        var clock = new RadioButton { Content = _texts.ClockCurrentTime, IsChecked = true, Margin = new Thickness(0, 2, 0, 2), Foreground = ThemeManager.Instance.ForegroundBrush };
+        var until = new RadioButton { Content = _texts.ClockUntil, Margin = new Thickness(0, 2, 0, 2), Foreground = ThemeManager.Instance.ForegroundBrush };
+        var duration = new RadioButton { Content = _texts.ClockFor, Margin = new Thickness(0, 2, 0, 2), Foreground = ThemeManager.Instance.ForegroundBrush };
+        var input = new TextBox { Margin = new Thickness(0, 6, 0, 2), IsEnabled = false, MinWidth = 120 };
+        var example = new TextBlock { Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 0, 0, 6) };
+        AutomationProperties.SetName(input, _texts.ClockTitle);
+        void UpdateInput()
+        {
+            input.IsEnabled = clock.IsChecked != true;
+            example.Text = until.IsChecked == true ? _texts.ClockUntilExample : duration.IsChecked == true ? _texts.ClockForExample : string.Empty;
+            if (input.IsEnabled)
+            {
+                input.Focus();
+                input.SelectAll();
+            }
+        }
+        clock.Checked += (_, _) => UpdateInput();
+        until.Checked += (_, _) => UpdateInput();
+        duration.Checked += (_, _) => UpdateInput();
+        // The usual: until the next full or half hour
+        var marks = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+        foreach (var mark in ClockWidget.NextHalfHours(DateTime.Now, 2))
+        {
+            string time = mark.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+            var button = new Button { Content = "→ " + time, Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(10, 2, 10, 2), MinWidth = 0, FontSize = 14 };
+            AutomationProperties.SetName(button, string.Format(_texts.ClockUntilCaption, time));
+            button.Click += (_, _) => StartClock(() => _clock.CountDownTo(mark, string.Format(_texts.ClockUntilCaption, time)));
+            marks.Children.Add(button);
+        }
+        // One click starts a countdown of that many minutes
+        var presets = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+        foreach (int minutes in new[] { 5, 10, 15, 20, 30, 45, 60 })
+        {
+            var preset = new Button { Content = string.Format(_texts.ClockMinutes, minutes), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1), MinWidth = 0 };
+            preset.Click += (_, _) => StartClock(() => _clock.CountDownFor(TimeSpan.FromMinutes(minutes), _texts.ClockForCaption));
+            presets.Children.Add(preset);
+        }
+        // A running countdown gets more time
+        var add = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+        foreach (int minutes in new[] { -5, 5, 10 })
+        {
+            var more = new Button { Content = (minutes > 0 ? "+" : "−") + string.Format(_texts.ClockMinutes, Math.Abs(minutes)), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1), MinWidth = 0 };
+            more.Click += (_, _) => StartClock(() => _clock.AddTime(TimeSpan.FromMinutes(minutes)));
+            add.Children.Add(more);
+        }
+        var breakMode = new CheckBox { Content = _texts.ClockBreak, IsChecked = _breakMode, Margin = new Thickness(0, 2, 0, 8), Foreground = ThemeManager.Instance.ForegroundBrush };
+        breakMode.Checked += (_, _) => _breakMode = true;
+        breakMode.Unchecked += (_, _) => _breakMode = false;
+        var show = new Button { Content = _texts.ClockShow, IsDefault = true, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(12, 2, 12, 2) };
+        var hide = new Button { Content = _texts.ClockHide, Padding = new Thickness(12, 2, 12, 2), IsEnabled = _clock.Visibility == Visibility.Visible };
+        void Apply()
+        {
+            if (until.IsChecked == true)
+            {
+                if (!ClockWidget.TryParseTimeOfDay(input.Text, DateTime.Now, out var end))
+                {
+                    example.Text = _texts.ClockUntilExample;
+                    input.Focus();
+                    return;
+                }
+                _clock.CountDownTo(end, string.Format(_texts.ClockUntilCaption, end.ToString("t", System.Globalization.CultureInfo.CurrentCulture)));
+            }
+            else if (duration.IsChecked == true)
+            {
+                if (!ClockWidget.TryParseDuration(input.Text, out var time))
+                {
+                    example.Text = _texts.ClockForExample;
+                    input.Focus();
+                    return;
+                }
+                _clock.CountDownFor(time, _texts.ClockForCaption);
+            }
+            else
+            {
+                _clock.ShowClock();
+            }
+            StartClock(null);
+        }
+        show.Click += (_, _) => Apply();
+        input.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Apply();
+                e.Handled = true;
+            }
+        };
+        hide.Click += (_, _) =>
+        {
+            SetBreak(false);
+            _clock.Visibility = Visibility.Collapsed;
+            _clockPopup.IsOpen = false;
+            UpdateToolbar();
+            Activate();
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        buttons.Children.Add(show);
+        buttons.Children.Add(hide);
+        var content = new StackPanel();
+        content.Children.Add(new TextBlock { Text = _texts.ClockTitle, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
+        content.Children.Add(breakMode);
+        if (_clock.IsCountingDown && _clock.Visibility == Visibility.Visible)
+        {
+            content.Children.Add(new TextBlock { Text = _texts.ClockAdd, Margin = new Thickness(0, 0, 0, 2) });
+            content.Children.Add(add);
+        }
+        content.Children.Add(new TextBlock { Text = _texts.ClockUntilNext, Margin = new Thickness(0, 0, 0, 2) });
+        content.Children.Add(marks);
+        content.Children.Add(new TextBlock { Text = _texts.ClockPresets, Margin = new Thickness(0, 0, 0, 2) });
+        content.Children.Add(presets);
+        content.Children.Add(clock);
+        content.Children.Add(until);
+        content.Children.Add(duration);
+        content.Children.Add(input);
+        content.Children.Add(example);
+        content.Children.Add(buttons);
+        _clockPopup.Child = new Border
+        {
+            Width = 260,
+            CornerRadius = new CornerRadius(6),
+            // Popups keep Greenshot's theme (ThemeScope), their background too
+            Background = ThemeManager.Instance.BackgroundBrush,
+            BorderBrush = ThemeManager.Instance.BorderBrush,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(12),
+            Child = content
+        };
+        // The texts in the colour of the theme too, not black on a dark background
+        TextElement.SetForeground(_clockPopup.Child, ThemeManager.Instance.ForegroundBrush);
+        _clockPopup.IsOpen = true;
+        show.Focus();
+    }
+
+    private void ShowHint(string text)
+    {
+        _hint.Text = text;
+        _hint.Visibility = Visibility.Visible;
+        _hintTimer.Stop();
+        _hintTimer.Start();
+    }
+
+    private Color CurrentColor => Palette[_colorIndex].Color;
+
+    private void OnMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        DismissNotice();
+        if (_pointer)
+        {
+            return;
+        }
+        if (_onBreak)
+        {
+            EndBreak();
+            e.Handled = true;
+            return;
+        }
+        CommitText();
+        _help.Visibility = Visibility.Collapsed;
+        _start = e.GetPosition(_ink);
+        if (_tool == Tool.Select)
+        {
+            Select(FindDrawnAt(_start));
+            if (_selected != null)
+            {
+                _moving = true;
+                _moveLast = _start;
+                _surface.CaptureMouse();
+            }
+            e.Handled = true;
+            return;
+        }
+        var brush = new SolidColorBrush(CurrentColor);
+        _drawingTool = ShapeOfPen();
+        switch (_drawingTool)
+        {
+            case Tool.Blur:
+                var blurred = BlurredFrozen();
+                if (blurred == null)
+                {
+                    // Live: the blur needs the frozen picture, the next stroke blurs
+                    _ = FreezeForBlurAsync();
+                    e.Handled = true;
+                    return;
+                }
+                var blurStroke = new Polyline
+                {
+                    Stroke = blurred,
+                    StrokeThickness = BlurThickness,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round
+                };
+                blurStroke.Points.Add(_start);
+                blurStroke.Points.Add(_start);
+                _drawing = blurStroke;
+                break;
+            case Tool.Redact:
+                _drawing = new Rectangle { Fill = RedactBrush };
+                break;
+            case Tool.Pen:
+            case Tool.Highlighter:
+                bool highlighter = _drawingTool == Tool.Highlighter;
+                var polyline = new Polyline
+                {
+                    Stroke = highlighter ? new SolidColorBrush(Color.FromArgb(0x70, CurrentColor.R, CurrentColor.G, CurrentColor.B)) : brush,
+                    StrokeThickness = highlighter ? _thickness * 4 : _thickness,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round
+                };
+                polyline.Points.Add(_start);
+                polyline.Points.Add(_start);
+                _drawing = polyline;
+                break;
+            case Tool.Line:
+                _drawing = new Line { X1 = _start.X, Y1 = _start.Y, X2 = _start.X, Y2 = _start.Y, Stroke = brush, StrokeThickness = _thickness, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+                break;
+            case Tool.Arrow:
+                _drawing = new Path { Stroke = brush, Fill = brush, StrokeThickness = _thickness, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round };
+                break;
+            case Tool.Rectangle:
+                _drawing = new Rectangle { Stroke = brush, StrokeThickness = _thickness };
+                break;
+            case Tool.Ellipse:
+                _drawing = new Ellipse { Stroke = brush, StrokeThickness = _thickness };
+                break;
+            case Tool.Text:
+                StartText(_start);
+                e.Handled = true;
+                return;
+            case Tool.Emoji:
+                PlaceEmoji(_start);
+                e.Handled = true;
+                return;
+            case Tool.Stamp:
+                PlaceStamp(_start);
+                e.Handled = true;
+                return;
+        }
+        _ink.Children.Add(_drawing);
+        UpdateDrawing(_start);
+        _surface.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private double BlurThickness => Math.Max(16, _thickness * 6);
+
+    private static Brush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>
+    /// The blur pen paints with the frozen picture, blurred: a brush which lays it over the stage, so a stroke shows the part
+    /// under it. GreenBoard only sees its own pixels, so the blur works on the frozen picture (L, zoom), not on the live monitor.
+    /// </summary>
+    /// <returns>null while the monitor is live</returns>
+    private Brush BlurredFrozen()
+    {
+        if (!_frozenOn || _frozen.Source is not BitmapSource source)
+        {
+            return null;
+        }
+        if (!ReferenceEquals(_blurredFor, source))
+        {
+            int width = source.PixelWidth;
+            int height = source.PixelHeight;
+            var image = new Image
+            {
+                Source = source,
+                Stretch = Stretch.Fill,
+                Width = width,
+                Height = height,
+                Effect = new BlurEffect { Radius = BlurRadius, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality }
+            };
+            image.Measure(new Size(width, height));
+            image.Arrange(new Rect(0, 0, width, height));
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(image);
+            bitmap.Freeze();
+            _blurred = new ImageBrush(bitmap) { ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+            _blurredFor = source;
+        }
+        // In the coordinates of the drawings, which are those of the stage
+        _blurred.Viewport = new Rect(0, 0, _stage.ActualWidth, _stage.ActualHeight);
+        return _blurred;
+    }
+
+    /// <summary>
+    /// The blur pen on the live monitor: freeze it first, like L
+    /// </summary>
+    private async Task FreezeForBlurAsync()
+    {
+        if (await FreezeScreenAsync())
+        {
+            _frozenByKey = true;
+            ShowHint(_texts.BlurFrozenHint);
+        }
+    }
+
+    /// <summary>
+    /// Like ZoomIt: with the pen (or highlighter) a held key draws a shape, Shift a line, Ctrl a rectangle, Tab an ellipse
+    /// and Ctrl+Shift an arrow. The shapes keep their own buttons too.
+    /// </summary>
+    private Tool ShapeOfPen()
+    {
+        if (_tool != Tool.Pen && _tool != Tool.Highlighter)
+        {
+            return _tool;
+        }
+        var modifiers = Keyboard.Modifiers;
+        bool control = (modifiers & ModifierKeys.Control) != 0;
+        bool shift = (modifiers & ModifierKeys.Shift) != 0;
+        if (control && shift)
+        {
+            return Tool.Arrow;
+        }
+        if (control)
+        {
+            return Tool.Rectangle;
+        }
+        if (shift)
+        {
+            return Tool.Line;
+        }
+        return Keyboard.IsKeyDown(Key.Tab) ? Tool.Ellipse : _tool;
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        var position = e.GetPosition(_ink);
+        UpdateTip(e.GetPosition(_pointerLayer));
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            // While drawing or moving the view stays, the strokes don't swim
+            FollowZoom(e.GetPosition(_surface));
+            return;
+        }
+        if (_drawing != null)
+        {
+            UpdateDrawing(position);
+        }
+        else if (_moving && _selected != null)
+        {
+            var offset = Offset(_selected);
+            offset.X += position.X - _moveLast.X;
+            offset.Y += position.Y - _moveLast.Y;
+            _moveLast = position;
+            UpdateSelectionBox();
+        }
+    }
+
+    private void OnMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_moving)
+        {
+            _moving = false;
+            _surface.ReleaseMouseCapture();
+            return;
+        }
+        if (_drawing == null)
+        {
+            return;
+        }
+        _surface.ReleaseMouseCapture();
+        var end = e.GetPosition(_ink);
+        UpdateDrawing(end);
+        bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && _drawingTool != Tool.Blur && (end - _start).Length < 3;
+        if (tooSmall)
+        {
+            _ink.Children.Remove(_drawing);
+        }
+        else
+        {
+            _drawn.Add(_drawing);
+        }
+        _drawing = null;
+    }
+
+    private void UpdateDrawing(Point point)
+    {
+        switch (_drawing)
+        {
+            case Polyline polyline:
+                polyline.Points.Add(point);
+                break;
+            case Line line:
+                line.X2 = point.X;
+                line.Y2 = point.Y;
+                break;
+            case Path path:
+                path.Data = ArrowGeometry(_start, point, _thickness);
+                break;
+            case Rectangle or Ellipse:
+                Canvas.SetLeft(_drawing, Math.Min(_start.X, point.X));
+                Canvas.SetTop(_drawing, Math.Min(_start.Y, point.Y));
+                _drawing.Width = Math.Abs(point.X - _start.X);
+                _drawing.Height = Math.Abs(point.Y - _start.Y);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A line with a filled head at the end, the head grows with the thickness
+    /// </summary>
+    internal static Geometry ArrowGeometry(Point from, Point to, double thickness)
+    {
+        var direction = to - from;
+        double length = direction.Length;
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            if (length < 0.5)
+            {
+                context.BeginFigure(from, false, false);
+                context.LineTo(to, true, false);
+            }
+            else
+            {
+                direction /= length;
+                double headLength = Math.Min(length, 4 * thickness + 10);
+                var normal = new Vector(-direction.Y, direction.X);
+                var headBase = to - direction * headLength;
+                // The line ends inside the head, so its round cap doesn't show at the tip
+                context.BeginFigure(from, false, false);
+                context.LineTo(headBase + direction * (headLength / 2), true, true);
+                context.BeginFigure(to, true, true);
+                context.LineTo(headBase + normal * (headLength / 2), true, true);
+                context.LineTo(headBase - normal * (headLength / 2), true, true);
+            }
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private void StartText(Point at)
+    {
+        _editing = new TextBox
+        {
+            Foreground = new SolidColorBrush(CurrentColor),
+            CaretBrush = new SolidColorBrush(CurrentColor),
+            Background = Brushes.Transparent,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x80, 0x80, 0x80, 0x80)),
+            BorderThickness = new Thickness(1),
+            FontSize = 12 + _thickness * 3,
+            MinWidth = 40,
+            AcceptsReturn = true
+        };
+        AutomationProperties.SetName(_editing, _texts.Text);
+        Canvas.SetLeft(_editing, at.X);
+        Canvas.SetTop(_editing, at.Y);
+        _ink.Children.Add(_editing);
+        _editing.Focus();
+    }
+
+    /// <summary>
+    /// The text which is typed becomes a text on the screen
+    /// </summary>
+    private void CommitText()
+    {
+        if (_editing == null)
+        {
+            return;
+        }
+        var editing = _editing;
+        _editing = null;
+        int index = _ink.Children.IndexOf(editing);
+        _ink.Children.Remove(editing);
+        if (string.IsNullOrWhiteSpace(editing.Text) || index < 0)
+        {
+            return;
+        }
+        var text = new TextBlock
+        {
+            Text = editing.Text,
+            Foreground = editing.Foreground,
+            FontSize = editing.FontSize,
+            // Where the text of the TextBox was: inside its border and padding
+            Margin = new Thickness(editing.BorderThickness.Left + editing.Padding.Left + 2, editing.BorderThickness.Top + editing.Padding.Top + 1, 0, 0)
+        };
+        Canvas.SetLeft(text, Canvas.GetLeft(editing));
+        Canvas.SetTop(text, Canvas.GetTop(editing));
+        _ink.Children.Insert(index, text);
+        _drawn.Add(text);
+        Activate();
+    }
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        DismissNotice();
+        if (_pointer)
+        {
+            return;
+        }
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var openPopup = new[] { _emojiPopup, _stampPopup, _clockPopup }.FirstOrDefault(popup => popup?.IsOpen == true);
+        if (openPopup != null)
+        {
+            // The keys belong to the picker, Esc closes it
+            if (key == Key.Escape)
+            {
+                openPopup.IsOpen = false;
+                e.Handled = true;
+            }
+            return;
+        }
+        if (_editing != null)
+        {
+            // Enter (without Shift) or Esc finish the text, everything else is typed
+            if (key == Key.Escape || (key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0))
+            {
+                CommitText();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (key == Key.Tab)
+        {
+            // Held while drawing it makes an ellipse, it doesn't move the focus
+            e.Handled = true;
+            return;
+        }
+        var binding = _keys.Find(key, Keyboard.Modifiers, null);
+        if (binding == null)
+        {
+            return;
+        }
+        e.Handled = true;
+        binding.Execute();
+    }
+
+    /// <summary>
+    /// The keys of ZoomIt, and PowerPoint's Ctrl keys of the slide show for what ZoomIt doesn't have, so a presenter knows them
+    /// already. The order is the order of the key help (F1).
+    /// </summary>
+    private void RegisterKeys()
+    {
+        void Add(Key key, ModifierKeys modifiers, Func<string> description, Action action) =>
+            _keys.Register(new CaptureKeyBinding(this, null, key, modifiers, description, action));
+
+        Add(Key.P, ModifierKeys.Control, () => _texts.KeyPen, () => SelectTool(Tool.Pen));
+        Add(Key.I, ModifierKeys.Control, () => _texts.KeyHighlighter, () => SelectTool(Tool.Highlighter));
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            if (Palette[i].Letter == Key.None)
+            {
+                continue;
+            }
+            // A letter is the pen in that colour, Shift with it the highlighter (ZoomIt)
+            Add(Palette[i].Letter, ModifierKeys.None, () => _texts.KeyPenColor, () =>
+            {
+                SelectColor(index);
+                if (_tool == Tool.Highlighter)
+                {
+                    SelectTool(Tool.Pen);
+                }
+            });
+        }
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            if (Palette[i].Letter != Key.None)
+            {
+                Add(Palette[i].Letter, ModifierKeys.Shift, () => _texts.KeyHighlighterColor, () =>
+                {
+                    SelectColor(index);
+                    SelectTool(Tool.Highlighter);
+                });
+            }
+        }
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            // The number pad works the same (CaptureKeyRegistry)
+            Add(Key.D1 + i, ModifierKeys.None, () => _texts.KeyColorNumber, () => SelectColor(index));
+        }
+        Add(Key.T, ModifierKeys.None, () => _texts.KeyText, () => SelectTool(Tool.Text));
+        // X is ZoomIt's blur pen; Shift+X a solid box, which also covers the live monitor
+        Add(Key.X, ModifierKeys.None, () => _texts.KeyBlur, () => SelectTool(Tool.Blur));
+        Add(Key.X, ModifierKeys.Shift, () => _texts.KeyRedact, () => SelectTool(Tool.Redact));
+        Add(Key.OemPeriod, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
+        Add(Key.Decimal, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
+        if (_stamps != null)
+        {
+            Add(Key.K, ModifierKeys.Control | ModifierKeys.Shift, () => _texts.KeyStamp, OpenStampPicker);
+        }
+        Add(Key.S, ModifierKeys.None, () => _texts.KeySelect, () => SelectTool(Tool.Select));
+        Add(Key.Up, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
+        Add(Key.OemPlus, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
+        Add(Key.Add, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
+        Add(Key.Down, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
+        Add(Key.OemMinus, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
+        Add(Key.Subtract, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
+        Add(Key.Z, ModifierKeys.Control, () => _texts.KeyUndo, Undo);
+        Add(Key.E, ModifierKeys.None, () => _texts.KeyClear, ClearAll);
+        Add(Key.Delete, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
+        Add(Key.Back, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
+        Add(Key.W, ModifierKeys.None, () => _texts.KeyWhiteboard, () => ToggleBoard(Brushes.White));
+        Add(Key.K, ModifierKeys.None, () => _texts.KeyBlackboard, () => ToggleBoard(Brushes.Black));
+        Add(Key.V, ModifierKeys.None, () => _texts.KeyCaptureCard, () => _ = ToggleCardAsync(null));
+        Add(Key.Space, ModifierKeys.None, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.Space, () => SetPointer(true)));
+        Add(Key.A, ModifierKeys.Control, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.A, () => SetPointer(true)));
+        Add(Key.C, ModifierKeys.None, () => _texts.KeyCursor, ToggleCursor);
+        Add(Key.H, ModifierKeys.Control, () => _texts.KeyCursor, ToggleCursor);
+        Add(Key.L, ModifierKeys.Control, () => _texts.KeyLaser, ToggleLaser);
+        Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
+        Add(Key.L, ModifierKeys.None, () => _texts.KeyFreeze, () => _ = ToggleFreezeAsync());
+        Add(Key.D1, ModifierKeys.Control, () => _texts.KeyZoom, () => _ = ToggleZoomAsync());
+        Add(Key.C, ModifierKeys.Control, () => _texts.KeyCopy, () => _ = ExportAsync(nameof(WellKnownDestinations.Clipboard), false));
+        Add(Key.S, ModifierKeys.Control, () => _texts.KeySave, () => _ = ExportAsync(nameof(WellKnownDestinations.FileNoDialog), false));
+        Add(Key.D, ModifierKeys.Control, () => _texts.KeyDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true));
+        Add(Key.D3, ModifierKeys.Control, () => _texts.KeyClock, OpenClockSettings);
+        Add(Key.D3, ModifierKeys.Control | ModifierKeys.Shift, () => _texts.KeyBreak, StartBreakToNextHalfHour);
+        Add(Key.M, ModifierKeys.None, () => _texts.KeyMonitor, MoveToNextMonitor);
+        Add(Key.M, ModifierKeys.Shift, () => _texts.KeyBarMonitor, MoveBarToNextMonitor);
+        Add(Key.F1, ModifierKeys.None, () => _texts.KeyHelp, ToggleHelp);
+        Add(Key.Escape, ModifierKeys.None, () => _texts.KeyClose, () =>
+        {
+            if (_selected != null)
+            {
+                Select(null);
+            }
+            else if (_zoomed)
+            {
+                LeaveZoom();
+            }
+            else if (_frozenOn)
+            {
+                Unfreeze();
+            }
+            else if (_onBreak)
+            {
+                EndBreak();
+            }
+            else
+            {
+                ActOnRelease(Key.Escape, Close);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Greenshot's capture of the monitor without GreenBoard (left out of the capture for that moment), HDR monitors tone mapped
+    /// like for a screenshot. The bar is always left out.
+    /// </summary>
+    private async Task<ICapture> CaptureMonitorWithoutGreenBoardAsync()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.ExcludeFromCapture);
+        try
+        {
+            return await WindowCapture.CaptureRectangleAsync(null, _monitorBounds);
+        }
+        finally
+        {
+            User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.None);
+        }
+    }
+
+    /// <summary>
+    /// What is under the drawings now, in the pixels of the monitor: the camera or capture card picture, the whiteboard or
+    /// blackboard, otherwise the monitor without GreenBoard
+    /// </summary>
+    /// <returns>null when it can't be captured, the caller owns the bitmap</returns>
+    private async Task<System.Drawing.Bitmap> CaptureBackgroundAsync()
+    {
+        int width = _monitorBounds.Width;
+        int height = _monitorBounds.Height;
+        if (_cardSource != null)
+        {
+            using var frame = await _cardSource.GetFrameAsync();
+            if (frame == null)
+            {
+                return null;
+            }
+            // Placed like on the screen: as large as it fits, in the middle, black around it
+            var picture = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            double scale = Math.Min((double)width / frame.Width, (double)height / frame.Height);
+            int fitWidth = (int)Math.Round(frame.Width * scale);
+            int fitHeight = (int)Math.Round(frame.Height * scale);
+            using (var graphics = System.Drawing.Graphics.FromImage(picture))
+            {
+                graphics.Clear(System.Drawing.Color.Black);
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(frame, (width - fitWidth) / 2, (height - fitHeight) / 2, fitWidth, fitHeight);
+            }
+            return picture;
+        }
+        if (_board.Visibility == Visibility.Visible && _board.Background is SolidColorBrush board)
+        {
+            var picture = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using var graphics = System.Drawing.Graphics.FromImage(picture);
+            graphics.Clear(System.Drawing.Color.FromArgb(board.Color.A, board.Color.R, board.Color.G, board.Color.B));
+            return picture;
+        }
+        using var capture = await CaptureMonitorWithoutGreenBoardAsync();
+        return capture?.Image == null ? null : new System.Drawing.Bitmap(capture.Image);
+    }
+
+    /// <summary>
+    /// The monitor stands still: its picture under the drawings, which stay on what they mark
+    /// </summary>
+    /// <returns>true when it is frozen</returns>
+    private async Task<bool> FreezeScreenAsync()
+    {
+        if (_frozenOn)
+        {
+            return true;
+        }
+        if (_freezing)
+        {
+            return false;
+        }
+        _freezing = true;
+        try
+        {
+            using var background = await CaptureBackgroundAsync();
+            if (background == null || !IsLoaded)
+            {
+                return false;
+            }
+            var source = background.ToBitmapSource();
+            source.Freeze();
+            _frozen.Source = source;
+            _frozen.Visibility = Visibility.Visible;
+            _frozenOn = true;
+            return true;
+        }
+        catch (Exception)
+        {
+            ShowHint(_texts.ZoomFailed);
+            return false;
+        }
+        finally
+        {
+            _freezing = false;
+            UpdateToolbar();
+        }
+    }
+
+    /// <summary>
+    /// L, like in the capture window: freeze the monitor, or back to the live monitor
+    /// </summary>
+    private async Task ToggleFreezeAsync()
+    {
+        if (_frozenOn)
+        {
+            Unfreeze();
+            return;
+        }
+        if (await FreezeScreenAsync())
+        {
+            _frozenByKey = true;
+            ShowHint(_texts.FreezeHint);
+        }
+    }
+
+    /// <summary>
+    /// Back to the live monitor, the drawings stay where they were drawn
+    /// </summary>
+    private void Unfreeze()
+    {
+        EndZoom();
+        _frozenOn = false;
+        _frozenByKey = false;
+        _frozen.Visibility = Visibility.Collapsed;
+        _frozen.Source = null;
+        // The blur strokes keep their brush, the next freeze gets a new one
+        _blurredFor = null;
+        _blurred = null;
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// Freeze the monitor and zoom in (twice) around the mouse, or end the zoom (frozen by L it stays frozen)
+    /// </summary>
+    private async Task ToggleZoomAsync()
+    {
+        if (_zoomed)
+        {
+            LeaveZoom();
+            return;
+        }
+        if (!await FreezeScreenAsync())
+        {
+            return;
+        }
+        _zoomed = true;
+        _zoom = 2;
+        FollowZoom(Mouse.GetPosition(_surface));
+        UpdateResolutions();
+        UpdateToolbar();
+        ShowHint(_texts.ZoomStartHint);
+    }
+
+    private void LeaveZoom()
+    {
+        if (_frozenByKey)
+        {
+            EndZoom();
+        }
+        else
+        {
+            Unfreeze();
+        }
+    }
+
+    /// <summary>
+    /// The picture 1:1 again
+    /// </summary>
+    private void EndZoom()
+    {
+        if (!_zoomed)
+        {
+            return;
+        }
+        _zoomed = false;
+        _zoom = 1;
+        _zoomTransform.Matrix = Matrix.Identity;
+        UpdateResolutions();
+        UpdateSelectionBox();
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// What GreenBoard shows, as an image with the monitor under it (frozen: the frozen picture), like ZoomIt's Ctrl+C and Ctrl+S.
+    /// <paramref name="editable"/>: the drawings are elements of their own, so the editor (also from the destination window) can
+    /// move, change or delete them.
+    /// </summary>
+    private async Task ExportAsync(string designation, bool editable)
+    {
+        if (_exporting)
+        {
+            return;
+        }
+        _exporting = true;
+        ISurface surface = null;
+        bool keep = false;
+        try
+        {
+            CommitText();
+            Select(null);
+            _help.Visibility = Visibility.Collapsed;
+            _hint.Visibility = Visibility.Collapsed;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int width = _monitorBounds.Width;
+            int height = _monitorBounds.Height;
+            System.Drawing.Bitmap background = null;
+            try
+            {
+                if (!_frozenOn)
+                {
+                    background = await CaptureBackgroundAsync();
+                }
+                // Without the drawings for the editor, they become elements
+                var overlay = RenderSurface(width, height, dpi, editable ? _ink : null, null);
+                var flat = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var graphics = System.Drawing.Graphics.FromImage(flat))
+                using (var overlayBitmap = ToGdiBitmap(overlay))
+                {
+                    if (background != null)
+                    {
+                        graphics.DrawImage(background, 0, 0, width, height);
+                    }
+                    graphics.DrawImage(overlayBitmap, 0, 0, width, height);
+                }
+                var factory = SimpleServiceProvider.Current.GetInstance<Func<ISurface>>() ?? throw new InvalidOperationException("Greenshot has no surface factory");
+                surface = factory();
+                surface.CaptureDetails = new CaptureDetails { Title = _texts.Title, DateTime = DateTime.Now };
+                surface.Image = flat;
+            }
+            finally
+            {
+                background?.Dispose();
+            }
+            if (editable)
+            {
+                foreach (var element in _drawn.ToList())
+                {
+                    var picture = RenderElement(element, width, height, dpi, out var x, out var y);
+                    if (picture != null)
+                    {
+                        // The element owns the bitmap
+                        surface.AddImageContainer(picture, x, y);
+                    }
+                }
+                // Not saved yet: closing the editor asks
+                surface.Modified = true;
+            }
+            var destination = DestinationHelper.GetDestination(designation);
+            if (destination == null || !destination.IsAvailableFor(surface.CaptureDetails))
+            {
+                return;
+            }
+            if (editable)
+            {
+                // The destination window and the editor open under GreenBoard: the clicks go to them, the drawings stay
+                SetPointer(true);
+            }
+            var result = await DestinationExporter.ExportAsync(destination, surface, surface.CaptureDetails, manuallyInitiated: true);
+            keep = result?.KeepsCapture == true;
+            if (result != null)
+            {
+                string message = ExportResultHandler.GetMessage(result, result.Target ?? destination.Descriptor?.DisplayName ?? designation);
+                if (!string.IsNullOrEmpty(message))
+                {
+                    ShowHint(message);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowHint(string.Format(_texts.ExportFailed, ex.Message));
+        }
+        finally
+        {
+            if (!keep)
+            {
+                surface?.Dispose();
+            }
+            _exporting = false;
+        }
+    }
+
+    /// <summary>
+    /// A rendered picture for Greenshot: WPF renders premultiplied (Pbgra32), Greenshot's images take straight alpha (Bgra32)
+    /// </summary>
+    internal static System.Drawing.Bitmap ToGdiBitmap(BitmapSource rendered)
+    {
+        var straight = new FormatConvertedBitmap(rendered, PixelFormats.Bgra32, null, 0);
+        straight.Freeze();
+        return straight.ToBitmap();
+    }
+
+    /// <summary>
+    /// GreenBoard as it is shown, in the pixels of the monitor; <paramref name="without"/> is left out, <paramref name="only"/> alone
+    /// (with nothing else) when it is set
+    /// </summary>
+    private RenderTargetBitmap RenderSurface(int width, int height, DpiScale dpi, UIElement without, UIElement only)
+    {
+        var hidden = new List<(UIElement Element, Visibility Visibility)>();
+        void Hide(UIElement element)
+        {
+            if (element != null && element.Visibility == Visibility.Visible)
+            {
+                hidden.Add((element, element.Visibility));
+                element.Visibility = Visibility.Hidden;
+            }
+        }
+        try
+        {
+            Hide(without);
+            // Never in the picture: the selection, the dot of the hidden cursor
+            Hide(_selectionBox);
+            Hide(_tip);
+            // The background comes as a picture of its own (the camera is a picture of the graphics card, which isn't rendered here)
+            Hide(_cardBackground);
+            Hide(_board);
+            if (only != null)
+            {
+                foreach (UIElement child in _surface.Children)
+                {
+                    if (child != _stage)
+                    {
+                        Hide(child);
+                    }
+                }
+                Hide(_frozen);
+                foreach (UIElement child in _ink.Children)
+                {
+                    if (child != only)
+                    {
+                        Hide(child);
+                    }
+                }
+            }
+            _surface.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(width, height, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+            bitmap.Render(_surface);
+            bitmap.Freeze();
+            return bitmap;
+        }
+        finally
+        {
+            foreach (var (element, visibility) in hidden)
+            {
+                element.Visibility = visibility;
+            }
+        }
+    }
+
+    /// <summary>
+    /// One drawing as an image for an element of the editor: as it is shown (also zoomed), cut to its bounds
+    /// </summary>
+    private System.Drawing.Bitmap RenderElement(UIElement element, int width, int height, DpiScale dpi, out int x, out int y)
+    {
+        x = y = 0;
+        var local = VisualTreeHelper.GetDescendantBounds(element);
+        if (local.IsEmpty)
+        {
+            return null;
+        }
+        var bounds = element.TransformToVisual(_surface).TransformBounds(local);
+        bounds.Inflate(2, 2);
+        var pixels = new Int32Rect(
+            (int)Math.Floor(Math.Max(0, bounds.X * dpi.DpiScaleX)),
+            (int)Math.Floor(Math.Max(0, bounds.Y * dpi.DpiScaleY)),
+            0, 0);
+        pixels.Width = Math.Min(width, (int)Math.Ceiling(bounds.Right * dpi.DpiScaleX)) - pixels.X;
+        pixels.Height = Math.Min(height, (int)Math.Ceiling(bounds.Bottom * dpi.DpiScaleY)) - pixels.Y;
+        if (pixels.Width <= 0 || pixels.Height <= 0)
+        {
+            return null;
+        }
+        var all = RenderSurface(width, height, dpi, null, element);
+        var cropped = new CroppedBitmap(all, pixels);
+        cropped.Freeze();
+        x = pixels.X;
+        y = pixels.Y;
+        return ToGdiBitmap(cropped);
+    }
+
+    /// <summary>
+    /// The view follows the mouse: the point under it is the point of the monitor which is there, at the edge of the monitor the
+    /// view is at the edge of the picture (like ZoomIt)
+    /// </summary>
+    private void FollowZoom(Point mouse)
+    {
+        if (!_zoomed)
+        {
+            return;
+        }
+        var matrix = Matrix.Identity;
+        matrix.Scale(_zoom, _zoom);
+        matrix.Translate(-mouse.X * (_zoom - 1), -mouse.Y * (_zoom - 1));
+        _zoomTransform.Matrix = matrix;
+        UpdateSelectionBox();
+    }
+
+    private void DeleteSelectedOrAll()
+    {
+        if (_selected != null)
+        {
+            RemoveSelected();
+        }
+        else
+        {
+            ClearAll();
+        }
+    }
+
+    /// <summary>
+    /// The registered keys, and what the mouse does with a key held (the shapes with the pen, the wheel), in the panel of the capture window
+    /// </summary>
+    private IList<KeyHelpRow> HelpRows()
+    {
+        var rows = CaptureKeyHelp.GetRows(_keys.Bindings, null);
+        // After the colours: the shapes, keys held while drawing with the pen (ZoomIt)
+        int index = rows.Select((row, i) => (row, i)).Where(entry => entry.row.Description == _texts.KeyColorNumber).Select(entry => entry.i + 1).FirstOrDefault();
+        rows.Insert(index, new KeyHelpRow(new List<string> { "Shift" }, _texts.KeyHoldLine));
+        rows.Insert(index + 1, new KeyHelpRow(new List<string> { "Ctrl" }, _texts.KeyHoldRectangle));
+        rows.Insert(index + 2, new KeyHelpRow(new List<string> { "Tab" }, _texts.KeyHoldEllipse));
+        rows.Insert(index + 3, new KeyHelpRow(new List<string> { "Ctrl+Shift" }, _texts.KeyHoldArrow));
+        rows.Add(new KeyHelpRow(new List<string> { _texts.KeyWheelName }, _texts.KeyWheel));
+        rows.Add(new KeyHelpRow(new List<string> { "Ctrl+" + _texts.KeyWheelName }, _texts.KeyCtrlWheel));
+        return rows;
+    }
+
+    /// <summary>
+    /// A white or black board over the desktop (or the camera), the same key again shows the desktop
+    /// </summary>
+    private void ToggleBoard(Brush brush)
+    {
+        bool show = _board.Visibility != Visibility.Visible || !ReferenceEquals(_board.Background, brush);
+        if (show)
+        {
+            StopCard();
+        }
+        _board.Background = brush;
+        _board.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Closing (or giving the keys away) on the key press sends its release to the window below, which never saw the press, and
+    /// some applications act on it: a browser leaves full screen on the release of Esc. Like the capture window, wait for it.
+    /// </summary>
+    private void ActOnRelease(Key key, Action action)
+    {
+        _pendingKey = key;
+        _pendingAction = action;
+    }
+
+    private void OnKeyUp(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key == _pendingKey)
+        {
+            e.Handled = true;
+        }
+        RunPendingKey(key);
+    }
+
+    private void RunPendingKey(Key key)
+    {
+        if (_pendingKey == Key.None || key != _pendingKey)
+        {
+            return;
+        }
+        var action = _pendingAction;
+        _pendingKey = Key.None;
+        _pendingAction = null;
+        action?.Invoke();
+    }
+
+    private void SelectTool(Tool tool)
+    {
+        CommitText();
+        if (tool != Tool.Select)
+        {
+            Select(null);
+        }
+        _tool = tool;
+        UpdateToolbar();
+        if (tool == Tool.Blur && !_frozenOn)
+        {
+            _ = FreezeForBlurAsync();
+        }
+    }
+
+    /// <summary>
+    /// The mouse wheel: the size of the text which is typed or selected, otherwise the thickness
+    /// </summary>
+    private void OnWheel(int step)
+    {
+        if (_pointer)
+        {
+            return;
+        }
+        if (_spotlightOn && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            _spotRadius = Math.Max(MinSpotRadius, Math.Min(MaxSpotRadius, _spotRadius * (step > 0 ? 1.15 : 1 / 1.15)));
+            UpdateSpotlightSize();
+            return;
+        }
+        if (_zoomed && _editing == null && _selected == null)
+        {
+            _zoom = Math.Max(1, Math.Min(MaxZoom, _zoom * (step > 0 ? 1.25 : 1 / 1.25)));
+            FollowZoom(Mouse.GetPosition(_surface));
+            UpdateResolutions();
+            ShowHint(string.Format(_texts.ZoomHint, Math.Round(_zoom, 1)));
+            return;
+        }
+        if (_editing != null)
+        {
+            _editing.FontSize = NextFontSize(_editing.FontSize, step);
+            ShowHint(string.Format(_texts.TextSizeHint, Math.Round(_editing.FontSize)));
+            return;
+        }
+        if (_selected is Image picture)
+        {
+            // The longer side grows or shrinks, the shape stays
+            double longer = Math.Max(picture.Width, picture.Height);
+            double size = Math.Max(16, Math.Min(1024, longer + step * Math.Max(4, Math.Round(longer / 8))));
+            picture.Width *= size / longer;
+            picture.Height *= size / longer;
+            UpdateResolution(picture);
+            UpdateSelectionBox();
+            return;
+        }
+        if (_selected is TextBlock text)
+        {
+            text.FontSize = NextFontSize(text.FontSize, step);
+            UpdateSelectionBox();
+            ShowHint(string.Format(_texts.TextSizeHint, Math.Round(text.FontSize)));
+            return;
+        }
+        ChangeThickness(step);
+    }
+
+    private static double NextFontSize(double size, int step) => Math.Max(MinFontSize, Math.Min(MaxFontSize, size + step * Math.Max(2, Math.Round(size / 8))));
+
+    /// <summary>
+    /// The drawing under the point, the one drawn last first. Lines are hit near their stroke, texts anywhere in their box.
+    /// </summary>
+    private UIElement FindDrawnAt(Point point)
+    {
+        for (int i = _drawn.Count - 1; i >= 0; i--)
+        {
+            var element = _drawn[i];
+            var local = _ink.TranslatePoint(point, element);
+            switch (element)
+            {
+                case Shape shape:
+                    var geometry = shape.RenderedGeometry;
+                    if (geometry.StrokeContains(new Pen(Brushes.Black, Math.Max(shape.StrokeThickness, 12)), local)
+                        || (shape.Fill != null && geometry.FillContains(local)))
+                    {
+                        return element;
+                    }
+                    break;
+                case FrameworkElement other when new Rect(other.RenderSize).Contains(local):
+                    return element;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A moved drawing keeps its place in its own coordinates, the move is its RenderTransform
+    /// </summary>
+    private static TranslateTransform Offset(UIElement element)
+    {
+        if (element.RenderTransform is TranslateTransform translate)
+        {
+            return translate;
+        }
+        translate = new TranslateTransform();
+        element.RenderTransform = translate;
+        return translate;
+    }
+
+    private void Select(UIElement element)
+    {
+        _selected = element;
+        UpdateSelectionBox();
+    }
+
+    private void UpdateSelectionBox()
+    {
+        if (_selected is not FrameworkElement element)
+        {
+            _selectionBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+        element.UpdateLayout();
+        var bounds = element is Shape shape
+            ? shape.RenderedGeometry.GetRenderBounds(new Pen(Brushes.Black, shape.StrokeThickness))
+            : new Rect(element.RenderSize);
+        // The drawing is in the zoomed stage, the box over it is not: through their common ancestor
+        bounds = element.TransformToVisual(_pointerLayer).TransformBounds(bounds);
+        bounds.Inflate(4, 4);
+        Canvas.SetLeft(_selectionBox, bounds.X);
+        Canvas.SetTop(_selectionBox, bounds.Y);
+        _selectionBox.Width = bounds.Width;
+        _selectionBox.Height = bounds.Height;
+        _selectionBox.Visibility = Visibility.Visible;
+    }
+
+    private void RemoveSelected()
+    {
+        if (_selected == null)
+        {
+            return;
+        }
+        _drawn.Remove(_selected);
+        _ink.Children.Remove(_selected);
+        Select(null);
+    }
+
+    /// <summary>
+    /// The live picture of a camera or capture card as the background, or the desktop again.
+    /// The device which was used last (also by the capture from a capture card) when none is given.
+    /// </summary>
+    private async Task ToggleCardAsync(string device)
+    {
+        if (_cardStarting)
+        {
+            return;
+        }
+        if (_cardSource != null && device == null)
+        {
+            StopCard();
+            return;
+        }
+        StopCard();
+        var coreConfiguration = IniConfigRegistry.GetSection<ICoreConfiguration>();
+        bool sameDevice = device == null || string.Equals(device, coreConfiguration?.CaptureDevice, StringComparison.OrdinalIgnoreCase);
+        device ??= coreConfiguration?.CaptureDevice;
+        string format = sameDevice ? coreConfiguration?.CaptureDeviceFormat : null;
+        _cardStarting = true;
+        try
+        {
+            var source = await CaptureDeviceSource.StartAsync(device, format);
+            if (!IsLoaded)
+            {
+                // GreenBoard was closed while the device started
+                source.Dispose();
+                return;
+            }
+            _cardSource = source;
+            _cardSource.Closed += OnCardClosed;
+            _cardImage.CaptureSource = _cardSource;
+            _cardBackground.Visibility = Visibility.Visible;
+            _board.Visibility = Visibility.Collapsed;
+            ShowHint(string.Format(_texts.CaptureCardHint, _cardSource.Device.Name));
+        }
+        catch (CaptureDeviceException ex)
+        {
+            ShowHint(string.Format(_texts.CaptureCardFailed, ex.DeviceName ?? string.Empty));
+        }
+        catch (Exception)
+        {
+            ShowHint(string.Format(_texts.CaptureCardFailed, device ?? string.Empty));
+        }
+        finally
+        {
+            _cardStarting = false;
+            UpdateToolbar();
+        }
+    }
+
+    private void StopCard()
+    {
+        var source = _cardSource;
+        if (source == null)
+        {
+            return;
+        }
+        _cardSource = null;
+        source.Closed -= OnCardClosed;
+        _cardImage.CaptureSource = null;
+        _cardBackground.Visibility = Visibility.Collapsed;
+        source.Dispose();
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The device was unplugged or another application took it
+    /// </summary>
+    private void OnCardClosed(object sender, EventArgs e)
+    {
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (ReferenceEquals(sender, _cardSource))
+            {
+                StopCard();
+            }
+        }));
+    }
+
+    private void OnCardMenuOpening(object sender, ContextMenuEventArgs e) => _ = FillCardMenuAsync();
+
+    private async Task FillCardMenuAsync()
+    {
+        var menu = _cardButton.ContextMenu;
+        menu.Items.Clear();
+        menu.Items.Add(new MenuItem { Header = _texts.CaptureCardSearching, IsEnabled = false });
+        IReadOnlyList<CaptureDeviceInfo> devices;
+        try
+        {
+            devices = await CaptureDeviceInfo.FindAllAsync();
+        }
+        catch (Exception)
+        {
+            devices = Array.Empty<CaptureDeviceInfo>();
+        }
+        menu.Items.Clear();
+        if (devices.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = _texts.CaptureCardNone, IsEnabled = false });
+            return;
+        }
+        foreach (var info in devices)
+        {
+            var item = new MenuItem { Header = info.Name, IsChecked = _cardSource?.Device.Id == info.Id };
+            string id = info.Id;
+            item.Click += (_, _) => _ = ToggleCardAsync(id);
+            menu.Items.Add(item);
+        }
+    }
+
+    /// <summary>
+    /// The emoji picker of the editor above its button, a pick selects the emoji tool
+    /// </summary>
+    private void OpenEmojiPicker()
+    {
+        CommitText();
+        if (_emojiPopup == null)
+        {
+            var viewModel = new EmojiPickerViewModel(IniConfigRegistry.GetSection<IEditorConfiguration>());
+            viewModel.Picked += (_, args) =>
+            {
+                _emoji = args.Emoji;
+                _emojiPopup.IsOpen = false;
+                SelectTool(Tool.Emoji);
+                Activate();
+            };
+            _emojiPopup = new Popup
+            {
+                PlacementTarget = _emojiButton,
+                Placement = PlacementMode.Top,
+                StaysOpen = false,
+                AllowsTransparency = true,
+                Child = new Border
+                {
+                    Width = 380,
+                    Height = 360,
+                    CornerRadius = new CornerRadius(6),
+                    Background = ThemeManager.Instance.BackgroundBrush,
+                    BorderBrush = ThemeManager.Instance.BorderBrush,
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(4),
+                    Child = new EmojiPicker { DataContext = viewModel }
+                }
+            };
+        }
+        _emojiPopup.IsOpen = true;
+    }
+
+    private void PlaceEmoji(Point at)
+    {
+        string emoji = _emoji;
+        double size = 32 + _thickness * 6;
+        var picture = new Image { Source = EmojiImage(emoji), Width = size, Height = size, Stretch = Stretch.Uniform, Tag = new Func<int, ImageSource>(pixels => EmojiImage(emoji, pixels)) };
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        UpdateResolution(picture);
+        AutomationProperties.SetName(picture, _emoji);
+        Canvas.SetLeft(picture, at.X - size / 2);
+        Canvas.SetTop(picture, at.Y - size / 2);
+        _ink.Children.Add(picture);
+        _drawn.Add(picture);
+        // Like the editor: the placed emoji or stamp is selected, to move or size it right away
+        SelectTool(Tool.Select);
+        Select(picture);
+    }
+
+    /// <summary>
+    /// The stamps of the stamps library above their button, by category, a pick selects the stamp tool
+    /// </summary>
+    private void OpenStampPicker()
+    {
+        CommitText();
+        if (_stamps == null)
+        {
+            ShowHint(_texts.StampsNone);
+            return;
+        }
+        var stamps = _stamps.GetStamps();
+        var groups = new StackPanel();
+        // Add, name, tag and delete stamps in the window of the Stamps plugin; its stamps are read again at the next opening
+        var edit = new Button
+        {
+            Content = _texts.EditStamps,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(4),
+            Padding = new Thickness(8, 2, 8, 2)
+        };
+        edit.Click += (_, _) =>
+        {
+            _stampPopup.IsOpen = false;
+            _stampImages.Clear();
+            _stamps.ShowManager(this);
+        };
+        groups.Children.Add(edit);
+        foreach (var category in stamps.GroupBy(stamp => stamp.Category).OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (!string.IsNullOrEmpty(category.Key))
+            {
+                groups.Children.Add(new TextBlock { Text = category.Key, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(4, 6, 4, 2) });
+            }
+            var wrap = new WrapPanel();
+            foreach (var stamp in category)
+            {
+                var button = new Button
+                {
+                    Width = 56,
+                    Height = 56,
+                    Margin = new Thickness(2),
+                    Padding = new Thickness(4),
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    ToolTip = stamp.Name,
+                    Content = new Image { Source = StampImage(stamp.Key), Stretch = Stretch.Uniform }
+                };
+                AutomationProperties.SetName(button, stamp.Name);
+                string key = stamp.Key;
+                button.Click += (_, _) =>
+                {
+                    _stampKey = key;
+                    _stampPopup.IsOpen = false;
+                    SelectTool(Tool.Stamp);
+                    Activate();
+                };
+                wrap.Children.Add(button);
+            }
+            groups.Children.Add(wrap);
+        }
+        _stampPopup ??= new Popup
+        {
+            PlacementTarget = _stampButton ?? (UIElement)_toolbar,
+            Placement = PlacementMode.Top,
+            StaysOpen = false,
+            AllowsTransparency = true
+        };
+        _stampPopup.Child = new Border
+        {
+            Width = 380,
+            MaxHeight = 400,
+            CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x20, 0x20, 0x20)),
+            Padding = new Thickness(4),
+            Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = groups }
+        };
+        _stampPopup.IsOpen = true;
+    }
+
+    private ImageSource StampImage(string key, int size = StampImageSize)
+    {
+        string cacheKey = key + "|" + size;
+        if (!_stampImages.TryGetValue(cacheKey, out var image))
+        {
+            image = _stamps?.CreateImage(key, size);
+            _stampImages[cacheKey] = image;
+        }
+        return image;
+    }
+
+    private static ImageSource EmojiImage(string emoji, int size = EmojiRenderSize)
+    {
+        string cacheKey = emoji + "|" + size;
+        if (!EmojiImages.TryGetValue(cacheKey, out var source))
+        {
+            source = EmojiRenderer.GetBitmapSource(emoji, size);
+            EmojiImages[cacheKey] = source;
+        }
+        return source;
+    }
+
+    /// <summary>
+    /// Stamps and emoji are drawn for the size they have on the screen (also zoomed, and with the DPI), not stretched: a stamp which
+    /// was made for 512 pixels is blurred when it is larger and has jagged edges when it is much smaller. The picture knows how to
+    /// draw itself again (its Tag), the sizes are powers of two, so only a few are made.
+    /// </summary>
+    private void UpdateResolution(Image picture)
+    {
+        if (picture?.Tag is not Func<int, ImageSource> render)
+        {
+            return;
+        }
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double needed = Math.Max(picture.Width, picture.Height) * Math.Max(dpi.DpiScaleX, dpi.DpiScaleY) * _zoom;
+        int size = 64;
+        while (size < needed && size < 4096)
+        {
+            size *= 2;
+        }
+        if (picture.Source is BitmapSource current && Math.Max(current.PixelWidth, current.PixelHeight) == size)
+        {
+            return;
+        }
+        var source = render(size);
+        if (source != null)
+        {
+            picture.Source = source;
+        }
+    }
+
+    private void UpdateResolutions()
+    {
+        foreach (var picture in _drawn.OfType<Image>())
+        {
+            UpdateResolution(picture);
+        }
+    }
+
+    private void PlaceStamp(Point at)
+    {
+        if (_stampKey == null || StampImage(_stampKey) is not BitmapSource image || image.PixelWidth == 0 || image.PixelHeight == 0)
+        {
+            return;
+        }
+        // The longer side follows the thickness, the shape stays
+        double longer = 64 + _thickness * 12;
+        double factor = longer / Math.Max(image.PixelWidth, image.PixelHeight);
+        string key = _stampKey;
+        var picture = new Image { Source = image, Width = image.PixelWidth * factor, Height = image.PixelHeight * factor, Stretch = Stretch.Uniform, Tag = new Func<int, ImageSource>(pixels => StampImage(key, pixels)) };
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        UpdateResolution(picture);
+        Canvas.SetLeft(picture, at.X - picture.Width / 2);
+        Canvas.SetTop(picture, at.Y - picture.Height / 2);
+        _ink.Children.Add(picture);
+        _drawn.Add(picture);
+        // Like the editor: the placed emoji or stamp is selected, to move or size it right away
+        SelectTool(Tool.Select);
+        Select(picture);
+    }
+
+    private void ToggleCursor()
+    {
+        _hideCursor = !_hideCursor;
+        UpdateCursor();
+        UpdateToolbar();
+        ShowHint(_hideCursor ? _texts.CursorHiddenHint : _texts.CursorShownHint);
+    }
+
+    /// <summary>
+    /// Only over GreenBoard while drawing: in the pointer mode the mouse is over the applications below, their cursor shows
+    /// </summary>
+    private void UpdateCursor()
+    {
+        _surface.Cursor = (_hideCursor || _laserOn) && !_pointer ? Cursors.None : null;
+        if (!_hideCursor || _pointer || _laserOn)
+        {
+            _tip.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateTip(Point position)
+    {
+        if (!_hideCursor || _pointer || _laserOn)
+        {
+            _tip.Visibility = Visibility.Collapsed;
+            return;
+        }
+        double size = Math.Max(8, (_tool switch { Tool.Highlighter => _thickness * 4, Tool.Blur => BlurThickness, _ => _thickness }) * _zoom);
+        _tip.Width = size;
+        _tip.Height = size;
+        _tip.Fill = new SolidColorBrush(CurrentColor);
+        _tip.Stroke = CurrentColor == Colors.White ? Brushes.Black : Brushes.White;
+        _tip.StrokeThickness = 1;
+        Canvas.SetLeft(_tip, position.X - size / 2);
+        Canvas.SetTop(_tip, position.Y - size / 2);
+        _tip.Visibility = Visibility.Visible;
+    }
+
+    private void SelectColor(int index)
+    {
+        if (index < 0 || index >= Palette.Length)
+        {
+            return;
+        }
+        _colorIndex = index;
+        UpdateToolbar();
+    }
+
+    private void ChangeThickness(int step)
+    {
+        if (_pointer)
+        {
+            return;
+        }
+        _thickness = Math.Max(MinThickness, Math.Min(MaxThickness, _thickness + step * (_thickness < 6 ? 1 : 2)));
+        ShowHint(string.Format(_texts.ThicknessHint, _thickness));
+    }
+
+    private void Undo()
+    {
+        CommitText();
+        if (_drawn.Count == 0)
+        {
+            return;
+        }
+        var last = _drawn[_drawn.Count - 1];
+        _drawn.RemoveAt(_drawn.Count - 1);
+        _ink.Children.Remove(last);
+        if (last == _selected)
+        {
+            Select(null);
+        }
+    }
+
+    private void ClearAll()
+    {
+        CommitText();
+        Select(null);
+        _drawn.Clear();
+        _ink.Children.Clear();
+    }
+
+    private void ToggleHelp()
+    {
+        if (_help.Visibility != Visibility.Visible)
+        {
+            // Read now: in the current language, with the current hotkey
+            _help.Show(_texts.Title, HelpRows(), 16);
+        }
+        _help.Visibility = _help.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private Border CreateToolbar()
+    {
+        // On a narrow monitor (or a high scaling) the buttons go on into a second row instead of being cut off
+        var panel = new WrapPanel { Orientation = Orientation.Horizontal };
+        _surface.SizeChanged += (_, _) => panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
+        // The grip: the bar is moved by dragging it anywhere outside its buttons
+        var grip = new TextBlock
+        {
+            Text = "⠿",
+            ToolTip = _texts.MoveBar,
+            FontSize = 18,
+            Foreground = Brushes.Gray,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0),
+            Cursor = Cursors.SizeAll
+        };
+        AutomationProperties.SetName(grip, _texts.MoveBar);
+        panel.Children.Add(grip);
+        void AddTool(Tool tool, string symbol, string name)
+        {
+            var button = ToolbarButton(symbol, name, () => SelectTool(tool));
+            _toolButtons[tool] = button;
+            panel.Children.Add(button);
+        }
+        AddTool(Tool.Pen, "✎", _texts.Pen);
+        AddTool(Tool.Highlighter, "▒", _texts.Highlighter);
+        AddTool(Tool.Line, "╱", _texts.Line);
+        AddTool(Tool.Arrow, "➔", _texts.Arrow);
+        AddTool(Tool.Rectangle, "▭", _texts.Rectangle);
+        AddTool(Tool.Ellipse, "◯", _texts.Ellipse);
+        AddTool(Tool.Blur, "░", _texts.Blur);
+        AddTool(Tool.Redact, "■", _texts.Redact);
+        AddTool(Tool.Text, "T", _texts.Text);
+        _emojiButton = ToolbarButton("☺", _texts.Emoji, OpenEmojiPicker);
+        _toolButtons[Tool.Emoji] = _emojiButton;
+        panel.Children.Add(_emojiButton);
+        if (_stamps != null)
+        {
+            _stampButton = ToolbarButton("❖", _texts.Stamp, OpenStampPicker);
+            _toolButtons[Tool.Stamp] = _stampButton;
+            panel.Children.Add(_stampButton);
+        }
+        AddTool(Tool.Select, "✥", _texts.Select);
+        panel.Children.Add(Separator());
+
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            int index = i;
+            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name, Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), () => SelectColor(index));
+            swatch.Width = 28;
+            swatch.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
+            _colorButtons.Add(swatch);
+            panel.Children.Add(swatch);
+        }
+        panel.Children.Add(Separator());
+
+        panel.Children.Add(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(!_pointer), drawsFirst: false));
+        _cardButton = ToolbarButton("▣", _texts.CaptureCard, () => _ = ToggleCardAsync(null));
+        // Right click: pick the camera or capture card
+        _cardButton.ContextMenuOpening += OnCardMenuOpening;
+        _cardButton.ContextMenu = new ContextMenu();
+        panel.Children.Add(_cardButton);
+        _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
+        panel.Children.Add(_cursorButton);
+        _laserButton = ToolbarButton("●", _texts.Laser, ToggleLaser, drawsFirst: false);
+        _laserButton.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x40, 0x40));
+        panel.Children.Add(_laserButton);
+        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight, drawsFirst: false);
+        panel.Children.Add(_spotlightButton);
+        _freezeButton = ToolbarButton("❄", _texts.Freeze, () => _ = ToggleFreezeAsync());
+        panel.Children.Add(_freezeButton);
+        _zoomButton = ToolbarButton("⊕", _texts.Zoom, () => _ = ToggleZoomAsync());
+        panel.Children.Add(_zoomButton);
+        panel.Children.Add(ToolbarButton("⇪", _texts.ExportDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
+        _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
+        panel.Children.Add(_clockButton);
+        panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
+        panel.Children.Add(ToolbarButton("⌧", _texts.Clear, ClearAll));
+        panel.Children.Add(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor, drawsFirst: false));
+        panel.Children.Add(ToolbarButton("?", _texts.Help, ToggleHelp));
+        panel.Children.Add(ToolbarButton("✕", _texts.Close, Close, drawsFirst: false));
+
+        var toolbar = new Border
+        {
+            Child = panel,
+            Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x20, 0x20, 0x20)),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(4),
+            // The tooltips (shared style) open above the buttons, at the top of a monitor WPF flips them under the mouse pointer
+            // The normal cursor over the bar, also when it is hidden while drawing
+            Cursor = Cursors.Arrow
+        };
+        // The buttons handle their own clicks, every other press on the bar moves it, also to another monitor
+        toolbar.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            _barWindow?.DragMove();
+            var bar = BarBounds();
+            if (!bar.IsEmpty)
+            {
+                _barLocation = new NativePoint(bar.X, bar.Y);
+            }
+            UpdateBarVisibility();
+        };
+        return toolbar;
+    }
+
+    private static UIElement Separator() => new Border { Width = 1, Height = 26, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
+
+    /// <param name="drawsFirst">true: in the pointer mode (the bar on another monitor) the button switches to drawing first</param>
+    private Button ToolbarButton(string symbol, string name, Action action, bool drawsFirst = true)
+    {
+        var button = new Button
+        {
+            Content = symbol,
+            ToolTip = name,
+            // Compact: the bar holds many buttons, it stays in one row on a normal monitor
+            Width = 36,
+            Height = 36,
+            // The shared button style is for dialog buttons (MinWidth 88, padding 14,6), a minimum beats the width
+            MinWidth = 0,
+            MinHeight = 0,
+            Margin = new Thickness(1, 0, 1, 0),
+            Padding = new Thickness(0),
+            FontFamily = new FontFamily("Segoe UI Symbol"),
+            FontSize = 19,
+            Foreground = Brushes.White,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            // The keys stay with the window
+            Focusable = false
+        };
+        AutomationProperties.SetName(button, name);
+        button.Click += (_, _) =>
+        {
+            DismissNotice();
+            if (drawsFirst && _pointer)
+            {
+                SetPointer(false);
+            }
+            action();
+        };
+        return button;
+    }
+
+    private void UpdateToolbar()
+    {
+        var selected = new SolidColorBrush(Color.FromArgb(0x80, 0x60, 0x90, 0xFF));
+        foreach (var pair in _toolButtons)
+        {
+            pair.Value.Background = pair.Key == _tool ? selected : Brushes.Transparent;
+        }
+        for (int i = 0; i < _colorButtons.Count; i++)
+        {
+            _colorButtons[i].Background = i == _colorIndex ? selected : Brushes.Transparent;
+        }
+        if (_cursorButton != null)
+        {
+            _cursorButton.Background = _hideCursor ? selected : Brushes.Transparent;
+        }
+        if (_cardButton != null)
+        {
+            _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
+        }
+        if (_freezeButton != null)
+        {
+            _freezeButton.Background = _frozenOn ? selected : Brushes.Transparent;
+        }
+        if (_zoomButton != null)
+        {
+            _zoomButton.Background = _zoomed ? selected : Brushes.Transparent;
+        }
+        if (_laserButton != null)
+        {
+            _laserButton.Background = _laserOn ? selected : Brushes.Transparent;
+        }
+        if (_spotlightButton != null)
+        {
+            _spotlightButton.Background = _spotlightOn ? selected : Brushes.Transparent;
+        }
+        if (_clockButton != null)
+        {
+            _clockButton.Background = _clock.Visibility == Visibility.Visible ? selected : Brushes.Transparent;
+        }
+    }
+}
