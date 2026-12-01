@@ -196,6 +196,12 @@ public sealed class GreenBoardWindow : Window
         base.OnSourceInitialized(e);
         // In every capture and screen share: the audience has to see the drawings
         _seeThrough = SeeThroughWindow.Apply(this, excludeFromCapture: false);
+        // Chromium based browsers treat a window as hidden while an opaque window covers it, and then stop showing their video.
+        // GreenBoard covers the whole monitor and takes the focus, so the video under it went black. Chromium doesn't count
+        // tool windows as covering (gfx::IsWindowVisibleAndFullyOpaque in ui/gfx/win/hwnd_util.cc), the capture window does the same.
+        var handle = new WindowInteropHelper(this).Handle;
+        var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
+        User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
         PlaceWindow();
     }
 
