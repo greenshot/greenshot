@@ -517,5 +517,20 @@ namespace Greenshot.Plugin.GreenBoard
         /// The frozen zoom
         /// </summary>
         string KeyZoom { get; }
+
+        /// <summary>
+        /// Clock settings: the break, full screen
+        /// </summary>
+        string ClockBreak { get; }
+
+        /// <summary>
+        /// The title on the break screen
+        /// </summary>
+        string ClockBreakTitle { get; }
+
+        /// <summary>
+        /// Key help: Ctrl+Shift+3 starts a break
+        /// </summary>
+        string KeyBreak { get; }
     }
 }

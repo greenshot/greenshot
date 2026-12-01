@@ -54,6 +54,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | Ctrl+L | laser pointer (PowerPoint): a red dot instead of the mouse cursor, also in the pointer mode |
 | F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
 | Ctrl+1 | frozen zoom (ZoomIt): the monitor stands still and is enlarged twice around the mouse, the wheel zooms (up to 8x), the view follows the mouse; the drawings are enlarged with it and stay on what they mark. Ctrl+1 or Esc for the live monitor |
+| Ctrl+Shift+3 | break until the next full or half hour: the monitor covered, the countdown large in the middle; Esc or a click ends it |
 | Ctrl+3 | clock and timer (ZoomIt's break timer key): one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
 | M | GreenBoard to the next monitor (the bar goes along when it was on the same monitor) |
 | Shift+M | the bar to the next monitor, e.g. your own screen |
@@ -113,6 +114,9 @@ Ctrl+3 (◷ button) opens the clock settings:
 - You can also show the current time, count down to a time of day (15:15), or count down for a duration (10 or 10:30). A time
   that has already passed today means that time tomorrow.
 - While a countdown runs, −5, +5 and +10 minutes change it.
+- **Break** (the checkbox at the top, like ZoomIt's break timer): the monitor is covered and the clock is three times as large in
+  the middle under "Break", e.g. for a break in a workshop. It is in screen shares, so a remote audience sees it too.
+  Ctrl+Shift+3 starts a break until the next full or half hour in one key. Esc, a click or *Hide* ends the break.
 
 The clock is a round card in the top right corner. Drag it to move it. The ring runs with the seconds. During a countdown it
 empties, green first, then orange in the last fifth (at most the last two minutes), then red in the last 30 seconds. At zero it

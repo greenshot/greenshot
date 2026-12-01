@@ -155,6 +155,20 @@ public sealed class GreenBoardWindow : Window
     private bool _movingClock;
     private Point _clockLast;
     private Popup _clockPopup;
+    // The break (like ZoomIt's break timer): the monitor covered, the clock large in the middle
+    private readonly Border _breakCover = new Border { Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x10, 0x14, 0x18)), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly TextBlock _breakTitle = new TextBlock
+    {
+        Foreground = Brushes.White,
+        FontFamily = new FontFamily("Segoe UI Light"),
+        FontSize = 64,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(0, 80, 0, 0)
+    };
+    private readonly ScaleTransform _clockScale = new ScaleTransform(1, 1);
+    private bool _breakMode;
+    private bool _onBreak;
     private Button _spotlightButton;
     private Button _laserButton;
     private Button _zoomButton;
@@ -337,6 +351,9 @@ public sealed class GreenBoardWindow : Window
         _surface.Children.Add(_stage);
         _surface.Children.Add(_spotlight);
         _surface.Children.Add(_pointerLayer);
+        _clock.LayoutTransform = _clockScale;
+        _breakCover.Child = _breakTitle;
+        _surface.Children.Add(_breakCover);
         _surface.Children.Add(_clock);
         _surface.Children.Add(_help);
         _surface.Children.Add(_hint);
@@ -758,6 +775,7 @@ public sealed class GreenBoardWindow : Window
     private void StartClock(Action start)
     {
         start?.Invoke();
+        SetBreak(_breakMode);
         _clock.Visibility = Visibility.Visible;
         _clockPopup.IsOpen = false;
         UpdateToolbar();
@@ -767,6 +785,44 @@ public sealed class GreenBoardWindow : Window
     /// <summary>
     /// The clock and timer settings above their button
     /// </summary>
+    /// <summary>
+    /// The break: the monitor covered and the clock three times as large in the middle, Esc ends it. Without: the clock in its corner.
+    /// </summary>
+    private void SetBreak(bool onBreak)
+    {
+        _onBreak = onBreak;
+        _breakTitle.Text = _texts.ClockBreakTitle;
+        _breakCover.Visibility = onBreak ? Visibility.Visible : Visibility.Collapsed;
+        _clockScale.ScaleX = _clockScale.ScaleY = onBreak ? 3 : 1;
+        _clock.HorizontalAlignment = onBreak ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        _clock.VerticalAlignment = onBreak ? VerticalAlignment.Center : VerticalAlignment.Top;
+        _clock.Margin = onBreak ? new Thickness(0) : new Thickness(0, 24, 24, 0);
+        _clockOffset.X = 0;
+        _clockOffset.Y = 0;
+    }
+
+    /// <summary>
+    /// A break until the next full or half hour, in one key
+    /// </summary>
+    private void StartBreakToNextHalfHour()
+    {
+        CommitText();
+        var mark = ClockWidget.NextHalfHours(DateTime.Now, 1).First();
+        string time = mark.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+        _clock.CountDownTo(mark, string.Format(_texts.ClockUntilCaption, time));
+        SetBreak(true);
+        _clock.Visibility = Visibility.Visible;
+        _clockPopup?.SetCurrentValue(Popup.IsOpenProperty, false);
+        UpdateToolbar();
+    }
+
+    private void EndBreak()
+    {
+        SetBreak(false);
+        _clock.Visibility = Visibility.Collapsed;
+        UpdateToolbar();
+    }
+
     private void OpenClockSettings()
     {
         CommitText();
@@ -826,6 +882,9 @@ public sealed class GreenBoardWindow : Window
             more.Click += (_, _) => StartClock(() => _clock.AddTime(TimeSpan.FromMinutes(minutes)));
             add.Children.Add(more);
         }
+        var breakMode = new CheckBox { Content = _texts.ClockBreak, IsChecked = _breakMode, Margin = new Thickness(0, 2, 0, 8), Foreground = ThemeManager.Instance.ForegroundBrush };
+        breakMode.Checked += (_, _) => _breakMode = true;
+        breakMode.Unchecked += (_, _) => _breakMode = false;
         var show = new Button { Content = _texts.ClockShow, IsDefault = true, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(12, 2, 12, 2) };
         var hide = new Button { Content = _texts.ClockHide, Padding = new Thickness(12, 2, 12, 2), IsEnabled = _clock.Visibility == Visibility.Visible };
         void Apply()
@@ -867,6 +926,7 @@ public sealed class GreenBoardWindow : Window
         };
         hide.Click += (_, _) =>
         {
+            SetBreak(false);
             _clock.Visibility = Visibility.Collapsed;
             _clockPopup.IsOpen = false;
             UpdateToolbar();
@@ -877,6 +937,7 @@ public sealed class GreenBoardWindow : Window
         buttons.Children.Add(hide);
         var content = new StackPanel();
         content.Children.Add(new TextBlock { Text = _texts.ClockTitle, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
+        content.Children.Add(breakMode);
         if (_clock.IsCountingDown && _clock.Visibility == Visibility.Visible)
         {
             content.Children.Add(new TextBlock { Text = _texts.ClockAdd, Margin = new Thickness(0, 0, 0, 2) });
@@ -924,6 +985,12 @@ public sealed class GreenBoardWindow : Window
         DismissNotice();
         if (_pointer)
         {
+            return;
+        }
+        if (_onBreak)
+        {
+            EndBreak();
+            e.Handled = true;
             return;
         }
         CommitText();
@@ -1298,6 +1365,7 @@ public sealed class GreenBoardWindow : Window
         Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
         Add(Key.D1, ModifierKeys.Control, () => _texts.KeyZoom, () => _ = ToggleZoomAsync());
         Add(Key.D3, ModifierKeys.Control, () => _texts.KeyClock, OpenClockSettings);
+        Add(Key.D3, ModifierKeys.Control | ModifierKeys.Shift, () => _texts.KeyBreak, StartBreakToNextHalfHour);
         Add(Key.M, ModifierKeys.None, () => _texts.KeyMonitor, MoveToNextMonitor);
         Add(Key.M, ModifierKeys.Shift, () => _texts.KeyBarMonitor, MoveBarToNextMonitor);
         Add(Key.F1, ModifierKeys.None, () => _texts.KeyHelp, ToggleHelp);
@@ -1310,6 +1378,10 @@ public sealed class GreenBoardWindow : Window
             else if (_zoomed)
             {
                 EndZoom();
+            }
+            else if (_onBreak)
+            {
+                EndBreak();
             }
             else
             {
