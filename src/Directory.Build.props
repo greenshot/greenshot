@@ -158,7 +158,7 @@
     Used by the copy below and by Greenshot.csproj, which collects the plugins again after its own build.
   -->
   <PropertyGroup>
-    <GreenshotUndeliveredPlugins Condition="'$(GreenshotBaseConfiguration)' != 'Debug'">Greenshot.Plugin.CustomUploader;Greenshot.Plugin.GreenBoard</GreenshotUndeliveredPlugins>
+    <GreenshotUndeliveredPlugins Condition="'$(GreenshotBaseConfiguration)' != 'Debug'">Greenshot.Plugin.CustomUploader</GreenshotUndeliveredPlugins>
   </PropertyGroup>
 
   <Target Name="PostBuild" BeforeTargets="PostBuildEvent" Condition="$(MSBuildProjectName.StartsWith('Greenshot.Plugin.')) And '$([System.String]::Copy(&quot;;$(GreenshotUndeliveredPlugins);&quot;).Contains(&quot;;$(MSBuildProjectName);&quot;))' != 'true'">

@@ -532,5 +532,45 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help: Ctrl+Shift+3 starts a break
         /// </summary>
         string KeyBreak { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string Freeze { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string FreezeHint { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string ExportDestination { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string ExportFailed { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string KeyFreeze { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string KeyCopy { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string KeySave { get; }
+
+        /// <summary>
+        /// Freeze and export
+        /// </summary>
+        string KeyDestination { get; }
     }
 }

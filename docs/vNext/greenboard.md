@@ -13,7 +13,8 @@ can move it to another screen, so that only you see it.
 
 ## Turn it on and open it
 
-- GreenBoard is only there for beta testers (Settings, "beta tester") and, for now, only in Debug builds.
+- GreenBoard is only there for beta testers (Settings, "beta tester"). It is in the installer (component "GreenBoard plug-in
+  (beta)") and the portable version, not in Greenshot Light.
 - To open it, press **Pause**, or pick "GreenBoard" in the tray menu. The key is an option of the GreenBoard recipe in
   Settings > Recipes, and it is in the list of hotkeys too. Keyboards without a Pause key need another key there.
 - It opens on the monitor under the mouse, in drawing mode.
@@ -53,6 +54,9 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
 | Ctrl+L | laser pointer (PowerPoint): a red dot instead of the mouse cursor, also in the pointer mode |
 | F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
+| L | freeze: the monitor stands still, the drawings stay on it; L again for the live monitor (L as in the capture window) |
+| Ctrl+C, Ctrl+S | copy, save the monitor with the drawings (ZoomIt); Ctrl+S saves like Greenshot's file settings, without a dialog |
+| Ctrl+D | export: the monitor with the drawings in the destination window, to pick the editor, a file, an upload, ... The editor gets the drawings as elements |
 | Ctrl+1 | frozen zoom (ZoomIt): the monitor stands still and is enlarged twice around the mouse, the wheel zooms (up to 8x), the view follows the mouse; the drawings are enlarged with it and stay on what they mark. Ctrl+1 or Esc for the live monitor |
 | Ctrl+Shift+3 | break until the next full or half hour: the monitor covered, the countdown large in the middle; Esc or a click ends it |
 | Ctrl+3 | clock and timer (ZoomIt's break timer key): one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
@@ -106,6 +110,18 @@ monitor you see the edge. While you draw or move something, the view stays. You 
 zoomed, the wheel zooms. The picture is Greenshot's capture of the monitor, without GreenBoard: video of browsers and protected
 video can be black in it, as in a screenshot.
 
+## Freeze and export
+
+- **L (❄ button):** the monitor stands still, like the frozen screen of the capture window. Videos stop, the drawings stay. L, Esc
+  (after the selection and the zoom) or the pointer mode bring the live monitor back.
+- **Ctrl+C / Ctrl+S:** copy or save what the audience sees, the monitor (frozen or live) with the drawings, as in ZoomIt. Ctrl+S
+  uses Greenshot's file settings (folder, file name, format) and asks nothing.
+- **Ctrl+D (⇪ button):** the same picture in the destination window, where you pick where it goes, as for every capture. The
+  drawings come along as elements of their own, so in the editor you can still move, change or delete them. GreenBoard switches
+  to the pointer, so the window and the editor get the clicks, and the drawings stay.
+
+The bar is never in the picture. The live monitor is captured without GreenBoard and the drawings are added on top.
+
 ## Clock and timer
 
 Ctrl+3 (◷ button) opens the clock settings:
@@ -126,7 +142,7 @@ pulses and counts on in red (+1:23).
 
 - When ZoomIt runs at the same time, its global hotkeys (Ctrl+1 to Ctrl+4 by default) take those keys before GreenBoard gets them.
 - English only for now. The other 39 languages come before it leaves beta.
-- The zoom is frozen, there's no live zoom yet. Drawings can't be sent to the editor yet.
+- The zoom is frozen, there's no live zoom yet.
 - The drawings are gone when GreenBoard closes.
 - Popups opened from the bar (emoji, stamps, clock settings) are in screen shares. Only the bar itself is left out.
 

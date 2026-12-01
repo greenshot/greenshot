@@ -40,8 +40,10 @@ using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
+using Greenshot.Base;
 using Greenshot.Base.Capturing;
 using Greenshot.Base.Core;
+using Greenshot.Base.Core.Export;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Capture;
 using Greenshot.Base.Languages;
@@ -103,12 +105,17 @@ public sealed class GreenBoardWindow : Window
     // The frozen zoom (Ctrl+1, like ZoomIt): a capture of the monitor under the drawings, both enlarged together, so the drawings
     // stay on what they mark. The view follows the mouse, the point under the mouse is where it is on the monitor.
     private const double MaxZoom = 8;
+    // The designation of the editor destination (as the collage uses it)
     private readonly Grid _stage = new Grid();
     private readonly Image _frozen = new Image { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly MatrixTransform _zoomTransform = new MatrixTransform();
     private double _zoom = 1;
     private bool _zoomed;
-    private bool _zoomStarting;
+    private bool _freezing;
+    // Frozen: the picture of the monitor is shown (L, or for the zoom); by L it stays when the zoom ends
+    private bool _frozenOn;
+    private bool _frozenByKey;
+    private bool _exporting;
     private readonly Border _toolbar;
     // The keys, like the capture window: registered with what they do, F1 shows them with the same panel
     private readonly CaptureKeyRegistry _keys = new CaptureKeyRegistry();
@@ -172,6 +179,7 @@ public sealed class GreenBoardWindow : Window
     private Button _spotlightButton;
     private Button _laserButton;
     private Button _zoomButton;
+    private Button _freezeButton;
     private Button _clockButton;
 
     // The board: a camera or capture card as the background instead of the desktop
@@ -656,7 +664,7 @@ public sealed class GreenBoardWindow : Window
         if (pointer)
         {
             // The clicks would go to the applications under a picture of them
-            EndZoom();
+            Unfreeze();
         }
         CommitText();
         Select(null);
@@ -1363,7 +1371,11 @@ public sealed class GreenBoardWindow : Window
         Add(Key.H, ModifierKeys.Control, () => _texts.KeyCursor, ToggleCursor);
         Add(Key.L, ModifierKeys.Control, () => _texts.KeyLaser, ToggleLaser);
         Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
+        Add(Key.L, ModifierKeys.None, () => _texts.KeyFreeze, () => _ = ToggleFreezeAsync());
         Add(Key.D1, ModifierKeys.Control, () => _texts.KeyZoom, () => _ = ToggleZoomAsync());
+        Add(Key.C, ModifierKeys.Control, () => _texts.KeyCopy, () => _ = ExportAsync(nameof(WellKnownDestinations.Clipboard), false));
+        Add(Key.S, ModifierKeys.Control, () => _texts.KeySave, () => _ = ExportAsync(nameof(WellKnownDestinations.FileNoDialog), false));
+        Add(Key.D, ModifierKeys.Control, () => _texts.KeyDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true));
         Add(Key.D3, ModifierKeys.Control, () => _texts.KeyClock, OpenClockSettings);
         Add(Key.D3, ModifierKeys.Control | ModifierKeys.Shift, () => _texts.KeyBreak, StartBreakToNextHalfHour);
         Add(Key.M, ModifierKeys.None, () => _texts.KeyMonitor, MoveToNextMonitor);
@@ -1377,7 +1389,11 @@ public sealed class GreenBoardWindow : Window
             }
             else if (_zoomed)
             {
-                EndZoom();
+                LeaveZoom();
+            }
+            else if (_frozenOn)
+            {
+                Unfreeze();
             }
             else if (_onBreak)
             {
@@ -1391,65 +1407,130 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// Freeze the monitor and zoom in (twice) around the mouse, or back to the live monitor
+    /// Greenshot's capture of the monitor without GreenBoard (left out of the capture for that moment), HDR monitors tone mapped
+    /// like for a screenshot. The bar is always left out.
     /// </summary>
-    private async Task ToggleZoomAsync()
+    private async Task<ICapture> CaptureMonitorWithoutGreenBoardAsync()
     {
-        if (_zoomStarting)
-        {
-            return;
-        }
-        if (_zoomed)
-        {
-            EndZoom();
-            return;
-        }
         var handle = new WindowInteropHelper(this).Handle;
-        _zoomStarting = true;
+        User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.ExcludeFromCapture);
         try
         {
-            // The monitor without GreenBoard: the drawings are enlarged with the picture, they must not be in it too
-            User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.ExcludeFromCapture);
-            ICapture capture;
-            try
+            return await WindowCapture.CaptureRectangleAsync(null, _monitorBounds);
+        }
+        finally
+        {
+            User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.None);
+        }
+    }
+
+    /// <summary>
+    /// The monitor stands still: its picture under the drawings, which stay on what they mark
+    /// </summary>
+    /// <returns>true when it is frozen</returns>
+    private async Task<bool> FreezeScreenAsync()
+    {
+        if (_frozenOn)
+        {
+            return true;
+        }
+        if (_freezing)
+        {
+            return false;
+        }
+        _freezing = true;
+        try
+        {
+            using var capture = await CaptureMonitorWithoutGreenBoardAsync();
+            if (capture?.Image == null || !IsLoaded)
             {
-                // Greenshot's capture of the screen, HDR monitors are tone mapped like for a screenshot
-                capture = await WindowCapture.CaptureRectangleAsync(null, _monitorBounds);
+                return false;
             }
-            finally
-            {
-                User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.None);
-            }
-            using (capture)
-            {
-                if (capture?.Image == null || !IsLoaded)
-                {
-                    return;
-                }
-                var source = capture.Image.ToBitmapSource();
-                source.Freeze();
-                _frozen.Source = source;
-            }
+            var source = capture.Image.ToBitmapSource();
+            source.Freeze();
+            _frozen.Source = source;
             _frozen.Visibility = Visibility.Visible;
-            _zoomed = true;
-            _zoom = 2;
-            FollowZoom(Mouse.GetPosition(_surface));
-            UpdateResolutions();
-            ShowHint(_texts.ZoomStartHint);
+            _frozenOn = true;
+            return true;
         }
         catch (Exception)
         {
             ShowHint(_texts.ZoomFailed);
+            return false;
         }
         finally
         {
-            _zoomStarting = false;
+            _freezing = false;
             UpdateToolbar();
         }
     }
 
     /// <summary>
+    /// L, like in the capture window: freeze the monitor, or back to the live monitor
+    /// </summary>
+    private async Task ToggleFreezeAsync()
+    {
+        if (_frozenOn)
+        {
+            Unfreeze();
+            return;
+        }
+        if (await FreezeScreenAsync())
+        {
+            _frozenByKey = true;
+            ShowHint(_texts.FreezeHint);
+        }
+    }
+
+    /// <summary>
     /// Back to the live monitor, the drawings stay where they were drawn
+    /// </summary>
+    private void Unfreeze()
+    {
+        EndZoom();
+        _frozenOn = false;
+        _frozenByKey = false;
+        _frozen.Visibility = Visibility.Collapsed;
+        _frozen.Source = null;
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// Freeze the monitor and zoom in (twice) around the mouse, or end the zoom (frozen by L it stays frozen)
+    /// </summary>
+    private async Task ToggleZoomAsync()
+    {
+        if (_zoomed)
+        {
+            LeaveZoom();
+            return;
+        }
+        if (!await FreezeScreenAsync())
+        {
+            return;
+        }
+        _zoomed = true;
+        _zoom = 2;
+        FollowZoom(Mouse.GetPosition(_surface));
+        UpdateResolutions();
+        UpdateToolbar();
+        ShowHint(_texts.ZoomStartHint);
+    }
+
+    private void LeaveZoom()
+    {
+        if (_frozenByKey)
+        {
+            EndZoom();
+        }
+        else
+        {
+            Unfreeze();
+        }
+    }
+
+    /// <summary>
+    /// The picture 1:1 again
     /// </summary>
     private void EndZoom()
     {
@@ -1461,10 +1542,195 @@ public sealed class GreenBoardWindow : Window
         _zoom = 1;
         _zoomTransform.Matrix = Matrix.Identity;
         UpdateResolutions();
-        _frozen.Visibility = Visibility.Collapsed;
-        _frozen.Source = null;
         UpdateSelectionBox();
         UpdateToolbar();
+    }
+
+    /// <summary>
+    /// What GreenBoard shows, as an image with the monitor under it (frozen: the frozen picture), like ZoomIt's Ctrl+C and Ctrl+S.
+    /// <paramref name="editable"/>: the drawings are elements of their own, so the editor (also from the destination window) can
+    /// move, change or delete them.
+    /// </summary>
+    private async Task ExportAsync(string designation, bool editable)
+    {
+        if (_exporting)
+        {
+            return;
+        }
+        _exporting = true;
+        ISurface surface = null;
+        bool keep = false;
+        try
+        {
+            CommitText();
+            Select(null);
+            _help.Visibility = Visibility.Collapsed;
+            _hint.Visibility = Visibility.Collapsed;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int width = _monitorBounds.Width;
+            int height = _monitorBounds.Height;
+            System.Drawing.Image background = null;
+            ICapture capture = null;
+            try
+            {
+                if (!_frozenOn)
+                {
+                    capture = await CaptureMonitorWithoutGreenBoardAsync();
+                    background = capture?.Image;
+                }
+                // Without the drawings for the editor, they become elements
+                var overlay = RenderSurface(width, height, dpi, editable ? _ink : null, null);
+                var flat = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var graphics = System.Drawing.Graphics.FromImage(flat))
+                using (var overlayBitmap = overlay.ToBitmap())
+                {
+                    if (background != null)
+                    {
+                        graphics.DrawImage(background, 0, 0, width, height);
+                    }
+                    graphics.DrawImage(overlayBitmap, 0, 0, width, height);
+                }
+                var factory = SimpleServiceProvider.Current.GetInstance<Func<ISurface>>() ?? throw new InvalidOperationException("Greenshot has no surface factory");
+                surface = factory();
+                surface.CaptureDetails = new CaptureDetails { Title = _texts.Title, DateTime = DateTime.Now };
+                surface.Image = flat;
+            }
+            finally
+            {
+                capture?.Dispose();
+            }
+            if (editable)
+            {
+                foreach (var element in _drawn.ToList())
+                {
+                    var picture = RenderElement(element, width, height, dpi, out var x, out var y);
+                    if (picture != null)
+                    {
+                        // The element owns the bitmap
+                        surface.AddImageContainer(picture, x, y);
+                    }
+                }
+                // Not saved yet: closing the editor asks
+                surface.Modified = true;
+            }
+            var destination = DestinationHelper.GetDestination(designation);
+            if (destination == null || !destination.IsAvailableFor(surface.CaptureDetails))
+            {
+                return;
+            }
+            if (editable)
+            {
+                // The destination window and the editor open under GreenBoard: the clicks go to them, the drawings stay
+                SetPointer(true);
+            }
+            var result = await DestinationExporter.ExportAsync(destination, surface, surface.CaptureDetails, manuallyInitiated: true);
+            keep = result?.KeepsCapture == true;
+            if (result != null)
+            {
+                string message = ExportResultHandler.GetMessage(result, result.Target ?? destination.Descriptor?.DisplayName ?? designation);
+                if (!string.IsNullOrEmpty(message))
+                {
+                    ShowHint(message);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowHint(string.Format(_texts.ExportFailed, ex.Message));
+        }
+        finally
+        {
+            if (!keep)
+            {
+                surface?.Dispose();
+            }
+            _exporting = false;
+        }
+    }
+
+    /// <summary>
+    /// GreenBoard as it is shown, in the pixels of the monitor; <paramref name="without"/> is left out, <paramref name="only"/> alone
+    /// (with nothing else) when it is set
+    /// </summary>
+    private RenderTargetBitmap RenderSurface(int width, int height, DpiScale dpi, UIElement without, UIElement only)
+    {
+        var hidden = new List<(UIElement Element, Visibility Visibility)>();
+        void Hide(UIElement element)
+        {
+            if (element != null && element.Visibility == Visibility.Visible)
+            {
+                hidden.Add((element, element.Visibility));
+                element.Visibility = Visibility.Hidden;
+            }
+        }
+        try
+        {
+            Hide(without);
+            // Never in the picture: the selection, the dot of the hidden cursor
+            Hide(_selectionBox);
+            Hide(_tip);
+            if (only != null)
+            {
+                foreach (UIElement child in _surface.Children)
+                {
+                    if (child != _stage)
+                    {
+                        Hide(child);
+                    }
+                }
+                Hide(_frozen);
+                foreach (UIElement child in _ink.Children)
+                {
+                    if (child != only)
+                    {
+                        Hide(child);
+                    }
+                }
+            }
+            _surface.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(width, height, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+            bitmap.Render(_surface);
+            bitmap.Freeze();
+            return bitmap;
+        }
+        finally
+        {
+            foreach (var (element, visibility) in hidden)
+            {
+                element.Visibility = visibility;
+            }
+        }
+    }
+
+    /// <summary>
+    /// One drawing as an image for an element of the editor: as it is shown (also zoomed), cut to its bounds
+    /// </summary>
+    private System.Drawing.Bitmap RenderElement(UIElement element, int width, int height, DpiScale dpi, out int x, out int y)
+    {
+        x = y = 0;
+        var local = VisualTreeHelper.GetDescendantBounds(element);
+        if (local.IsEmpty)
+        {
+            return null;
+        }
+        var bounds = element.TransformToVisual(_surface).TransformBounds(local);
+        bounds.Inflate(2, 2);
+        var pixels = new Int32Rect(
+            (int)Math.Floor(Math.Max(0, bounds.X * dpi.DpiScaleX)),
+            (int)Math.Floor(Math.Max(0, bounds.Y * dpi.DpiScaleY)),
+            0, 0);
+        pixels.Width = Math.Min(width, (int)Math.Ceiling(bounds.Right * dpi.DpiScaleX)) - pixels.X;
+        pixels.Height = Math.Min(height, (int)Math.Ceiling(bounds.Bottom * dpi.DpiScaleY)) - pixels.Y;
+        if (pixels.Width <= 0 || pixels.Height <= 0)
+        {
+            return null;
+        }
+        var all = RenderSurface(width, height, dpi, null, element);
+        var cropped = new CroppedBitmap(all, pixels);
+        cropped.Freeze();
+        x = pixels.X;
+        y = pixels.Y;
+        return cropped.ToBitmap();
     }
 
     /// <summary>
@@ -2187,8 +2453,11 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(_laserButton);
         _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight, drawsFirst: false);
         panel.Children.Add(_spotlightButton);
+        _freezeButton = ToolbarButton("❄", _texts.Freeze, () => _ = ToggleFreezeAsync());
+        panel.Children.Add(_freezeButton);
         _zoomButton = ToolbarButton("⊕", _texts.Zoom, () => _ = ToggleZoomAsync());
         panel.Children.Add(_zoomButton);
+        panel.Children.Add(ToolbarButton("⇪", _texts.ExportDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
         _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
         panel.Children.Add(_clockButton);
         panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
@@ -2278,6 +2547,10 @@ public sealed class GreenBoardWindow : Window
         if (_cardButton != null)
         {
             _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
+        }
+        if (_freezeButton != null)
+        {
+            _freezeButton.Background = _frozenOn ? selected : Brushes.Transparent;
         }
         if (_zoomButton != null)
         {

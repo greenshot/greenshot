@@ -5,6 +5,7 @@
 ;#include "customuploader.iss"
 #include "dropbox.iss"
 #include "externalcommand.iss"
+#include "greenboard.iss"
 #include "office.iss"
 #include "pdf.iss"
 #include "recipeeditor.iss"
