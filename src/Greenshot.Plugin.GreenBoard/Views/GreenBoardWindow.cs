@@ -1240,7 +1240,7 @@ public sealed class GreenBoardWindow : Window
         {
             panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
             // Another monitor or DPI: a moved bar stays on the monitor, after the new layout
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => MoveToolbar(new Vector())));
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => MoveToolbar(new Vector())));
         };
         // The grip: the bar is moved by dragging it anywhere outside its buttons
         var grip = new TextBlock
