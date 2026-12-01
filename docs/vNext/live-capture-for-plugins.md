@@ -100,7 +100,8 @@ protected override void OnSourceInitialized(EventArgs e)
   drawings which stay while the user works in the application below, off to draw. Windows lets clicks through a layered window only,
   and WPF removes WS_EX_LAYERED from a window which it renders with the graphics card (its HwndTarget, in WM_STYLECHANGING), so
   `SeeThroughWindow` keeps it with a hook while the window is click-through. WPF keeps rendering with the graphics card, there is no
-  copy through the CPU as with `AllowsTransparency`.
+  copy through the CPU as with `AllowsTransparency`. Sources: [Transparent windows in WPF](https://learn.microsoft.com/en-us/archive/blogs/dwayneneed/transparent-windows-in-wpf)
+  (WPF enforces WS_EX_LAYERED), [lindexi](https://lindexi-blog.vercel.app/posts/WPF-制作支持点击穿透的高性能的透明背景异形窗口) (the hook).
 
 ## What plugins can use already
 
