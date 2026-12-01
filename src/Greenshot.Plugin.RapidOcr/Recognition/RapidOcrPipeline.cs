@@ -37,6 +37,7 @@ using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Kernel32;
 using SixLabors.ImageSharp.PixelFormats;
 using Greenshot.Base.Core;
+using Greenshot.Base.Interfaces.Ocr;
 using Greenshot.Base.Interfaces.Plugin;
 using Microsoft.ML.OnnxRuntime;
 using Point = System.Windows.Point;
@@ -64,6 +65,9 @@ internal sealed class RapidOcrPipeline : IDisposable
 
     /// <summary>The overlap of the tiles of a large capture: more than the height of a line, so a line across an edge is found in both</summary>
     private const int TileOverlap = 400;
+
+    // How much of a text box must be known text before it isn't read: the boxes are larger than the text (grown by the detection)
+    private const double KnownTextShare = 0.8;
     private readonly TextDetector _detector;
 
     /// <summary>The timings of the last read which found text, as logged</summary>
@@ -159,7 +163,7 @@ internal sealed class RapidOcrPipeline : IDisposable
     /// </summary>
     /// <param name="original">the image</param>
     /// <param name="knownText">asked after the detection: the areas whose text is known (read from the application), in pixels of the
-    /// image; the boxes there aren't read, their lines would be dropped anyway. May be null.</param>
+    /// image; boxes which are nearly all known text aren't read, their lines would be dropped anyway. May be null.</param>
     internal List<IOcrLineFeature> Read(BgrImage original, Func<IReadOnlyList<NativeRect>> knownText = null)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -169,8 +173,9 @@ internal sealed class RapidOcrPipeline : IDisposable
         var known = found == 0 ? null : knownText?.Invoke();
         if (known is { Count: > 0 })
         {
-            // The same test as when the lines are added (OcrLines.AddRecognized): the text box touches a line of known text
-            boxes.RemoveAll(box => known.Any(BoxOf(box).IntersectsWith));
+            // Only boxes which are nearly all known text: of a box partly under it, OcrLines.AddRecognized keeps the other words
+            // (an application often gives only a link or a code span of a line)
+            boxes.RemoveAll(box => OcrLines.IsCovered(BoxOf(box).Bounds, known, KnownTextShare));
         }
         if (boxes.Count == 0)
         {

@@ -190,6 +190,9 @@ remote desktops (Citrix, Remote Desktop, Horizon, Hyper-V, VNC only show pixels 
   under the visible text, e.g. a link "Download" knows the address it opens.
 - In the text selection (T) lines of application text are blue, OCR lines red. The log says per capture how many lines came from
   the applications (`Read N lines of application text from M windows`) and how many the OCR added.
+- An OCR line which is only partly under application text keeps its other words (a word goes when at least half of it is under
+  application text): applications often give only a part of a line, e.g. a link or a code span. Of `see the link for more` with
+  only `link` from the application, the OCR keeps `see the` and `for more` as two lines.
 - Expert setting `ReadApplicationText` (Core, default true): false uses only OCR, e.g. to find out where a wrong text comes from.
 
 ## Details: RapidOCR
@@ -290,8 +293,8 @@ of lines (12, 24) were slower than RapidOCR's 6.
 
 Timing: the log has one line per OCR (per screen in the text mode) with the size, the boxes found and the time of the detection,
 the boxes left out under known text, the lines read and the time of the recognition (cutting out, preparing, model, decoding), and
-one line with the time it took to load the models. In the text mode, boxes under text already read from the applications aren't read
-again: reading takes most of the time (about 11 ms per line on a fast desktop, against 0.7 s to find the boxes of a 2560x1440 screen).
+one line with the time it took to load the models. In the text mode, boxes which are at least 80% text already read from the
+applications aren't read again: reading takes most of the time (about 11 ms per line on a fast desktop, against 0.7 s to find the boxes of a 2560x1440 screen).
 
 ### What both engines give
 

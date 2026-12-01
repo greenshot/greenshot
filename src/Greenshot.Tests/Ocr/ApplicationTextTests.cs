@@ -205,5 +205,72 @@ namespace Greenshot.Tests.Ocr
             // The OCR ran: it doesn't run again
             Assert.False(OcrLines.TryStartOcr(details));
         }
+        /// <summary>An OCR line of words 50 pixels wide with 10 pixels between them, starting at x 0</summary>
+        private static DetectedOcrLine OcrLine(params string[] words) =>
+            new(NativeRect.Empty, string.Join(" ", words),
+                words.Select((word, index) => new OcrWordInfo(word, new NativeRect(index * 60, 0, 50, 20))).ToList());
+
+        private static DetectedOcrLine ApplicationLine(string text, NativeRect bounds) =>
+            new(bounds, text, new List<OcrWordInfo> { new(text, bounds) }) { Source = TextSource.UiAutomation };
+
+        [Fact]
+        public void AddRecognized_LinePartlyUnderApplicationText_KeepsItsOtherWords()
+        {
+            // The application gives only the code span "OcrParts" of the line
+            var details = new CaptureDetails();
+            details.Features.Add(ApplicationLine("OcrParts", new NativeRect(0, 0, 52, 20)));
+
+            OcrLines.AddRecognized(details, new IOcrLineFeature[] { OcrLine("OcrParts", "(Base):", "parts", "cut") }, details.CropArea);
+
+            Assert.Equal(new[] { "OcrParts", "(Base): parts cut" }, OcrLines.Find(details).Select(line => line.Text));
+            var rest = OcrLines.Find(details).Single(line => line.Source == TextSource.Ocr);
+            Assert.Equal(60, rest.Bounds.X);
+        }
+
+        [Fact]
+        public void AddRecognized_ApplicationTextInTheMiddle_SplitsTheLine()
+        {
+            var details = new CaptureDetails();
+            details.Features.Add(ApplicationLine("link", new NativeRect(120, 0, 50, 20)));
+
+            OcrLines.AddRecognized(details, new IOcrLineFeature[] { OcrLine("see", "the", "link", "for", "more") }, details.CropArea);
+
+            Assert.Equal(new[] { "link", "see the", "for more" }, OcrLines.Find(details).Select(line => line.Text));
+        }
+
+        [Fact]
+        public void AddRecognized_WordOnlyTouchedByApplicationText_Stays()
+        {
+            // The application line ends 5 pixels into the second word: the whole OCR line stays as it is
+            var details = new CaptureDetails();
+            details.Features.Add(ApplicationLine("first", new NativeRect(0, 0, 65, 20)));
+            var line = OcrLine("first", "second");
+
+            OcrLines.AddRecognized(details, new IOcrLineFeature[] { line }, details.CropArea);
+
+            Assert.Equal(new[] { "first", "second" }, OcrLines.Find(details).Select(found => found.Text));
+        }
+
+        [Fact]
+        public void AddApplicationText_AfterTheOcr_KeepsTheOtherWordsInPlace()
+        {
+            var details = new CaptureDetails();
+            details.Features.Add(OcrLine("see", "the", "link"));
+            details.Features.Add(new DetectedOcrLine(new NativeRect(0, 300, 200, 20), "below", new List<OcrWordInfo>()));
+
+            OcrLines.AddApplicationText(details, new IOcrLineFeature[] { ApplicationLine("link", new NativeRect(120, 0, 50, 20)) }, details.CropArea);
+
+            Assert.Equal(new[] { "see the", "below", "link" }, OcrLines.Find(details).Select(line => line.Text));
+        }
+
+        [Theory]
+        [InlineData(0, 0, 100, 10, true)]
+        [InlineData(0, 0, 50, 10, true)]
+        [InlineData(0, 0, 49, 10, false)]
+        [InlineData(200, 0, 100, 10, false)]
+        public void IsCovered_NeedsHalfOfTheArea(int x, int y, int width, int height, bool covered)
+        {
+            Assert.Equal(covered, OcrLines.IsCovered(new NativeRect(0, 0, 100, 10), new[] { new NativeRect(x, y, width, height) }));
+        }
     }
 }
