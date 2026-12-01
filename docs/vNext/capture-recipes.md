@@ -189,7 +189,7 @@ and 220 for the clipboard and Open file and 310 for Open last capture location; 
 separator goes between items whose order is in another hundred, so an order of 50 adds an item to the captures and 400
 a block of its own. Two more parameters only work there:
 
-- `Icon`: the image of the item, the name of an image of Greenshot's resources (e.g. `contextmenu_capturearea.Image`).
+- `Icon`: the image of the item, the name of an image of Greenshot's resources (e.g. `contextmenu_capturearea.Image`), or an icon key such as a Windows stock icon (e.g. `stock:DeviceVideoCamera`) or a plugin's own icon.
 - `Expand`: the item gets a sub menu. `Displays` (only with more than one display) lists "all" and each display, the
   chosen display is given to the recipe as `PreSuppliedRegion`. `Windows` lists the open windows, the chosen one is
   given as `TargetWindow`.
