@@ -155,7 +155,6 @@ pulses and counts on in red (+1:23).
 ## Known limits
 
 - When ZoomIt runs at the same time, its global hotkeys (Ctrl+1 to Ctrl+4 by default) take those keys before GreenBoard gets them.
-- English only for now. The other 39 languages come before it leaves beta.
 - The zoom is frozen, there's no live zoom yet.
 - The drawings are gone when GreenBoard closes.
 - Popups opened from the bar (emoji, stamps, clock settings) are in screen shares. Only the bar itself is left out.
