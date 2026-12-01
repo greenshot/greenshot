@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using Dapplo.Ini;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Core;
 using Greenshot.Base.Core.FileFormat;
@@ -1782,6 +1783,11 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
                 new NewRecipeChoice(NewRecipeTemplate.HotkeyOpensWindow, language.TemplateHotkeyWindowName, language.TemplateHotkeyWindowDescription),
                 new NewRecipeChoice(NewRecipeTemplate.CaptureRegionToFile, language.TemplateRegionToFileName, language.TemplateRegionToFileDescription)
             };
+            // Capturing from a camera is still in beta
+            if (IniConfigRegistry.TryGetSection<ICoreConfiguration>(out var coreConfiguration) && coreConfiguration.IsBetaTester)
+            {
+                choices.Add(new NewRecipeChoice(NewRecipeTemplate.CaptureDeviceWithoutPreview, language.TemplateCaptureDeviceName, language.TemplateCaptureDeviceDescription));
+            }
             if (AvailableRecipes.Any(r => r != null))
             {
                 choices.Add(new NewRecipeChoice(NewRecipeTemplate.CopyOfRecipe, language.TemplateCopyName, language.TemplateCopyDescription));
@@ -1838,6 +1844,17 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
                     recipe.Flow = new RecipeFlowConfig("acquire")
                         .AddTransition("acquire", "select")
                         .AddTransition("select", "save_file");
+                    recipe.Triggers.Add(CreateHotkeyTriggerWithoutKey());
+                    break;
+                case NewRecipeTemplate.CaptureDeviceWithoutPreview:
+                    // Without Preview: the device chosen last in the preview, the first picture after the warm-up
+                    recipe = new CaptureRecipe(NewRecipeId(), language.TemplateCaptureDeviceName, language.TemplateCaptureDeviceDescription)
+                        .AddNode(RecipeStepConfig.CreateSource("acquire", CaptureSourceType.CaptureDevice, captureMouse: false))
+                        .AddNode(RecipeStepConfig.CreateDestinations("export"))
+                        .AddNode(RecipeStepConfig.CreateNotification("notify"));
+                    recipe.Flow = new RecipeFlowConfig("acquire")
+                        .AddTransition("acquire", "export")
+                        .AddTransition("export", "notify");
                     recipe.Triggers.Add(CreateHotkeyTriggerWithoutKey());
                     break;
                 default:

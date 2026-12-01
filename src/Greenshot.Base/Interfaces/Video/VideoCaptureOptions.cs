@@ -99,6 +99,11 @@ namespace Greenshot.Base.Interfaces.Video
         public IAudioCaptureProvider CustomAudioProvider { get; set; }
 
         /// <summary>
+        /// The audio endpoint (WASAPI device id) to record with <see cref="AudioCaptureSource.CaptureDevice"/>, e.g. the audio of a capture card
+        /// </summary>
+        public string AudioDeviceId { get; set; }
+
+        /// <summary>
         /// If true, calls Windows Power Management APIs to prevent idle system sleep while recording is active.
         /// Defaults to true.
         /// </summary>

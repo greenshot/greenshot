@@ -304,7 +304,7 @@ namespace Greenshot.Base.Video
         {
             if (_options.AudioSource == AudioCaptureSource.None) return;
 
-            _audioProvider = _options.CustomAudioProvider ?? new WasapiAudioCaptureProvider(_options.AudioSource);
+            _audioProvider = _options.CustomAudioProvider ?? new WasapiAudioCaptureProvider(_options.AudioSource, _options.AudioDeviceId);
             _audioProvider.SampleAvailable += OnAudioSampleAvailable;
         }
 

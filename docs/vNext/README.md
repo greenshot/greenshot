@@ -10,6 +10,7 @@ work differently there, and they can still change before the release. The docume
 |---|---|
 | [capture-user-guide.md](capture-user-guide.md) | Taking a screenshot: modes, helpers, keys and settings |
 | [capture-recipes.md](capture-recipes.md) | Recipes: automating what happens with a capture |
+| [capture-device.md](capture-device.md) | Capturing from a camera, an HDMI capture card or a document camera, with a live preview (beta) |
 | [viewer.md](viewer.md) | The viewer: a capture in a small window of its own, e.g. on top to compare it |
 | [image-formats.md](image-formats.md) | Which image formats Greenshot opens and saves, and more formats with codecs installed in Windows |
 | [external-commands.md](external-commands.md) | External commands: handing a capture to another program, sharing a command as a file |
@@ -38,6 +39,7 @@ work differently there, and they can still change before the release. The docume
 | [hdr.md](hdr.md) | HDR captures: SDR and HDR, tone mapping, the HDR image, the edits of the editor and writing JPEG XR files |
 | [editor-panels.md](editor-panels.md#for-developers) | Adding panels and sections to the panel area of the editor |
 | [capture-tools.md](capture-tools.md) | How the capture modes and helpers are built, and how a plugin adds its own |
+| [live-capture-for-plugins.md](live-capture-for-plugins.md) | Live pictures of a window or monitor (also HDR), see-through windows over the screen, and what plugins use for hotkeys, selections and the editor |
 | [notifications.md](notifications.md) | Notifications: toasts and the tray icon |
 | [http.md](http.md) | Talking to services on the Internet with `HttpService` |
 | [destination-definitions.md](destination-definitions.md) | Destinations made of code plus definitions (data), like the custom uploader |

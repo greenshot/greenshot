@@ -1,0 +1,93 @@
+<Window x:Class="Greenshot.Capturing.Views.CaptureDevicePreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wpf="clr-namespace:Greenshot.Base.Wpf;assembly=Greenshot.Base"
+        Title="{Binding Title}"
+        Height="640" Width="960"
+        MinHeight="360" MinWidth="560"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI, Segoe UI Variable Display, Tahoma, Arial"
+        Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=CurrentPalette.WindowBackground}">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Greenshot.Base;component/Wpf/Styles/GreenshotStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=CurrentPalette.CardBorder}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <wpf:ThemedTitleBar Grid.Row="0"/>
+
+            <!-- The live picture, letterboxed on black like a video -->
+            <Grid Grid.Row="1" Background="Black">
+                <ContentControl x:Name="PictureHost" Focusable="False" IsTabStop="False"/>
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" Padding="16,10" CornerRadius="6"
+                        Background="#C0202020"
+                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock x:Name="StatusText" Text="{Binding Status}" Foreground="White" FontSize="{wpf:FontSize 14}" TextWrapping="Wrap" MaxWidth="560"
+                               TextAlignment="Center" wpf:LiveRegion.Mode="Polite"/>
+                </Border>
+                <TextBlock x:Name="CountdownDisplay" Text="{Binding CountdownText}" Foreground="White" FontSize="{wpf:FontSize 120}" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           wpf:LiveRegion.Mode="Assertive"
+                           Visibility="{Binding IsCountingDown, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock.Effect>
+                        <DropShadowEffect BlurRadius="12" ShadowDepth="0" Opacity="0.9"/>
+                    </TextBlock.Effect>
+                </TextBlock>
+            </Grid>
+
+            <Border Grid.Row="2"
+                    Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=TitleBarBrush}"
+                    BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="12,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*" MinWidth="120" MaxWidth="280"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Label Grid.Column="0" Content="{Binding DeviceLabel}" Target="{Binding ElementName=DeviceBox}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1" x:Name="DeviceBox" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
+                              DisplayMemberPath="Name" VerticalAlignment="Center" Margin="0,0,12,0"
+                              AutomationProperties.Name="{Binding DeviceLabel, FallbackValue='', TargetNullValue=''}"/>
+                    <Label Grid.Column="2" Content="{Binding FormatLabel}" Target="{Binding ElementName=FormatBox}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="3" x:Name="FormatBox" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" DisplayMemberPath="DisplayText"
+                              IsEnabled="{Binding CanChooseFormat}" MinWidth="130" VerticalAlignment="Center" Margin="0,0,12,0"
+                              AutomationProperties.Name="{Binding FormatLabel, FallbackValue='', TargetNullValue=''}"/>
+                    <Label Grid.Column="4" Content="{Binding CountdownLabel}" Target="{Binding ElementName=CountdownBox}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="5" x:Name="CountdownBox" ItemsSource="{Binding Countdowns}" SelectedItem="{Binding SelectedCountdown}"
+                              MinWidth="100" VerticalAlignment="Center"
+                              AutomationProperties.Name="{Binding CountdownLabel, FallbackValue='', TargetNullValue=''}"/>
+                    <TextBlock Grid.Column="6" Text="{Binding CaptureCountText}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"
+                               Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ForegroundBrush}"
+                               wpf:LiveRegion.Mode="Polite"/>
+                    <StackPanel Grid.Column="7" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <CheckBox Content="{Binding CloseAfterCaptureText}" IsChecked="{Binding CloseAfterCapture}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <Button x:Name="CaptureButton" Content="{Binding CaptureText}" Style="{StaticResource PrimaryButtonStyle}" IsDefault="True"
+                                MinWidth="90" Margin="12,0,5,0" IsEnabled="{Binding CanCapture}" Click="CaptureButton_Click"
+                                ToolTip="{Binding KeysText}"/>
+                        <Button Content="{Binding CancelText}" Style="{StaticResource SecondaryButtonStyle}" IsCancel="True"
+                                MinWidth="90" Margin="5,0,0,0" Click="CancelButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

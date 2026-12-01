@@ -44,6 +44,11 @@ namespace Greenshot.Base.Interfaces.Video
         /// <summary>
         /// Record both system audio and microphone mixed together.
         /// </summary>
-        SystemAudioAndMicrophone
+        SystemAudioAndMicrophone,
+
+        /// <summary>
+        /// Record the audio of a camera or capture card, e.g. the sound of its HDMI signal
+        /// </summary>
+        CaptureDevice
     }
 }
