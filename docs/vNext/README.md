@@ -38,6 +38,7 @@ work differently there, and they can still change before the release. The docume
 | [hdr.md](hdr.md) | HDR captures: SDR and HDR, tone mapping, the HDR image, the edits of the editor and writing JPEG XR files |
 | [editor-panels.md](editor-panels.md#for-developers) | Adding panels and sections to the panel area of the editor |
 | [capture-tools.md](capture-tools.md) | How the capture modes and helpers are built, and how a plugin adds its own |
+| [live-capture-for-plugins.md](live-capture-for-plugins.md) | Live pictures of a window or monitor (also HDR), see-through windows over the screen, and what plugins use for hotkeys, selections and the editor |
 | [notifications.md](notifications.md) | Notifications: toasts and the tray icon |
 | [http.md](http.md) | Talking to services on the Internet with `HttpService` |
 | [destination-definitions.md](destination-definitions.md) | Destinations made of code plus definitions (data), like the custom uploader |
