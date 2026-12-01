@@ -79,6 +79,7 @@ public sealed class CollageViewModel : ObservableObject
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         Layouts = CollageLayouts.Ids.Select(id => new CollageLayoutViewModel(id)).ToList();
+        StartLayouts = Layouts.Where(layout => !layout.IsFreeform).ToList();
         _selectedLayout = Layouts.FirstOrDefault(layout => string.Equals(layout.Id, _configuration.Layout, StringComparison.OrdinalIgnoreCase)) ?? Layouts[0];
         Images.CollectionChanged += (s, e) =>
         {
@@ -108,6 +109,11 @@ public sealed class CollageViewModel : ObservableObject
     public ObservableCollection<CollageCellViewModel> Cells { get; } = new();
 
     public IReadOnlyList<CollageLayoutViewModel> Layouts { get; }
+
+    /// <summary>
+    /// The layouts the free layout can start from: all others
+    /// </summary>
+    public IReadOnlyList<CollageLayoutViewModel> StartLayouts { get; }
 
     public IReadOnlyList<SizePreset> SizePresets { get; } = new[]
     {

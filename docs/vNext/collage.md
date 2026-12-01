@@ -107,9 +107,10 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   element with its caption and step number on it.
   Images can be moved over the edge of the collage, up to half the collage beyond it; without *Grow to fit all images* the part
   outside is cut.
-  *Arrange...* is a start to move the images from, one undo step:
-  - *Like a layout*: every layout of the list (also *Smart*); every image fills one of its placeholders in its own shape, upright.
-    Images the layout has no placeholder for stay where they are.
+  *Start from a layout* shows the drawings of all other layouts (also *Smart*), the same as in the list of layouts: a click puts every
+  image into one of the placeholders of that layout, as the drawing shows, in its own shape and upright. Images the layout has no
+  placeholder for stay where they are. One undo step, the images can be moved afterwards.
+  *Arrange...* is another start, one undo step:
   - a shape: all images in a heart, a circle, a star, a diamond, a hexagon or tidy rows (*Rectangle*), upright and as large as the
     shape allows: a few images go along the outline of the shape (the heart starts in its dip at the top), many fill it.
   - *Scattered, as at the start* brings back the starting grid.

@@ -876,21 +876,24 @@ public partial class CollageWindow : Window
     /// The shapes the images can be arranged into, in a menu under the button
     /// </summary>
     /// <summary>
-    /// Free layout: start from another layout, or put the images into a shape
+    /// Free layout: every image into a placeholder of the clicked layout, as a start to move them from
+    /// </summary>
+    private void StartFromLayout_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is CollageLayoutViewModel layout)
+        {
+            _viewModel.ArrangeLikeLayout(layout.Id);
+        }
+    }
+
+    /// <summary>
+    /// Free layout: put the images into a shape, or scatter them as at the start
     /// </summary>
     private void Arrange_Click(object sender, RoutedEventArgs e)
     {
         var texts = CollageTexts;
         var menu = ThemedMenu.CreateContextMenu();
         AddMenuItem(menu, texts.ArrangeGrid, true, () => _viewModel.ArrangeInShape(null));
-        var layouts = ThemedMenu.CreateItem(texts.ArrangeLikeLayout);
-        foreach (var layout in _viewModel.Layouts.Where(layout => !layout.IsFreeform))
-        {
-            var id = layout.Id;
-            layouts.Items.Add(ThemedMenu.CreateItem(layout.Name, null, () => _viewModel.ArrangeLikeLayout(id)));
-        }
-
-        menu.Items.Add(layouts);
         menu.Items.Add(ThemedMenu.CreateSeparator());
         foreach (var shape in _viewModel.Shapes)
         {

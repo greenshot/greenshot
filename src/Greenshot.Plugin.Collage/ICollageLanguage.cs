@@ -903,14 +903,9 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Arrange { get; }
 
     /// <summary>
-    /// Start from another layout, or put all images into a shape, e.g. a heart or a star; the images can be moved afterwards
+    /// Put all images into a shape, e.g. a heart or a star, or scatter them as at the start; the images can be moved afterwards
     /// </summary>
     string ArrangeTooltip { get; }
-
-    /// <summary>
-    /// Like a layout
-    /// </summary>
-    string ArrangeLikeLayout { get; }
 
     /// <summary>
     /// Zoom in (Ctrl+plus or Ctrl+mouse wheel)
@@ -946,4 +941,14 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Size, layout and look are set in the collage window and kept for the next collage.
     /// </summary>
     string SettingsLookHint { get; }
+
+    /// <summary>
+    /// Start from a layout:
+    /// </summary>
+    string StartFromLayout { get; }
+
+    /// <summary>
+    /// Every image goes into a placeholder of the layout, as in its drawing; the images can be moved afterwards
+    /// </summary>
+    string StartFromLayoutTooltip { get; }
 }
