@@ -28,6 +28,7 @@ using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Recipes;
 using Greenshot.Base.Recipes.Pipeline;
+using Greenshot.Base.Interfaces;
 using Greenshot.Plugin.GreenBoard.Recipes;
 
 namespace Greenshot.Plugin.GreenBoard;
@@ -53,6 +54,7 @@ public sealed class GreenBoardPlugin : IGreenshotPlugin, IRecipeStepProvider
         Texts.Register<IGreenBoardLanguage>(new GreenBoardLanguageImpl());
         services.AddConfiguration(new GreenBoardConfigurationImpl());
         services.AddRecipeStepProvider(this);
+        services.AddService<IIconProvider>(new GreenBoardIconProvider());
         // The hotkey and the menu entry are a built-in recipe, so they are listed and can be changed like the others
         services.AddService<IBuiltInRecipeProvider>(new GreenBoardRecipes());
     }

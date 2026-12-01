@@ -56,7 +56,7 @@ internal sealed class GreenBoardRecipes : IBuiltInRecipeProvider
         var hotkey = TriggerConfig.CreateHotkey("${option." + HotkeyOption + "}", "GreenBoard Hotkey");
         hotkey.When = BetaTesterCondition;
         recipe.AddTrigger(hotkey);
-        var menu = TriggerConfig.CreateMainMenu("GreenBoard.menu", 60);
+        var menu = TriggerConfig.CreateMainMenu("GreenBoard.menu", 60, GreenBoardIconProvider.IconKey);
         menu.When = BetaTesterCondition;
         recipe.AddTrigger(menu);
         yield return recipe;
