@@ -63,9 +63,10 @@ namespace Greenshot.Tests.Collage
             var withShadow = new CollageDefinition(120, 120, Colors.White, 0, new[] { image }, shadow: 10);
             var without = new CollageDefinition(120, 120, Colors.White, 0, new[] { image });
 
-            var shadowed = PixelAt(withShadow, 84, 84);
+            // The image ends at 80, the shadow (depth 5 at 315 degrees) about 3.5 pixels further: inside it, not on its soft edge
+            var shadowed = PixelAt(withShadow, 82, 82);
             Assert.True(shadowed.R < 240, $"the shadow is {shadowed}");
-            Assert.Equal(255, PixelAt(without, 84, 84).R);
+            Assert.Equal(255, PixelAt(without, 82, 82).R);
             // The image itself stays as it is
             Assert.Equal(System.Drawing.Color.FromArgb(255, 255, 0, 0).ToArgb(), PixelAt(withShadow, 50, 50).ToArgb());
         }
