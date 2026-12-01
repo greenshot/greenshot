@@ -22,6 +22,7 @@ in a screen share and a recording, like everything else on that monitor. It is a
 | Delete | remove the selection, without one clear all |
 | C | hide the mouse cursor while drawing, a dot in the colour and thickness shows where you draw |
 | Space | pointer |
+| V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
 | M | next monitor |
 | F1 or ? | the keys |
 | Esc | end the selection, without one close GreenBoard (the drawings are gone) |
@@ -33,6 +34,14 @@ The toolbar at the top has the same, drag it by its grip (or anywhere outside it
 The clicks and keys go to the applications below, the drawings stay and a red dot follows the mouse. Use it to
 change slides, scroll or click without closing GreenBoard. The mouse cursor stays visible here: it is over the other applications. The hotkey switches
 back to drawing.
+
+## Camera or capture card as the background
+
+V (or the ▣ button) shows the live picture of a camera or capture card over the whole monitor, and you draw on it like on the
+desktop. It starts with the device and format used last by the capture from a camera or capture card, a right click on the button
+lists the devices. The picture goes from the graphics card to the screen (`CaptureDeviceSource` and `LiveCaptureImage`, see
+[live-capture-for-plugins.md](live-capture-for-plugins.md)). The pointer mode still sends the clicks to the applications under
+the board.
 
 ## How it works
 

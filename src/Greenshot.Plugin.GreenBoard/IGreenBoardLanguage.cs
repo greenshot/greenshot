@@ -199,5 +199,35 @@ namespace Greenshot.Plugin.GreenBoard
         /// C: hide or show the mouse cursor while drawing
         /// </summary>
         string HelpCursor { get; }
+
+        /// <summary>
+        /// Camera or capture card as the background (V), right click picks the device
+        /// </summary>
+        string CaptureCard { get; }
+
+        /// <summary>
+        /// {0} is the background, V shows the desktop again
+        /// </summary>
+        string CaptureCardHint { get; }
+
+        /// <summary>
+        /// The camera or capture card {0} can't be opened
+        /// </summary>
+        string CaptureCardFailed { get; }
+
+        /// <summary>
+        /// Looking for cameras and capture cards...
+        /// </summary>
+        string CaptureCardSearching { get; }
+
+        /// <summary>
+        /// No camera or capture card found
+        /// </summary>
+        string CaptureCardNone { get; }
+
+        /// <summary>
+        /// V: a camera or capture card as the background, or the desktop again
+        /// </summary>
+        string HelpCaptureCard { get; }
     }
 }

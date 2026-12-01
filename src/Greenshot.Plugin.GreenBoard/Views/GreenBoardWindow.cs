@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -30,10 +31,13 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Dapplo.Ini;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
+using Greenshot.Base.Capturing;
+using Greenshot.Base.Core;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
 using Greenshot.Plugin.GreenBoard.Recipes;
@@ -94,6 +98,13 @@ public sealed class GreenBoardWindow : Window
     private readonly Ellipse _tip;
     private readonly TranslateTransform _toolbarOffset = new TranslateTransform();
     private Button _cursorButton;
+    private Button _cardButton;
+
+    // The board: a camera or capture card as the background instead of the desktop
+    private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
+    private readonly Border _cardBackground;
+    private CaptureDeviceSource _cardSource;
+    private bool _cardStarting;
 
     private SeeThroughWindow _seeThrough;
     private NativeRect _monitorBounds;
@@ -180,6 +191,9 @@ public sealed class GreenBoardWindow : Window
             _hint.Visibility = Visibility.Collapsed;
         };
 
+        _cardBackground = new Border { Background = Brushes.Black, Child = _cardImage, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        AutomationProperties.SetName(_cardImage, _texts.CaptureCard);
+        _surface.Children.Add(_cardBackground);
         _surface.Children.Add(_ink);
         _surface.Children.Add(_pointerLayer);
         _surface.Children.Add(_toolbar);
@@ -247,6 +261,8 @@ public sealed class GreenBoardWindow : Window
         base.OnClosed(e);
         CompositionTarget.Rendering -= FollowMouse;
         _hintTimer.Stop();
+        StopCard();
+        _cardImage.Dispose();
         _seeThrough?.Dispose();
         _hardware.Dispose();
         if (_current == this)
@@ -596,6 +612,9 @@ public sealed class GreenBoardWindow : Window
             case Key.C:
                 ToggleCursor();
                 break;
+            case Key.V:
+                _ = ToggleCardAsync(null);
+                break;
             case Key.Space:
                 SetPointer(true);
                 break;
@@ -769,6 +788,117 @@ public sealed class GreenBoardWindow : Window
         Select(null);
     }
 
+    /// <summary>
+    /// The live picture of a camera or capture card as the background, or the desktop again.
+    /// The device which was used last (also by the capture from a capture card) when none is given.
+    /// </summary>
+    private async Task ToggleCardAsync(string device)
+    {
+        if (_cardStarting)
+        {
+            return;
+        }
+        if (_cardSource != null && device == null)
+        {
+            StopCard();
+            return;
+        }
+        StopCard();
+        var coreConfiguration = IniConfigRegistry.GetSection<ICoreConfiguration>();
+        bool sameDevice = device == null || string.Equals(device, coreConfiguration?.CaptureDevice, StringComparison.OrdinalIgnoreCase);
+        device ??= coreConfiguration?.CaptureDevice;
+        string format = sameDevice ? coreConfiguration?.CaptureDeviceFormat : null;
+        _cardStarting = true;
+        try
+        {
+            var source = await CaptureDeviceSource.StartAsync(device, format);
+            if (!IsLoaded)
+            {
+                // GreenBoard was closed while the device started
+                source.Dispose();
+                return;
+            }
+            _cardSource = source;
+            _cardSource.Closed += OnCardClosed;
+            _cardImage.CaptureSource = _cardSource;
+            _cardBackground.Visibility = Visibility.Visible;
+            ShowHint(string.Format(_texts.CaptureCardHint, _cardSource.Device.Name));
+        }
+        catch (CaptureDeviceException ex)
+        {
+            ShowHint(string.Format(_texts.CaptureCardFailed, ex.DeviceName ?? string.Empty));
+        }
+        catch (Exception)
+        {
+            ShowHint(string.Format(_texts.CaptureCardFailed, device ?? string.Empty));
+        }
+        finally
+        {
+            _cardStarting = false;
+            UpdateToolbar();
+        }
+    }
+
+    private void StopCard()
+    {
+        var source = _cardSource;
+        if (source == null)
+        {
+            return;
+        }
+        _cardSource = null;
+        source.Closed -= OnCardClosed;
+        _cardImage.CaptureSource = null;
+        _cardBackground.Visibility = Visibility.Collapsed;
+        source.Dispose();
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The device was unplugged or another application took it
+    /// </summary>
+    private void OnCardClosed(object sender, EventArgs e)
+    {
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (ReferenceEquals(sender, _cardSource))
+            {
+                StopCard();
+            }
+        }));
+    }
+
+    private void OnCardMenuOpening(object sender, ContextMenuEventArgs e) => _ = FillCardMenuAsync();
+
+    private async Task FillCardMenuAsync()
+    {
+        var menu = _cardButton.ContextMenu;
+        menu.Items.Clear();
+        menu.Items.Add(new MenuItem { Header = _texts.CaptureCardSearching, IsEnabled = false });
+        IReadOnlyList<CaptureDeviceInfo> devices;
+        try
+        {
+            devices = await CaptureDeviceInfo.FindAllAsync();
+        }
+        catch (Exception)
+        {
+            devices = Array.Empty<CaptureDeviceInfo>();
+        }
+        menu.Items.Clear();
+        if (devices.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = _texts.CaptureCardNone, IsEnabled = false });
+            return;
+        }
+        foreach (var info in devices)
+        {
+            var item = new MenuItem { Header = info.Name, IsChecked = _cardSource?.Device.Id == info.Id };
+            string id = info.Id;
+            item.Click += (_, _) => _ = ToggleCardAsync(id);
+            menu.Items.Add(item);
+        }
+    }
+
     private void ToggleCursor()
     {
         _hideCursor = !_hideCursor;
@@ -899,6 +1029,11 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(Separator());
 
         panel.Children.Add(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(true)));
+        _cardButton = ToolbarButton("▣", _texts.CaptureCard, () => _ = ToggleCardAsync(null));
+        // Right click: pick the camera or capture card
+        _cardButton.ContextMenuOpening += OnCardMenuOpening;
+        _cardButton.ContextMenu = new ContextMenu();
+        panel.Children.Add(_cardButton);
         _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
         panel.Children.Add(_cursorButton);
         panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
@@ -1005,6 +1140,10 @@ public sealed class GreenBoardWindow : Window
         {
             _cursorButton.Background = _hideCursor ? selected : Brushes.Transparent;
         }
+        if (_cardButton != null)
+        {
+            _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
+        }
     }
 
     private Border CreateHelp()
@@ -1012,7 +1151,7 @@ public sealed class GreenBoardWindow : Window
         string hotkey = GreenBoardRecipes.GetHotkey();
         var lines = new StackPanel();
         lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
-        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpMonitor, _texts.HelpClose })
+        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
         {
             lines.Children.Add(new TextBlock { Text = line, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) });
         }
