@@ -35,7 +35,7 @@ namespace Greenshot.Editor.Drawing.Emoji
     /// <summary>
     /// This will render Emoji
     /// </summary>
-    internal static class EmojiRenderer
+    public static class EmojiRenderer
     {
         /// <summary>
         /// The emoji which is shown on the emoji button of the editor
