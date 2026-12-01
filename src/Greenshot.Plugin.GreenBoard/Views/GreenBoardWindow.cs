@@ -153,6 +153,10 @@ public sealed class GreenBoardWindow : Window
     // While drawing, a dot in the colour and thickness replaces the mouse cursor
     private bool _hideCursor;
 
+    // A key which closes GreenBoard or switches to the pointer acts on its release, see OnKeyUp
+    private Key _pendingKey = Key.None;
+    private Action _pendingAction;
+
     private GreenBoardWindow(NativeRect monitorBounds)
     {
         _monitorBounds = monitorBounds;
@@ -230,6 +234,9 @@ public sealed class GreenBoardWindow : Window
         _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
         _surface.MouseLeave += (_, _) => _tip.Visibility = Visibility.Collapsed;
         PreviewKeyDown += OnKey;
+        PreviewKeyUp += OnKeyUp;
+        // The release goes elsewhere now, no reason to wait for it
+        Deactivated += (_, _) => RunPendingKey(_pendingKey);
         UpdateToolbar();
     }
 
@@ -642,7 +649,7 @@ public sealed class GreenBoardWindow : Window
                 Select(null);
                 break;
             case Key.Escape:
-                Close();
+                ActOnRelease(key, Close);
                 break;
             case Key.Delete when _selected != null:
             case Key.Back when _selected != null:
@@ -658,7 +665,7 @@ public sealed class GreenBoardWindow : Window
                 _ = ToggleCardAsync(null);
                 break;
             case Key.Space:
-                SetPointer(true);
+                ActOnRelease(key, () => SetPointer(true));
                 break;
             case Key.Z when control:
                 Undo();
@@ -719,6 +726,38 @@ public sealed class GreenBoardWindow : Window
                 e.Handled = false;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Closing (or giving the keys away) on the key press sends its release to the window below, which never saw the press, and
+    /// some applications act on it: a browser leaves full screen on the release of Esc. Like the capture window, wait for it.
+    /// </summary>
+    private void ActOnRelease(Key key, Action action)
+    {
+        _pendingKey = key;
+        _pendingAction = action;
+    }
+
+    private void OnKeyUp(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key == _pendingKey)
+        {
+            e.Handled = true;
+        }
+        RunPendingKey(key);
+    }
+
+    private void RunPendingKey(Key key)
+    {
+        if (_pendingKey == Key.None || key != _pendingKey)
+        {
+            return;
+        }
+        var action = _pendingAction;
+        _pendingKey = Key.None;
+        _pendingAction = null;
+        action?.Invoke();
     }
 
     private void SelectTool(Tool tool)
