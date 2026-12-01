@@ -162,6 +162,11 @@ namespace Greenshot.Base.Video
                     {
                         profile.Video.Bitrate = (uint)Options.Bitrate.Value;
                     }
+                    else if (_width > 0 && _height > 0 && _frameRate > 0)
+                    {
+                        // As a screen recording: Auto takes about 143 Mbit/s for 4K60, this about 25
+                        profile.Video.Bitrate = (uint)Math.Max(1_500_000, (long)_width * _height * _frameRate / 20);
+                    }
                     if (!_hasAudio)
                     {
                         profile.Audio = null;
