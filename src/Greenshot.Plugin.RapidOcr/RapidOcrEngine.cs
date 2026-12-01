@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
+using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Kernel32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Http;
@@ -54,6 +55,9 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
     private readonly IRapidOcrConfiguration _configuration;
     private readonly object _lock = new();
     private RapidOcrPipeline _pipeline;
+    // The models of _pipeline, and the models whose files were checked
+    private RapidOcrModels _pipelineModels;
+    private RapidOcrModels _checkedModels;
     // The OCR runs using the pipeline right now: it is only unloaded when none uses it
     private int _users;
     private bool _filesChecked;
@@ -93,9 +97,13 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         }
 
         // Chosen but not usable: the files were deleted or changed, the other answer is Windows OCR
-        string question = string.Format(isChosen ? Language.RepairQuestion : Language.DownloadQuestion, RapidOcrFiles.DownloadMegabytes, Environment.NewLine, RapidOcrFiles.ModelHost, _files.Directory);
+        double megabytes = _files.DownloadMegabytes;
+        string question = string.Format(isChosen ? Language.RepairQuestion : Language.DownloadQuestion, megabytes, Environment.NewLine, RapidOcrFiles.ModelHost, _files.Directory);
         var viewModel = new RapidOcrDownloadViewModel(Language, question, isChosen ? Language.UseWindowsOcr : Language.DownloadLater,
-            (progress, token) => _files.DownloadAsync(HttpService.Current, progress, token), Notify, cancellationToken);
+            (progress, token) => _files.DownloadAsync(HttpService.Current, progress, token), Notify, cancellationToken)
+        {
+            DownloadMegabytes = megabytes
+        };
         var window = new RapidOcrDownloadWindow(viewModel);
         if (owner != IntPtr.Zero)
         {
@@ -130,10 +138,18 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
     /// <summary>
     /// The pixels are copied before this returns; the models read every language they know, the language tag isn't used
     /// </summary>
-    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null)
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, languageTag);
+
+    /// <summary>
+    /// The parts one after the other with the same models (loaded once for all parts); the pixels are copied before this returns.
+    /// Boxes in areas with known text are left out before their lines are read: reading is most of the time (about 11 ms per line).
+    /// </summary>
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
+        Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default)
     {
         if (image is not Bitmap bitmap) return Task.FromResult(new List<IOcrLineFeature>());
 
+        var areas = OcrParts.Within(parts, bitmap.Width, bitmap.Height);
         var pixels = RapidOcrPipeline.FromBitmap(bitmap);
         // PARALLEL: the models take about a second on a full screen capture, the caller (often the UI) must not wait for it
 #pragma warning disable RS0030 // R10: documented parallel branch
@@ -145,14 +161,22 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
                 if (pipeline == null) return new List<IOcrLineFeature>();
                 try
                 {
-                    return pipeline.Read(pixels);
+                    var lines = new List<IOcrLineFeature>();
+                    foreach (var area in areas)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var partLines = pipeline.Read(pixels, area, knownText);
+                        lines.AddRange(partLines);
+                        partRead?.Report(partLines);
+                    }
+                    return lines;
                 }
                 finally
                 {
                     Release();
                 }
             }
-        });
+        }, cancellationToken);
 #pragma warning restore RS0030
     }
 
@@ -176,14 +200,14 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
 
     /// <summary>
     /// Unless KeepModelsLoaded is set, the models (about 80 MB) are unloaded after each use, once no other run uses them; the next OCR
-    /// loads them again (about 0.1-0.2 s)
+    /// loads them again (about 0.1-0.2 s). Models which aren't the chosen ones anymore are always unloaded.
     /// </summary>
     private void Release()
     {
         lock (_lock)
         {
             _users--;
-            if (_users > 0 || _pipeline == null || _configuration.KeepModelsLoaded) return;
+            if (_users > 0 || _pipeline == null || (_configuration.KeepModelsLoaded && _pipelineModels == _files.Models)) return;
             _pipeline.Dispose();
             _pipeline = null;
         }
@@ -195,19 +219,30 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
     /// </summary>
     private RapidOcrPipeline Pipeline()
     {
+        var models = _files.Models;
+        // Other models were chosen in the settings: the loaded ones are replaced once no run uses them
+        if (_pipeline != null && _pipelineModels != models && _users == 0)
+        {
+            _pipeline.Dispose();
+            _pipeline = null;
+        }
         if (_pipeline != null || _invalid) return _pipeline;
-        if (!_filesChecked && !CheckFiles()) return null;
+        if ((!_filesChecked || _checkedModels != models) && !CheckFiles(models)) return null;
 
-        _pipeline = new RapidOcrPipeline(_files.PathOf(RapidOcrFiles.DetectionFile), _files.PathOf(RapidOcrFiles.RecognitionFile));
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        _pipeline = new RapidOcrPipeline(_files.PathOf(RapidOcrFiles.DetectionFile), _files.PathOf(_files.RecognitionFile));
+        _pipelineModels = models;
+        int threads = RapidOcrPipeline.DefaultThreads;
+        Log.InfoFormat("RapidOCR models ({0}) loaded in {1} ms, {2}", models, stopwatch.ElapsedMilliseconds, threads > 0 ? $"{threads} threads (performance cores)" : "default threads");
         return _pipeline;
     }
 
     /// <summary>
-    /// Once per run of Greenshot, before the first load: the SHA-256 of every file, and onnxruntime.dll loaded from its full path
+    /// Once per run of Greenshot and choice of models, before the first load: the SHA-256 of every needed file, and onnxruntime.dll loaded from its full path
     /// </summary>
-    private bool CheckFiles()
+    private bool CheckFiles(RapidOcrModels models)
     {
-        var damaged = RapidOcrFiles.All.Where(file => !_files.IsValid(file)).Select(file => file.Name).ToList();
+        var damaged = _files.Needed.Where(file => !_files.IsValid(file)).Select(file => file.Name).ToList();
         if (damaged.Count > 0)
         {
             // Not ready anymore: Greenshot recognizes this capture with Windows OCR and asks to download them again
@@ -229,6 +264,7 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         }
 
         _filesChecked = true;
+        _checkedModels = models;
         return true;
     }
 

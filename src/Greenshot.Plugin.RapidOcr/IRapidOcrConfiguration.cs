@@ -32,4 +32,20 @@ public interface IRapidOcrConfiguration : IIniSection
     [Description("Keep the models loaded between recognitions: faster OCR, but about 80 MB stay in memory. Off: the models are loaded for each OCR (about 0.1-0.2 s) and unloaded after it")]
     [DefaultValue(false)]
     bool KeepModelsLoaded { get; set; }
+
+    [Description("Which recognition model reads the text: Accurate (PP-OCRv6 small, 21 MB) or Fast (PP-OCRv6 tiny, 4.5 MB, about 3 times faster, sometimes loses a space between words)")]
+    [DefaultValue(RapidOcrModels.Accurate)]
+    RapidOcrModels Models { get; set; }
+}
+
+/// <summary>
+/// The recognition models RapidOCR can use; the text areas are always found with the same detection model
+/// </summary>
+public enum RapidOcrModels
+{
+    /// <summary>PP-OCRv6 small: the best for links, e-mail addresses and numbers</summary>
+    Accurate,
+
+    /// <summary>PP-OCRv6 tiny: about 3 times faster, sometimes loses a space between words or reads an icon as a character</summary>
+    Fast
 }
