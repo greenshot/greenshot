@@ -123,6 +123,24 @@ public sealed class GreenBoardWindow : Window
     private Button _stampButton;
     private Popup _stampPopup;
 
+    // The spotlight: everything darker except a circle around the mouse
+    private const double MinSpotRadius = 60;
+    private const double MaxSpotRadius = 600;
+    private readonly Rectangle _spotlight;
+    private readonly RadialGradientBrush _spotBrush;
+    private bool _spotlightOn;
+    private double _spotRadius = 180;
+    private bool _following;
+
+    // The clock and timer, moved with the mouse while drawing
+    private readonly ClockWidget _clock = new ClockWidget();
+    private readonly TranslateTransform _clockOffset = new TranslateTransform();
+    private bool _movingClock;
+    private Point _clockLast;
+    private Popup _clockPopup;
+    private Button _spotlightButton;
+    private Button _clockButton;
+
     // The board: a camera or capture card as the background instead of the desktop
     private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
     private readonly Border _cardBackground;
@@ -221,8 +239,57 @@ public sealed class GreenBoardWindow : Window
         _cardBackground = new Border { Background = Brushes.Black, Child = _cardImage, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         AutomationProperties.SetName(_cardImage, _texts.CaptureCard);
         _surface.Children.Add(_cardBackground);
+        _spotBrush = new RadialGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute,
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0x00, 0, 0, 0), 0),
+                new GradientStop(Color.FromArgb(0x00, 0, 0, 0), 0.82),
+                new GradientStop(Color.FromArgb(0xB4, 0, 0, 0), 1)
+            }
+        };
+        _spotlight = new Rectangle { Fill = _spotBrush, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        _clock.HorizontalAlignment = HorizontalAlignment.Right;
+        _clock.VerticalAlignment = VerticalAlignment.Top;
+        _clock.Margin = new Thickness(0, 24, 24, 0);
+        _clock.Visibility = Visibility.Collapsed;
+        _clock.RenderTransform = _clockOffset;
+        _clock.Cursor = Cursors.SizeAll;
+        AutomationProperties.SetName(_clock, _texts.Clock);
+        AutomationProperties.SetLiveSetting(_clock, AutomationLiveSetting.Off);
+        _clock.MouseLeftButtonDown += (_, e) =>
+        {
+            _movingClock = true;
+            _clockLast = e.GetPosition(_surface);
+            _clock.CaptureMouse();
+            e.Handled = true;
+        };
+        _clock.MouseMove += (_, e) =>
+        {
+            if (!_movingClock)
+            {
+                return;
+            }
+            var position = e.GetPosition(_surface);
+            _clockOffset.X += position.X - _clockLast.X;
+            _clockOffset.Y += position.Y - _clockLast.Y;
+            _clockLast = position;
+            e.Handled = true;
+        };
+        _clock.MouseLeftButtonUp += (_, e) =>
+        {
+            if (_movingClock)
+            {
+                _movingClock = false;
+                _clock.ReleaseMouseCapture();
+                e.Handled = true;
+            }
+        };
         _surface.Children.Add(_ink);
+        _surface.Children.Add(_spotlight);
         _surface.Children.Add(_pointerLayer);
+        _surface.Children.Add(_clock);
         _surface.Children.Add(_toolbar);
         _surface.Children.Add(_help);
         _surface.Children.Add(_hint);
@@ -291,6 +358,7 @@ public sealed class GreenBoardWindow : Window
         base.OnClosed(e);
         CompositionTarget.Rendering -= FollowMouse;
         _hintTimer.Stop();
+        _clock.Stop();
         StopCard();
         _cardImage.Dispose();
         _seeThrough?.Dispose();
@@ -346,18 +414,38 @@ public sealed class GreenBoardWindow : Window
         _seeThrough.IsClickThrough = pointer;
         _toolbar.Visibility = pointer ? Visibility.Collapsed : Visibility.Visible;
         _help.Visibility = Visibility.Collapsed;
+        UpdateFollowing();
         if (pointer)
         {
-            CompositionTarget.Rendering += FollowMouse;
             string hotkey = GreenBoardRecipes.GetHotkey();
             ShowHint(string.Format(_texts.PointerHint, hotkey));
         }
         else
         {
-            CompositionTarget.Rendering -= FollowMouse;
             _laser.Visibility = Visibility.Collapsed;
             Activate();
             ShowHint(_texts.DrawHint);
+        }
+    }
+
+    /// <summary>
+    /// The laser dot (pointer) and the spotlight follow the mouse every frame, also over the applications below
+    /// </summary>
+    private void UpdateFollowing()
+    {
+        bool follow = _pointer || _spotlightOn;
+        if (follow == _following)
+        {
+            return;
+        }
+        _following = follow;
+        if (follow)
+        {
+            CompositionTarget.Rendering += FollowMouse;
+        }
+        else
+        {
+            CompositionTarget.Rendering -= FollowMouse;
         }
     }
 
@@ -370,9 +458,153 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         var position = PointFromScreen(new Point(cursor.X, cursor.Y));
-        Canvas.SetLeft(_laser, position.X - _laser.Width / 2);
-        Canvas.SetTop(_laser, position.Y - _laser.Height / 2);
-        _laser.Visibility = Visibility.Visible;
+        if (_pointer)
+        {
+            Canvas.SetLeft(_laser, position.X - _laser.Width / 2);
+            Canvas.SetTop(_laser, position.Y - _laser.Height / 2);
+            _laser.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _laser.Visibility = Visibility.Collapsed;
+        }
+        if (_spotlightOn)
+        {
+            _spotBrush.Center = position;
+            _spotBrush.GradientOrigin = position;
+        }
+    }
+
+    private void ToggleSpotlight()
+    {
+        _spotlightOn = !_spotlightOn;
+        UpdateSpotlightSize();
+        _spotlight.Visibility = _spotlightOn ? Visibility.Visible : Visibility.Collapsed;
+        UpdateFollowing();
+        UpdateToolbar();
+        if (_spotlightOn)
+        {
+            ShowHint(_texts.SpotlightHint);
+        }
+    }
+
+    /// <summary>
+    /// The soft edge is the last part of the gradient: clear to 82 percent of its radius, then darker
+    /// </summary>
+    private void UpdateSpotlightSize()
+    {
+        _spotBrush.RadiusX = _spotRadius / 0.82;
+        _spotBrush.RadiusY = _spotRadius / 0.82;
+    }
+
+    /// <summary>
+    /// The clock and timer settings above their button
+    /// </summary>
+    private void OpenClockSettings()
+    {
+        CommitText();
+        if (_clockPopup == null)
+        {
+            _clockPopup = new Popup
+            {
+                PlacementTarget = _clockButton ?? (UIElement)_toolbar,
+                Placement = PlacementMode.Top,
+                StaysOpen = false,
+                AllowsTransparency = true
+            };
+        }
+        var clock = new RadioButton { Content = _texts.ClockCurrentTime, IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+        var until = new RadioButton { Content = _texts.ClockUntil, Margin = new Thickness(0, 2, 0, 2) };
+        var duration = new RadioButton { Content = _texts.ClockFor, Margin = new Thickness(0, 2, 0, 2) };
+        var input = new TextBox { Margin = new Thickness(0, 6, 0, 2), IsEnabled = false, MinWidth = 120 };
+        var example = new TextBlock { Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 0, 0, 6) };
+        AutomationProperties.SetName(input, _texts.ClockTitle);
+        void UpdateInput()
+        {
+            input.IsEnabled = clock.IsChecked != true;
+            example.Text = until.IsChecked == true ? _texts.ClockUntilExample : duration.IsChecked == true ? _texts.ClockForExample : string.Empty;
+            if (input.IsEnabled)
+            {
+                input.Focus();
+                input.SelectAll();
+            }
+        }
+        clock.Checked += (_, _) => UpdateInput();
+        until.Checked += (_, _) => UpdateInput();
+        duration.Checked += (_, _) => UpdateInput();
+        var show = new Button { Content = _texts.ClockShow, IsDefault = true, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(12, 2, 12, 2) };
+        var hide = new Button { Content = _texts.ClockHide, Padding = new Thickness(12, 2, 12, 2), IsEnabled = _clock.Visibility == Visibility.Visible };
+        void Apply()
+        {
+            if (until.IsChecked == true)
+            {
+                if (!ClockWidget.TryParseTimeOfDay(input.Text, DateTime.Now, out var end))
+                {
+                    example.Text = _texts.ClockUntilExample;
+                    input.Focus();
+                    return;
+                }
+                _clock.CountDownTo(end, string.Format(_texts.ClockUntilCaption, end.ToString("t", System.Globalization.CultureInfo.CurrentCulture)));
+            }
+            else if (duration.IsChecked == true)
+            {
+                if (!ClockWidget.TryParseDuration(input.Text, out var time))
+                {
+                    example.Text = _texts.ClockForExample;
+                    input.Focus();
+                    return;
+                }
+                _clock.CountDownFor(time, _texts.ClockForCaption);
+            }
+            else
+            {
+                _clock.ShowClock();
+            }
+            _clock.Visibility = Visibility.Visible;
+            _clockPopup.IsOpen = false;
+            UpdateToolbar();
+            Activate();
+        }
+        show.Click += (_, _) => Apply();
+        input.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Apply();
+                e.Handled = true;
+            }
+        };
+        hide.Click += (_, _) =>
+        {
+            _clock.Visibility = Visibility.Collapsed;
+            _clockPopup.IsOpen = false;
+            UpdateToolbar();
+            Activate();
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        buttons.Children.Add(show);
+        buttons.Children.Add(hide);
+        var content = new StackPanel();
+        content.Children.Add(new TextBlock { Text = _texts.ClockTitle, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
+        content.Children.Add(clock);
+        content.Children.Add(until);
+        content.Children.Add(duration);
+        content.Children.Add(input);
+        content.Children.Add(example);
+        content.Children.Add(buttons);
+        _clockPopup.Child = new Border
+        {
+            Width = 260,
+            CornerRadius = new CornerRadius(6),
+            // Popups keep Greenshot's theme (ThemeScope), their background too
+            Background = ThemeManager.Instance.BackgroundBrush,
+            BorderBrush = ThemeManager.Instance.BorderBrush,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(12),
+            Child = content
+        };
+        _clockPopup.IsOpen = true;
+        show.Focus();
     }
 
     private void ShowHint(string text)
@@ -619,7 +851,7 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        var openPopup = _emojiPopup?.IsOpen == true ? _emojiPopup : _stampPopup?.IsOpen == true ? _stampPopup : null;
+        var openPopup = new[] { _emojiPopup, _stampPopup, _clockPopup }.FirstOrDefault(popup => popup?.IsOpen == true);
         if (openPopup != null)
         {
             // The keys belong to the picker, Esc closes it
@@ -660,6 +892,12 @@ public sealed class GreenBoardWindow : Window
                 break;
             case Key.C:
                 ToggleCursor();
+                break;
+            case Key.F:
+                ToggleSpotlight();
+                break;
+            case Key.W:
+                OpenClockSettings();
                 break;
             case Key.V:
                 _ = ToggleCardAsync(null);
@@ -778,6 +1016,12 @@ public sealed class GreenBoardWindow : Window
     {
         if (_pointer)
         {
+            return;
+        }
+        if (_spotlightOn && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            _spotRadius = Math.Max(MinSpotRadius, Math.Min(MaxSpotRadius, _spotRadius * (step > 0 ? 1.15 : 1 / 1.15)));
+            UpdateSpotlightSize();
             return;
         }
         if (_editing != null)
@@ -1023,7 +1267,9 @@ public sealed class GreenBoardWindow : Window
                     Width = 380,
                     Height = 360,
                     CornerRadius = new CornerRadius(6),
-                    Background = new SolidColorBrush(Color.FromArgb(0xF0, 0xF8, 0xF8, 0xF8)),
+                    Background = ThemeManager.Instance.BackgroundBrush,
+                    BorderBrush = ThemeManager.Instance.BorderBrush,
+                    BorderThickness = new Thickness(1),
                     Padding = new Thickness(4),
                     Child = new EmojiPicker { DataContext = viewModel }
                 }
@@ -1313,6 +1559,10 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(_cardButton);
         _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
         panel.Children.Add(_cursorButton);
+        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight);
+        panel.Children.Add(_spotlightButton);
+        _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
+        panel.Children.Add(_clockButton);
         panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
         panel.Children.Add(ToolbarButton("⌧", _texts.Clear, ClearAll));
         panel.Children.Add(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor));
@@ -1422,6 +1672,14 @@ public sealed class GreenBoardWindow : Window
         {
             _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
         }
+        if (_spotlightButton != null)
+        {
+            _spotlightButton.Background = _spotlightOn ? selected : Brushes.Transparent;
+        }
+        if (_clockButton != null)
+        {
+            _clockButton.Background = _clock.Visibility == Visibility.Visible ? selected : Brushes.Transparent;
+        }
     }
 
     private Border CreateHelp()
@@ -1429,7 +1687,7 @@ public sealed class GreenBoardWindow : Window
         string hotkey = GreenBoardRecipes.GetHotkey();
         var lines = new StackPanel();
         lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
-        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
+        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpSpotlight, _texts.HelpClock, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
         {
             lines.Children.Add(new TextBlock { Text = line, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) });
         }

@@ -25,6 +25,8 @@ in a screen share and a recording, like everything else on that monitor. It is a
 | C | hide the mouse cursor while drawing, a dot in the colour and thickness shows where you draw |
 | Space | pointer |
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
+| F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
+| W | clock and timer: the current time, a countdown to a time of day (15:15) or for a duration (10, 10:30); drag it to move it |
 | M | next monitor |
 | F1 or ? | the keys |
 | Esc | end the selection, without one close GreenBoard (the drawings are gone) |
@@ -45,6 +47,13 @@ lists the devices. The picture goes from the graphics card to the screen (`Captu
 [live-capture-for-plugins.md](live-capture-for-plugins.md)). The pointer mode still sends the clicks to the applications under
 the board.
 
+## Clock and timer
+
+A round card in the top right corner, in every capture and screen share like the drawings. The current time with the date, the
+ring runs with the seconds. A countdown shows what is left in large digits; the ring empties, green, orange in the last fifth
+(at most the last two minutes), red in the last 30 seconds. At zero it pulses and counts on in red (+1:23). A countdown to a
+time which has passed today counts down to that time tomorrow.
+
 ## How it works
 
 The window is a `SeeThroughWindow` of Greenshot.Base (see [live-capture-for-plugins.md](live-capture-for-plugins.md)): drawn by
@@ -53,5 +62,5 @@ built-in recipe of the plugin (`recipe_greenboard`, step `GreenBoard`).
 
 ## Not in the prototype yet
 
-See the assessment of the presentation tools: capture of the screen with the drawings into the editor, freeze, zoom, spotlight,
-toolbar and help on another monitor, fading ink, a timer, the settings page and the other 39 languages.
+See the assessment of the presentation tools: capture of the screen with the drawings into the editor, freeze, zoom,
+toolbar and help on another monitor, fading ink, the settings page and the other 39 languages.

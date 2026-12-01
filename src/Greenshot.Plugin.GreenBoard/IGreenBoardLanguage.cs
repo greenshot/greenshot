@@ -221,6 +221,81 @@ namespace Greenshot.Plugin.GreenBoard
         string EditStamps { get; }
 
         /// <summary>
+        /// Spotlight around the mouse (F), Ctrl+mouse wheel sizes it
+        /// </summary>
+        string Spotlight { get; }
+
+        /// <summary>
+        /// Spotlight on: Ctrl+mouse wheel sizes it, F turns it off
+        /// </summary>
+        string SpotlightHint { get; }
+
+        /// <summary>
+        /// Clock and timer (W)
+        /// </summary>
+        string Clock { get; }
+
+        /// <summary>
+        /// Clock and timer
+        /// </summary>
+        string ClockTitle { get; }
+
+        /// <summary>
+        /// Current time
+        /// </summary>
+        string ClockCurrentTime { get; }
+
+        /// <summary>
+        /// Count down to a time
+        /// </summary>
+        string ClockUntil { get; }
+
+        /// <summary>
+        /// Count down a duration
+        /// </summary>
+        string ClockFor { get; }
+
+        /// <summary>
+        /// The time of day, e.g. 15:15
+        /// </summary>
+        string ClockUntilExample { get; }
+
+        /// <summary>
+        /// Minutes, e.g. 10, or 10:30 with seconds, or 1:00:00
+        /// </summary>
+        string ClockForExample { get; }
+
+        /// <summary>
+        /// until {0}
+        /// </summary>
+        string ClockUntilCaption { get; }
+
+        /// <summary>
+        /// left
+        /// </summary>
+        string ClockForCaption { get; }
+
+        /// <summary>
+        /// Show
+        /// </summary>
+        string ClockShow { get; }
+
+        /// <summary>
+        /// Hide
+        /// </summary>
+        string ClockHide { get; }
+
+        /// <summary>
+        /// F: spotlight around the mouse, Ctrl+mouse wheel sizes it
+        /// </summary>
+        string HelpSpotlight { get; }
+
+        /// <summary>
+        /// W: clock, countdown to a time or for a duration; drag it to move it
+        /// </summary>
+        string HelpClock { get; }
+
+        /// <summary>
         /// Camera or capture card as the background (V), right click picks the device
         /// </summary>
         string CaptureCard { get; }
