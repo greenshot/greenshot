@@ -291,7 +291,7 @@ namespace Greenshot.Tests.Ipc
 
         private sealed class TestFileOpener : Greenshot.Base.Interfaces.IFileOpener
         {
-            public IReadOnlyCollection<string> Extensions { get; } = new[] { ".gstestdoc" };
+            public IReadOnlyCollection<Greenshot.Base.Interfaces.PluginFileType> FileTypes { get; } = new[] { new Greenshot.Base.Interfaces.PluginFileType("gstestdoc", "Test document") };
 
             public void Open(string path)
             {
@@ -306,11 +306,11 @@ namespace Greenshot.Tests.Ipc
             string testFile = Path.Combine(tempDir, "document.gstestdoc");
             File.WriteAllText(testFile, "not an image");
             var opener = new TestFileOpener();
-            Assert.Null(IpcSecurityDispatcher.FileOpenerFor(".gstestdoc"));
+            Assert.Null(Greenshot.Base.Core.FileOpeners.For(".gstestdoc"));
             Greenshot.Base.Core.SimpleServiceProvider.Current.AddService<Greenshot.Base.Interfaces.IFileOpener>(opener);
             try
             {
-                Assert.Same(opener, IpcSecurityDispatcher.FileOpenerFor(".GSTESTDOC"));
+                Assert.Same(opener, Greenshot.Base.Core.FileOpeners.For(".GSTESTDOC"));
                 string openedAsImage = null;
                 var envelope = new IpcEnvelope
                 {
