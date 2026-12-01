@@ -49,7 +49,7 @@ namespace Greenshot.Base.Capturing
     /// contains only that window, also when other windows cover it. A minimized window sends no frames.
     /// It has its own Direct3D 11 device: the device of the screenshots is shared and can be released between them.
     /// </summary>
-    public sealed class LiveCaptureSource : IDisposable
+    public sealed class LiveCaptureSource : ILiveFrameSource
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(LiveCaptureSource));
 
@@ -224,16 +224,14 @@ namespace Greenshot.Base.Capturing
         /// </summary>
         public event EventHandler Closed;
 
-        /// <summary>
-        /// The shared texture with the newest picture, for <see cref="Wpf.LiveCaptureImage"/>: a new version after a size change
-        /// </summary>
-        internal (IntPtr SharedHandle, NativeSize Size, int Version) SharedFrame
+        /// <inheritdoc />
+        public LiveFrame SharedFrame
         {
             get
             {
                 lock (_sync)
                 {
-                    return _hasFrame ? (_sharedHandle, _size, _sharedVersion) : (IntPtr.Zero, NativeSize.Empty, _sharedVersion);
+                    return _hasFrame ? new LiveFrame(_sharedHandle, _size, _sharedVersion) : new LiveFrame(IntPtr.Zero, NativeSize.Empty, _sharedVersion);
                 }
             }
         }

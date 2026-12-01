@@ -48,6 +48,7 @@ namespace Greenshot.Tests.Recipes
         [InlineData(RecipeManager.RecipeIdFullScreen, "${config.Core.FullscreenHotkey}")]
         [InlineData(RecipeManager.RecipeIdLastRegion, "${config.Core.LastregionHotkey}")]
         [InlineData(RecipeManager.RecipeIdClipboard, "${config.Core.ClipboardHotkey}")]
+        [InlineData(RecipeManager.RecipeIdCaptureDevice, "${config.Core.CaptureDeviceHotkey}")]
         public void BuiltInRecipe_HasTheHotkeyOfTheSettings(string recipeId, string hotkey)
         {
             var recipe = new RecipeManager().GetRecipeById(recipeId);

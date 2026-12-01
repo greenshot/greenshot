@@ -10,6 +10,7 @@ work differently there, and they can still change before the release. The docume
 |---|---|
 | [capture-user-guide.md](capture-user-guide.md) | Taking a screenshot: modes, helpers, keys and settings |
 | [capture-recipes.md](capture-recipes.md) | Recipes: automating what happens with a capture |
+| [capture-device.md](capture-device.md) | Capturing from a camera, an HDMI capture card or a document camera, with a live preview (beta) |
 | [viewer.md](viewer.md) | The viewer: a capture in a small window of its own, e.g. on top to compare it |
 | [image-formats.md](image-formats.md) | Which image formats Greenshot opens and saves, and more formats with codecs installed in Windows |
 | [external-commands.md](external-commands.md) | External commands: handing a capture to another program, sharing a command as a file |

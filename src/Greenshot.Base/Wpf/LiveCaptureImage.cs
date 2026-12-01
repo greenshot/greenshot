@@ -34,8 +34,9 @@ using log4net;
 namespace Greenshot.Base.Wpf
 {
     /// <summary>
-    /// Shows a <see cref="LiveCaptureSource"/>: an Image whose source is a D3DImage on the shared texture of the live capture, so a frame
-    /// goes from the capture to the screen without a copy through the CPU. Zoom it like any element (RenderTransform, a Viewbox, a clip),
+    /// Shows an <see cref="ILiveFrameSource"/> (a window or monitor with <see cref="LiveCaptureSource"/>, a camera or capture card with
+    /// <see cref="CaptureDeviceSource"/>): an Image whose source is a D3DImage on the shared texture of the source, so a frame
+    /// goes from the source to the screen without a copy through the CPU. Zoom it like any element (RenderTransform, a Viewbox, a clip),
     /// WPF scales it on the graphics card. Draw on top of it with other elements, they are in the same window.
     /// Use it in a window which renders with the graphics card (<see cref="HardwareRendering.Use"/>), otherwise WPF copies every frame
     /// in software. On the UI thread; dispose it (or set CaptureSource to null) before the source is disposed.
@@ -44,7 +45,7 @@ namespace Greenshot.Base.Wpf
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(LiveCaptureImage));
         private readonly D3DImage _d3dImage = new D3DImage();
-        private LiveCaptureSource _captureSource;
+        private ILiveFrameSource _captureSource;
         private IntPtr _device9Ex;
         private IntPtr _surface;
         private int _surfaceVersion = -1;
@@ -59,9 +60,9 @@ namespace Greenshot.Base.Wpf
         }
 
         /// <summary>
-        /// The live capture which is shown, null for none
+        /// The live picture which is shown, null for none
         /// </summary>
-        public LiveCaptureSource CaptureSource
+        public ILiveFrameSource CaptureSource
         {
             get => _captureSource;
             set
@@ -106,7 +107,10 @@ namespace Greenshot.Base.Wpf
             {
                 return;
             }
-            var (sharedHandle, size, version) = _captureSource.SharedFrame;
+            var frame = _captureSource.SharedFrame;
+            var sharedHandle = frame.SharedHandle;
+            var size = frame.Size;
+            var version = frame.Version;
             if (sharedHandle == IntPtr.Zero || size.Width <= 0 || size.Height <= 0)
             {
                 return;
