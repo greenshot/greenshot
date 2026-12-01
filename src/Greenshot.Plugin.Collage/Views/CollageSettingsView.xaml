@@ -1,0 +1,49 @@
+<UserControl x:Class="Greenshot.Plugin.Collage.Views.CollageSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wpf="clr-namespace:Greenshot.Base.Wpf;assembly=Greenshot.Base">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Greenshot.Base;component/Wpf/Styles/GreenshotStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- The [Collage] section: the file name, format and quality of Save as, the formats of Copy; size, layout and look are changed in the collage window -->
+    <StackPanel Margin="8">
+        <Label Content="{wpf:Text Collage.SettingsFileName}" Target="{Binding ElementName=FileNameTemplateBox}" Padding="0,0,0,4"/>
+        <TextBox x:Name="FileNameTemplateBox" Text="{Binding FileNameTemplate, UpdateSourceTrigger=PropertyChanged}"
+                 AutomationProperties.HelpText="{wpf:Text Collage.SettingsFileNameHint}"/>
+        <wpf:TemplatePreview Margin="2,2,0,0" Purpose="FileName" Template="{Binding Text, ElementName=FileNameTemplateBox}" Extension="png"/>
+        <TextBlock Text="{wpf:Text Collage.SettingsFileNameHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <TextBlock Text="{wpf:Text Collage.SettingsLookHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+
+        <TextBlock Text="{wpf:Text Collage.SettingsSave}" Style="{StaticResource HeadingTextStyle}" Margin="0,16,0,6"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.SettingsSaveFormat}" Target="{Binding ElementName=FormatBox}" Margin="0,0,8,0"/>
+            <ComboBox x:Name="FormatBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" DisplayMemberPath="Name" SelectedValuePath="Id"
+                      SelectedValue="{Binding OutputFileFormat, Mode=TwoWay}"/>
+            <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.SettingsJpgQuality}" Target="{Binding ElementName=QualitySlider}" Margin="0,6,8,0"/>
+            <wpf:ValueSlider x:Name="QualitySlider" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="1" Maximum="100"
+                             IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding OutputFileJpgQuality}"/>
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding ValueText, ElementName=QualitySlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
+            <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.SettingsPngLevel}" Target="{Binding ElementName=PngLevelSlider}" Margin="0,6,8,0"/>
+            <wpf:ValueSlider x:Name="PngLevelSlider" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="1" Maximum="9"
+                             IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="1" Value="{Binding OutputFilePngCompressionLevel}"/>
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding ValueText, ElementName=PngLevelSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
+        </Grid>
+        <CheckBox x:Name="CopyPngBox" Content="{wpf:Text Collage.SettingsCopyPng}" Margin="0,10,0,0" Checked="CopyPng_Changed" Unchecked="CopyPng_Changed"/>
+        <TextBlock Text="{wpf:Text Collage.SettingsSaveHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+    </StackPanel>
+</UserControl>
