@@ -24,8 +24,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Windows;
 using System.Windows.Media.Imaging;
 using Greenshot.Base.Interfaces;
+using Greenshot.Plugin.Stamps.Views;
 
 namespace Greenshot.Plugin.Stamps.Library;
 
@@ -44,6 +46,8 @@ internal sealed class StampProvider : IStampProvider
 
     public IReadOnlyList<StampInfo> GetStamps() =>
         _library().Stamps.Select(stamp => new StampInfo(stamp.Key, stamp.Name, stamp.Category)).ToList();
+
+    public void ShowManager(Window owner) => StampsWindow.Show(_library(), owner);
 
     public BitmapSource CreateImage(string key, int maxSize)
     {

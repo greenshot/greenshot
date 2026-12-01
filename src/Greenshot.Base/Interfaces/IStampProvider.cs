@@ -21,6 +21,7 @@
 
 
 using System.Collections.Generic;
+using System.Windows;
 using System.Windows.Media.Imaging;
 
 namespace Greenshot.Base.Interfaces
@@ -43,6 +44,12 @@ namespace Greenshot.Base.Interfaces
         /// <param name="maxSize">the side of the square it fits into, in pixels</param>
         /// <returns>frozen BitmapSource, null when the stamp is gone or can't be read</returns>
         BitmapSource CreateImage(string key, int maxSize);
+
+        /// <summary>
+        /// Show the stamps in a window of their own, to add, name, tag, move and delete them (without the editor). One window at a time.
+        /// </summary>
+        /// <param name="owner">the window it belongs to and stays above (e.g. a window which is always on top), null for none</param>
+        void ShowManager(Window owner);
     }
 
     /// <summary>

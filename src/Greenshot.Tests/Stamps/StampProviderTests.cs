@@ -68,6 +68,17 @@ namespace Greenshot.Tests.Stamps
         }
 
         [Fact]
+        public void ViewModel_WithoutEditor_CantInsert()
+        {
+            var library = new StampLibrary(_directory, new[] { ".png", ".svg" });
+            library.Load();
+            using var viewModel = new Greenshot.Plugin.Stamps.ViewModels.StampsViewModel(library, null);
+
+            Assert.False(viewModel.IsInEditor);
+            Assert.False(viewModel.CanInsert);
+        }
+
+        [Fact]
         public void CreateImage_UnknownStamp_IsNull()
         {
             Assert.Null(CreateProvider().CreateImage("Gone.png", 64));
