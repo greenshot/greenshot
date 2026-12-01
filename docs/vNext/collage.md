@@ -133,12 +133,14 @@ while the window is open.
   follows the images) and not with 1:1 (the images decide). Another layout starts with equal columns and rows again.
 - **Size for**: what the collage is for decides its size, nobody needs to know how many pixels a screen or a print needs:
   - *Screen and sharing* (the default): the longer side 1920 pixels, sharp on a Full HD screen, fine for chat, mail and the web,
+  - *Social media*: the sizes the networks show without scaling: *Square post (1:1)* 1080 × 1080, *Portrait post (4:5)*
+    1080 × 1350, *Story or reel (9:16)* 1080 × 1920, *Link preview (1.91:1)* 1200 × 630,
   - *Large screen (4K)*: the longer side 3840 pixels,
   - *Print (300 dpi)*: the size of a *Paper* (10 × 15 cm, 13 × 18 cm, A4, A3, US Letter) at 300 dpi, e.g. A4 is 3508 × 2480,
   - *Full resolution (images 1:1)*: see below, not in the free layout,
   - *Exact pixels*: width and height (16 to 16383) are entered, *Swap width and height* turns them.
 
-  The *Shape* of the first three: *Landscape* (16:9 or the paper), *Portrait*, *Square* (fits on the screen or paper) or *Free*:
+  The *Shape* of screen, large screen and print: *Landscape* (16:9 or the paper), *Portrait*, *Square* (fits on the screen or paper) or *Free*:
   the proportions the collage has now, only the longer side follows. *Optimize* changes the proportions, the shape becomes *Free*;
   a size the purpose can't make (e.g. from a saved collage or the compact smart layout) becomes *Exact pixels*.
   Below it the size in pixels, and about how large the file gets in the format of *Save as*; from 40 megapixels on it says, in the

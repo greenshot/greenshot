@@ -33,6 +33,8 @@ public enum CollageSizePurpose
 {
     /// <summary>The longer side 1920: sharp on a Full HD screen, fine for chat, mail and the web</summary>
     Screen,
+    /// <summary>The sizes social networks show without scaling: square and portrait posts, stories, link previews</summary>
+    SocialMedia,
     /// <summary>The longer side 3840: a 4K screen</summary>
     LargeScreen,
     /// <summary>A paper at 300 dpi</summary>
@@ -51,6 +53,8 @@ public enum CollageSizeShape
     Landscape,
     Portrait,
     Square,
+    /// <summary>9:16 for social media stories and reels, portrait elsewhere</summary>
+    Story,
     /// <summary>The proportions the collage has now (e.g. from Optimize), only the longer side follows the purpose</summary>
     Free
 }
@@ -120,6 +124,11 @@ public static class CollageSizing
     /// <returns>null when the purpose doesn't decide the size (the images or the user do)</returns>
     public static (int Width, int Height)? SizeFor(CollageSizePurpose purpose, CollagePaper paper, CollageSizeShape shape, int currentWidth, int currentHeight)
     {
+        if (purpose == CollageSizePurpose.SocialMedia)
+        {
+            return SocialMediaSize(shape, currentWidth, currentHeight);
+        }
+
         int longSide, shortSide;
         switch (purpose)
         {
@@ -140,6 +149,7 @@ public static class CollageSizing
         switch (shape)
         {
             case CollageSizeShape.Portrait:
+            case CollageSizeShape.Story:
                 return (shortSide, longSide);
             case CollageSizeShape.Square:
                 // Fits on the screen or the paper
@@ -152,6 +162,20 @@ public static class CollageSizing
                 return (longSide, shortSide);
         }
     }
+
+    /// <summary>
+    /// Square post 1080 × 1080, portrait post 1080 × 1350 (4:5), story 1080 × 1920 (9:16), link preview 1200 × 630 (1.91:1)
+    /// </summary>
+    private static (int Width, int Height) SocialMediaSize(CollageSizeShape shape, int currentWidth, int currentHeight) => shape switch
+    {
+        CollageSizeShape.Square => (1080, 1080),
+        CollageSizeShape.Portrait => (1080, 1350),
+        CollageSizeShape.Story => (1080, 1920),
+        CollageSizeShape.Free when currentWidth > 0 && currentHeight > 0 => currentWidth >= currentHeight
+            ? (1080, Math.Max(1, (int)Math.Round(1080.0 * currentHeight / currentWidth)))
+            : (Math.Max(1, (int)Math.Round(1080.0 * currentWidth / currentHeight)), 1080),
+        _ => (1200, 630)
+    };
 
     private static int Pixels(double millimeters) => (int)Math.Round(millimeters / 25.4 * PrintDpi);
 

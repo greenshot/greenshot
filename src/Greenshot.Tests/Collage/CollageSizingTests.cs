@@ -48,6 +48,22 @@ namespace Greenshot.Tests.Collage
             Assert.Equal((2339, 3508), CollageSizing.SizeFor(CollageSizePurpose.Print, CollageSizing.PaperFor("A4"), CollageSizeShape.Free, 400, 600));
         }
 
+        [Theory]
+        [InlineData(CollageSizeShape.Square, 1080, 1080)]
+        [InlineData(CollageSizeShape.Portrait, 1080, 1350)]
+        [InlineData(CollageSizeShape.Story, 1080, 1920)]
+        [InlineData(CollageSizeShape.Landscape, 1200, 630)]
+        public void SizeFor_SocialMedia(CollageSizeShape shape, int width, int height)
+        {
+            Assert.Equal((width, height), CollageSizing.SizeFor(CollageSizePurpose.SocialMedia, null, shape, 100, 100));
+        }
+
+        [Fact]
+        public void SizeFor_Story_IsPortraitElsewhere()
+        {
+            Assert.Equal((1080, 1920), CollageSizing.SizeFor(CollageSizePurpose.Screen, null, CollageSizeShape.Story, 100, 100));
+        }
+
         [Fact]
         public void SizeFor_OriginalAndExact_DontDecideTheSize()
         {

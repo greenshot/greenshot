@@ -348,6 +348,11 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string SizeForScreen { get; }
 
     /// <summary>
+    /// Social media
+    /// </summary>
+    string SizeForSocialMedia { get; }
+
+    /// <summary>
     /// Large screen (4K)
     /// </summary>
     string SizeForLargeScreen { get; }
@@ -391,6 +396,26 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Square
     /// </summary>
     string SizeShapeSquare { get; }
+
+    /// <summary>
+    /// Square post (1:1)
+    /// </summary>
+    string SizeShapeSquarePost { get; }
+
+    /// <summary>
+    /// Portrait post (4:5)
+    /// </summary>
+    string SizeShapePortraitPost { get; }
+
+    /// <summary>
+    /// Story or reel (9:16)
+    /// </summary>
+    string SizeShapeStory { get; }
+
+    /// <summary>
+    /// Link preview (1.91:1)
+    /// </summary>
+    string SizeShapeLinkPreview { get; }
 
     /// <summary>
     /// Free (from the layout)

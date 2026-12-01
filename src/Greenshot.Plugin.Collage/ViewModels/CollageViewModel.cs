@@ -125,13 +125,28 @@ public sealed class CollageViewModel : ObservableObject
     private readonly IReadOnlyList<Choice<CollageSizePurpose>> _sizePurposes = new[]
     {
         new Choice<CollageSizePurpose>(CollageSizePurpose.Screen, texts => texts.SizeForScreen),
+        new Choice<CollageSizePurpose>(CollageSizePurpose.SocialMedia, texts => texts.SizeForSocialMedia),
         new Choice<CollageSizePurpose>(CollageSizePurpose.LargeScreen, texts => texts.SizeForLargeScreen),
         new Choice<CollageSizePurpose>(CollageSizePurpose.Print, texts => texts.SizeForPrint),
         new Choice<CollageSizePurpose>(CollageSizePurpose.Original, texts => texts.SizeForOriginal),
         new Choice<CollageSizePurpose>(CollageSizePurpose.Exact, texts => texts.SizeForExact),
     };
 
-    public IReadOnlyList<Choice<CollageSizeShape>> SizeShapes { get; } = new[]
+    /// <summary>
+    /// The shapes of the purpose: social media has its own formats
+    /// </summary>
+    public IReadOnlyList<Choice<CollageSizeShape>> SizeShapes => SizePurpose == CollageSizePurpose.SocialMedia ? _socialMediaShapes : _sizeShapes;
+
+    private readonly IReadOnlyList<Choice<CollageSizeShape>> _socialMediaShapes = new[]
+    {
+        new Choice<CollageSizeShape>(CollageSizeShape.Square, texts => texts.SizeShapeSquarePost),
+        new Choice<CollageSizeShape>(CollageSizeShape.Portrait, texts => texts.SizeShapePortraitPost),
+        new Choice<CollageSizeShape>(CollageSizeShape.Story, texts => texts.SizeShapeStory),
+        new Choice<CollageSizeShape>(CollageSizeShape.Landscape, texts => texts.SizeShapeLinkPreview),
+        new Choice<CollageSizeShape>(CollageSizeShape.Free, texts => texts.SizeShapeFree),
+    };
+
+    private readonly IReadOnlyList<Choice<CollageSizeShape>> _sizeShapes = new[]
     {
         new Choice<CollageSizeShape>(CollageSizeShape.Landscape, texts => texts.SizeShapeLandscape),
         new Choice<CollageSizeShape>(CollageSizeShape.Portrait, texts => texts.SizeShapePortrait),
@@ -346,6 +361,16 @@ public sealed class CollageViewModel : ObservableObject
 
             using (UndoStep())
             {
+                // Social media: most collages are posts, a story is portrait elsewhere
+                if (value == CollageSizePurpose.SocialMedia && _configuration.SizeShape != CollageSizeShape.Free)
+                {
+                    _configuration.SizeShape = CollageSizeShape.Square;
+                }
+                else if (value != CollageSizePurpose.SocialMedia && _configuration.SizeShape == CollageSizeShape.Story)
+                {
+                    _configuration.SizeShape = CollageSizeShape.Portrait;
+                }
+
                 _configuration.SizePurpose = value;
                 _configuration.OriginalSize = value == CollageSizePurpose.Original;
                 ApplySizePurpose();
@@ -405,7 +430,7 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// The purpose sets the size, the shape can be chosen
     /// </summary>
-    public bool HasSizeShape => SizePurpose is CollageSizePurpose.Screen or CollageSizePurpose.LargeScreen or CollageSizePurpose.Print;
+    public bool HasSizeShape => SizePurpose is CollageSizePurpose.Screen or CollageSizePurpose.SocialMedia or CollageSizePurpose.LargeScreen or CollageSizePurpose.Print;
 
     /// <summary>
     /// The pixels of the collage and about how large it is as a file in the format of Save as
@@ -480,6 +505,7 @@ public sealed class CollageViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(SizePurpose));
         OnPropertyChanged(nameof(SizePurposes));
+        OnPropertyChanged(nameof(SizeShapes));
         OnPropertyChanged(nameof(SizeShape));
         OnPropertyChanged(nameof(Paper));
         OnPropertyChanged(nameof(IsExactSize));
@@ -2184,7 +2210,7 @@ public sealed class CollageViewModel : ObservableObject
             purpose.UpdateName();
         }
 
-        foreach (var shape in SizeShapes)
+        foreach (var shape in _sizeShapes.Concat(_socialMediaShapes))
         {
             shape.UpdateName();
         }
