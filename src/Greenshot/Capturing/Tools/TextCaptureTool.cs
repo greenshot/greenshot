@@ -349,6 +349,7 @@ namespace Greenshot.Capturing.Tools
             _ocrParts = parts.Count;
             _ocrPartsRead = 0;
             // Created on the UI thread, so each part is added there; all of them before the await below continues (both are posted in order)
+#pragma warning disable RS0030 // R9: UI code, the text capture tool runs on the UI thread, so the reports go there
             var partRead = new Progress<IReadOnlyList<IOcrLineFeature>>(lines =>
             {
                 _ocrPartsRead++;
@@ -372,6 +373,7 @@ namespace Greenshot.Capturing.Tools
                 }
                 Host.Redraw();
             });
+#pragma warning restore RS0030
             try
             {
                 await ocrProvider.DoOcrAsync(capture.Image, parts, partRead).ConfigureAwait(true);
