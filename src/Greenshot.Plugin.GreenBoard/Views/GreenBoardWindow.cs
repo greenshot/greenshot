@@ -25,6 +25,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -1055,6 +1056,7 @@ public sealed class GreenBoardWindow : Window
             // The normal cursor over the bar, also when it is hidden while drawing
             Cursor = Cursors.Arrow
         };
+        toolbar.AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler(OnToolbarToolTipOpening));
         // The buttons handle their own clicks, every other press on the bar moves it
         toolbar.MouseLeftButtonDown += (_, e) =>
         {
@@ -1085,6 +1087,22 @@ public sealed class GreenBoardWindow : Window
             e.Handled = true;
         };
         return toolbar;
+    }
+
+    /// <summary>
+    /// The shared style shows tooltips above their control, so a large mouse pointer doesn't cover them. At the top of the monitor
+    /// there is no room above, WPF would put them below, under the pointer: then beside the control, to the left of the pointer.
+    /// </summary>
+    private void OnToolbarToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (e.Source is not FrameworkElement element)
+        {
+            return;
+        }
+        bool roomAbove = element.TranslatePoint(new Point(0, 0), _surface).Y >= 48;
+        ToolTipService.SetPlacement(element, roomAbove ? PlacementMode.Top : PlacementMode.Left);
+        ToolTipService.SetHorizontalOffset(element, roomAbove ? 0 : -2);
+        ToolTipService.SetVerticalOffset(element, roomAbove ? -2 : 0);
     }
 
     /// <summary>
