@@ -1434,6 +1434,7 @@ public sealed class GreenBoardWindow : Window
             _zoomed = true;
             _zoom = 2;
             FollowZoom(Mouse.GetPosition(_surface));
+            UpdateResolutions();
             ShowHint(_texts.ZoomStartHint);
         }
         catch (Exception)
@@ -1459,6 +1460,7 @@ public sealed class GreenBoardWindow : Window
         _zoomed = false;
         _zoom = 1;
         _zoomTransform.Matrix = Matrix.Identity;
+        UpdateResolutions();
         _frozen.Visibility = Visibility.Collapsed;
         _frozen.Source = null;
         UpdateSelectionBox();
@@ -1587,6 +1589,7 @@ public sealed class GreenBoardWindow : Window
         {
             _zoom = Math.Max(1, Math.Min(MaxZoom, _zoom * (step > 0 ? 1.25 : 1 / 1.25)));
             FollowZoom(Mouse.GetPosition(_surface));
+            UpdateResolutions();
             ShowHint(string.Format(_texts.ZoomHint, Math.Round(_zoom, 1)));
             return;
         }
@@ -1603,6 +1606,7 @@ public sealed class GreenBoardWindow : Window
             double size = Math.Max(16, Math.Min(1024, longer + step * Math.Max(4, Math.Round(longer / 8))));
             picture.Width *= size / longer;
             picture.Height *= size / longer;
+            UpdateResolution(picture);
             UpdateSelectionBox();
             return;
         }
@@ -1848,13 +1852,11 @@ public sealed class GreenBoardWindow : Window
 
     private void PlaceEmoji(Point at)
     {
-        if (!EmojiImages.TryGetValue(_emoji, out var source))
-        {
-            source = EmojiRenderer.GetBitmapSource(_emoji, EmojiRenderSize);
-            EmojiImages[_emoji] = source;
-        }
+        string emoji = _emoji;
         double size = 32 + _thickness * 6;
-        var picture = new Image { Source = source, Width = size, Height = size, Stretch = Stretch.Uniform };
+        var picture = new Image { Source = EmojiImage(emoji), Width = size, Height = size, Stretch = Stretch.Uniform, Tag = new Func<int, ImageSource>(pixels => EmojiImage(emoji, pixels)) };
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        UpdateResolution(picture);
         AutomationProperties.SetName(picture, _emoji);
         Canvas.SetLeft(picture, at.X - size / 2);
         Canvas.SetTop(picture, at.Y - size / 2);
@@ -1945,14 +1947,63 @@ public sealed class GreenBoardWindow : Window
         _stampPopup.IsOpen = true;
     }
 
-    private ImageSource StampImage(string key)
+    private ImageSource StampImage(string key, int size = StampImageSize)
     {
-        if (!_stampImages.TryGetValue(key, out var image))
+        string cacheKey = key + "|" + size;
+        if (!_stampImages.TryGetValue(cacheKey, out var image))
         {
-            image = _stamps?.CreateImage(key, StampImageSize);
-            _stampImages[key] = image;
+            image = _stamps?.CreateImage(key, size);
+            _stampImages[cacheKey] = image;
         }
         return image;
+    }
+
+    private static ImageSource EmojiImage(string emoji, int size = EmojiRenderSize)
+    {
+        string cacheKey = emoji + "|" + size;
+        if (!EmojiImages.TryGetValue(cacheKey, out var source))
+        {
+            source = EmojiRenderer.GetBitmapSource(emoji, size);
+            EmojiImages[cacheKey] = source;
+        }
+        return source;
+    }
+
+    /// <summary>
+    /// Stamps and emoji are drawn for the size they have on the screen (also zoomed, and with the DPI), not stretched: a stamp which
+    /// was made for 512 pixels is blurred when it is larger and has jagged edges when it is much smaller. The picture knows how to
+    /// draw itself again (its Tag), the sizes are powers of two, so only a few are made.
+    /// </summary>
+    private void UpdateResolution(Image picture)
+    {
+        if (picture?.Tag is not Func<int, ImageSource> render)
+        {
+            return;
+        }
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double needed = Math.Max(picture.Width, picture.Height) * Math.Max(dpi.DpiScaleX, dpi.DpiScaleY) * _zoom;
+        int size = 64;
+        while (size < needed && size < 4096)
+        {
+            size *= 2;
+        }
+        if (picture.Source is BitmapSource current && Math.Max(current.PixelWidth, current.PixelHeight) == size)
+        {
+            return;
+        }
+        var source = render(size);
+        if (source != null)
+        {
+            picture.Source = source;
+        }
+    }
+
+    private void UpdateResolutions()
+    {
+        foreach (var picture in _drawn.OfType<Image>())
+        {
+            UpdateResolution(picture);
+        }
     }
 
     private void PlaceStamp(Point at)
@@ -1964,7 +2015,10 @@ public sealed class GreenBoardWindow : Window
         // The longer side follows the thickness, the shape stays
         double longer = 64 + _thickness * 12;
         double factor = longer / Math.Max(image.PixelWidth, image.PixelHeight);
-        var picture = new Image { Source = image, Width = image.PixelWidth * factor, Height = image.PixelHeight * factor, Stretch = Stretch.Uniform };
+        string key = _stampKey;
+        var picture = new Image { Source = image, Width = image.PixelWidth * factor, Height = image.PixelHeight * factor, Stretch = Stretch.Uniform, Tag = new Func<int, ImageSource>(pixels => StampImage(key, pixels)) };
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        UpdateResolution(picture);
         Canvas.SetLeft(picture, at.X - picture.Width / 2);
         Canvas.SetTop(picture, at.Y - picture.Height / 2);
         _ink.Children.Add(picture);
