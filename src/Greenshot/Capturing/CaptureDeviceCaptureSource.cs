@@ -63,9 +63,15 @@ namespace Greenshot.Capturing
         public const string PreviewParameter = "Preview";
 
         /// <summary>
-        /// Pictures arriving earlier after the start are skipped: a camera needs a moment for its exposure
+        /// The parameter with the milliseconds after the start in which pictures are skipped (without the preview)
         /// </summary>
-        internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
+        public const string WarmUpParameter = "WarmUpMs";
+
+        /// <summary>
+        /// Pictures arriving earlier after the start are skipped: a camera needs a moment for its exposure.
+        /// A capture card can show its own logo for longer while it locks onto the signal: WarmUpMs.
+        /// </summary>
+        internal const int DefaultWarmUpMs = 500;
 
         /// <summary>
         /// How long to wait for a picture without the preview
@@ -115,7 +121,8 @@ namespace Greenshot.Capturing
             }
             else
             {
-                var taken = await TakePictureAsync(context, device, format, cancellationToken).ConfigureAwait(false);
+                int warmUpMs = Math.Max(0, Math.Min(_config?.GetParameter(WarmUpParameter, DefaultWarmUpMs) ?? DefaultWarmUpMs, 60000));
+                var taken = await TakePictureAsync(context, device, format, TimeSpan.FromMilliseconds(warmUpMs), cancellationToken).ConfigureAwait(false);
                 if (taken.Picture == null)
                 {
                     return null;
@@ -135,7 +142,7 @@ namespace Greenshot.Capturing
         /// <summary>
         /// Start the device, wait for a picture which isn't black, the source is disposed by the caller
         /// </summary>
-        private static async Task<(Bitmap Picture, CaptureDeviceSource Source)> TakePictureAsync(CaptureFlowContext context, string device, string format, CancellationToken cancellationToken)
+        private static async Task<(Bitmap Picture, CaptureDeviceSource Source)> TakePictureAsync(CaptureFlowContext context, string device, string format, TimeSpan warmUp, CancellationToken cancellationToken)
         {
             CaptureDeviceSource source;
             try
@@ -151,7 +158,7 @@ namespace Greenshot.Capturing
             Bitmap picture = null;
             try
             {
-                picture = await source.WaitForPictureAsync(Settle, PictureTimeout, cancellationToken).ConfigureAwait(false);
+                picture = await source.WaitForPictureAsync(warmUp, warmUp + PictureTimeout, cancellationToken).ConfigureAwait(false);
             }
             finally
             {

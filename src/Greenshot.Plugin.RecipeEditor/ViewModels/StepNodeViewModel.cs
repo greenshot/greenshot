@@ -2252,6 +2252,13 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
             set { SetParamOrRemoveIfEmpty("DeviceFormat", value); OnPropertyChanged(nameof(CaptureDeviceFormat)); }
         }
 
+        /// <summary>Milliseconds after the start in which pictures are skipped (SourceType CaptureDevice, without the preview); empty: 500.</summary>
+        public string CaptureDeviceWarmUpMs
+        {
+            get => GetParam("WarmUpMs", "");
+            set { SetNumberParam("WarmUpMs", value); OnPropertyChanged(nameof(CaptureDeviceWarmUpMs)); }
+        }
+
         /// <summary>Show the live picture first (SourceType CaptureDevice, only when the user started the recipe).</summary>
         public bool CaptureDevicePreview
         {
@@ -4194,6 +4201,7 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
             OnPropertyChanged(nameof(CaptureDeviceName));
             OnPropertyChanged(nameof(CaptureDeviceFormat));
             OnPropertyChanged(nameof(CaptureDevicePreview));
+            OnPropertyChanged(nameof(CaptureDeviceWarmUpMs));
             OnPropertyChanged(nameof(WindowMatchCase));
             OnPropertyChanged(nameof(ExternalCommandCommand));
             OnPropertyChanged(nameof(PlaySound));

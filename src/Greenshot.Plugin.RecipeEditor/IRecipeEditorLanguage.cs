@@ -602,6 +602,11 @@ namespace Greenshot.Plugin.RecipeEditor
         string SourceCaptureDevicePreview { get; }
 
         /// <summary>
+        /// Skip pictures after the start (ms, without preview): camera exposure, the logo of a capture card
+        /// </summary>
+        string SourceCaptureDeviceWarmUp { get; }
+
+        /// <summary>
         /// Window Title Pattern (Regex)
         /// </summary>
         string WindowTitlePattern { get; }

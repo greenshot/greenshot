@@ -225,8 +225,9 @@ A `Source` with `SourceType` `CaptureDevice` takes the picture of a camera, an H
 (see [capture-device.md](capture-device.md)). `Device` is its name or device id (not set: the one chosen last in the
 preview, else the first), `DeviceFormat` the format like `1920x1080@60` (not set: the largest picture with at least 25
 frames per second). With `Preview` `true` and the recipe started by hand, a window shows the live picture and the user
-captures at the right moment; otherwise, also unattended, the first picture which isn't black is taken (a camera gets half
-a second for its exposure), and the recipe fails after 10 seconds without one.
+captures at the right moment; otherwise, also unattended, the first picture which isn't black is taken, and the recipe
+fails after 10 seconds without one. Pictures in the first `WarmUpMs` milliseconds after the start (default 500) are skipped:
+the exposure of a camera, or the logo some capture cards show while they lock onto the signal.
 
 ### Waiting before the capture (`Delay` step)
 

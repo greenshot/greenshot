@@ -112,6 +112,24 @@ namespace Greenshot.Tests.Capturing
             Assert.Null(CaptureDeviceFormat.Choose(null));
         }
 
+        [Theory]
+        [InlineData("RGB24")]
+        [InlineData("RGB32")]
+        [InlineData("ARGB32")]
+        public void IsUsable_RgbFormats_AreLeftOut(string subtype)
+        {
+            // Sent bottom-up (negative stride), SoftwareBitmap can't read them
+            Assert.False(new CaptureDeviceFormat(1920, 1080, 60, subtype).IsUsable);
+        }
+
+        [Fact]
+        public void Choose_VirtualCamera_TakesYuvInsteadOfArgb()
+        {
+            var formats = new[] { new CaptureDeviceFormat(1920, 1080, 60, "ARGB32"), new CaptureDeviceFormat(1920, 1080, 60, "NV12"), new CaptureDeviceFormat(1920, 1080, 60, "YUY2") };
+
+            Assert.NotEqual("ARGB32", CaptureDeviceFormat.Choose(formats, "1920x1080@60").Subtype);
+        }
+
         [Fact]
         public void Choose_OnlySlowFormats_TakesTheLargest()
         {

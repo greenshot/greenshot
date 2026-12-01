@@ -32,11 +32,14 @@ namespace Greenshot.Base.Capturing
     public sealed class CaptureDeviceFormat
     {
         /// <summary>
-        /// Formats the device sends uncompressed: the frame reader converts them to BGRA without decoding
+        /// Formats the device sends uncompressed: the frame reader converts them to BGRA without decoding.
+        /// RGB formats (RGB24, RGB32, ARGB32) are left out: devices send them bottom-up (a negative stride, like a DIB), which
+        /// SoftwareBitmap can't read ("Negative stride not supported", seen with the Elgato Virtual Camera). Every device
+        /// which offers RGB offers a YUV format too.
         /// </summary>
         private static readonly HashSet<string> Uncompressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "NV12", "YUY2", "UYVY", "YV12", "I420", "IYUV", "RGB24", "RGB32", "ARGB32", "BGRA8"
+            "NV12", "YUY2", "UYVY", "YV12", "I420", "IYUV"
         };
 
         /// <summary>
@@ -75,8 +78,8 @@ namespace Greenshot.Base.Capturing
         public string FrameRateText => Math.Round(FrameRate, 2).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
-        /// Greenshot can show and capture it: 8-bit uncompressed or MJPEG. 10-bit (P010) and video codecs (H264, HEVC) are left out,
-        /// the converter of Windows would cut the 10-bit values or can't decode the codec.
+        /// Greenshot can show and capture it: 8-bit YUV or MJPEG. 10-bit (P010) and video codecs (H264, HEVC) are left out,
+        /// the converter of Windows would cut the 10-bit values or can't decode the codec; RGB see <see cref="Uncompressed"/>.
         /// </summary>
         public bool IsUsable => Width > 0 && Height > 0 && (Uncompressed.Contains(Subtype) || Decodable.Contains(Subtype));
 

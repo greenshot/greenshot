@@ -63,6 +63,7 @@ namespace Greenshot.Base.Capturing
         private int _frameCount;
         private bool _closed;
         private bool _disposed;
+        private bool _copyFailureLogged;
 
         private CaptureDeviceSource(CaptureDeviceInfo device)
         {
@@ -371,11 +372,17 @@ namespace Greenshot.Base.Capturing
                 _context.CopyResource(_sharedTexture, _uploadTexture);
                 SharedFrameInterop.Flush(_context);
                 _hasFrame = true;
+                _copyFailureLogged = false;
                 return true;
             }
             catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
             {
-                Log.Warn($"Copying a frame of the capture device '{Device.Name}' failed: {ex.Message}");
+                // Once until a frame works again: a format which can't be read fails for every frame
+                if (!_copyFailureLogged)
+                {
+                    _copyFailureLogged = true;
+                    Log.Warn($"Copying a frame of the capture device '{Device.Name}' ({Format} {Format?.Subtype}) failed: {ex.Message}");
+                }
                 return false;
             }
             finally

@@ -343,6 +343,11 @@
               "type": "string",
               "description": "Used by 'Source' step (SourceType CaptureDevice): the format as WIDTHxHEIGHT or WIDTHxHEIGHT@FPS, e.g. '1920x1080@60'. Not set: the largest picture with at least 25 frames per second. Ignored when another program uses the device."
             },
+            "WarmUpMs": {
+              "anyOf": [ { "type": "integer", "minimum": 0, "maximum": 60000 }, { "type": "string", "pattern": "\\$\\{" } ],
+              "default": 500,
+              "description": "Used by 'Source' step (SourceType CaptureDevice, without the preview): milliseconds after the device started in which its pictures are skipped, for the exposure of a camera or the logo a capture card shows while it locks onto the signal."
+            },
             "Preview": {
               "anyOf": [ { "type": "boolean" }, { "type": "string", "pattern": "\\$\\{" } ],
               "default": false,

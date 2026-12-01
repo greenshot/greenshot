@@ -23,7 +23,9 @@ format and the countdown for the next time.
 
 Without a choice Greenshot takes the largest picture with at least 25 frames per second, uncompressed when the device
 offers it (no compression artifacts), e.g. 3840 x 2160 at 30 for a 4K capture card. Smaller formats with more frames per
-second make a smoother preview. Greenshot uses 8-bit formats only: a 10-bit (HDR) format of a capture card isn't offered.
+second make a smoother preview. Greenshot uses 8-bit YUV formats and MJPEG: a 10-bit (HDR) format of a capture card isn't offered, and neither are RGB
+formats (devices send them upside down in memory, Windows can't convert that; every device which offers RGB also offers
+YUV).
 
 ## When another program uses the device
 
@@ -38,6 +40,9 @@ Greenshot gets only what the capture card sends to the PC:
 - **No signal**: without a source, or when the source is off, a card sends black or its own "no signal" picture. The
   window shows that picture. A recipe without the preview waits up to 10 seconds for a picture which isn't black, then
   fails with *No picture from ...*.
+- **The logo of the card**: some cards (e.g. the UGREEN CM700) show their own logo for a moment after they start or after
+  the format changed, while they lock onto the signal. In the preview, wait until your source shows. A recipe without the
+  preview would take the logo: set `WarmUpMs` to a bit more than the logo is shown.
 - **Copy protection (HDCP)**: whether protected content (streaming apps, Blu-ray) comes through depends on the card. Most
   cards send black for it. Some sources (game consoles) can switch HDCP off in their settings.
 - **HDR**: the card converts HDR input to a normal (SDR) picture, or sends a 10-bit format which Greenshot doesn't use.
@@ -54,7 +59,8 @@ Greenshot gets only what the capture card sends to the PC:
 ## In recipes
 
 The `Source` step with `SourceType` `CaptureDevice`, see [capture-recipes.md](capture-recipes.md#built-in-recipes-and-the-tray-menu). Its parameters
-are `Device` (name or device id), `DeviceFormat` (e.g. `1920x1080@60`) and `Preview`. Without `Preview`, or when the recipe
+are `Device` (name or device id), `DeviceFormat` (e.g. `1920x1080@60`), `Preview` and `WarmUpMs` (pictures in the
+first milliseconds after the start are skipped, default 500). Without `Preview`, or when the recipe
 runs unattended, Greenshot takes the first picture which isn't black, so a recipe never waits for a click.
 
 ```json
