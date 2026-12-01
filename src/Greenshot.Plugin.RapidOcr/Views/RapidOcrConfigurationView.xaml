@@ -11,6 +11,11 @@
     </UserControl.Resources>
 
     <StackPanel Margin="8">
+        <TextBlock Text="{wpf:Text RapidOcr.Models}" Margin="0,0,0,6"/>
+        <RadioButton x:Name="AccurateButton" GroupName="Models" Content="{wpf:Text RapidOcr.ModelsAccurate}"
+                     Style="{StaticResource DefaultRadioButtonStyle}" Margin="0,0,0,6"/>
+        <RadioButton x:Name="FastButton" GroupName="Models" Content="{wpf:Text RapidOcr.ModelsFast}"
+                     Style="{StaticResource DefaultRadioButtonStyle}" Margin="0,0,0,12"/>
         <CheckBox IsChecked="{Binding KeepModelsLoaded}"
                   Content="{wpf:Text RapidOcr.KeepModelsLoaded}"/>
     </StackPanel>

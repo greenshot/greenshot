@@ -91,53 +91,90 @@ internal sealed class RapidOcrFiles
 {
     internal const string OnnxRuntimeVersion = "1.31.1";
     private const string OnnxRuntimeZip = "https://github.com/microsoft/onnxruntime/releases/download/v" + OnnxRuntimeVersion + "/onnxruntime-win-x64-" + OnnxRuntimeVersion + ".zip";
-    // Unchanged copies of the models RapidOCR 3.10 publishes (PP-OCRv6 small, Apache 2.0), with their licenses next to them
+    // The models RapidOCR 3.10 publishes (PP-OCRv6, Apache 2.0) and the detection model quantized to 8 bit by Greenshot (same text,
+    // about 2.5 times faster), with their licenses next to them
     internal const string ModelHost = "github.com/greenshot/greenshot";
     private const string ModelBase = "https://" + ModelHost + "/releases/download/rapidocr-models-1/";
 
     internal const string OnnxRuntimeFile = "onnxruntime.dll";
-    internal const string DetectionFile = "PP-OCRv6_det_small.onnx";
-    internal const string RecognitionFile = "PP-OCRv6_rec_small.onnx";
+    internal const string DetectionFile = "PP-OCRv6_det_small_int8.onnx";
+    internal const string AccurateRecognitionFile = "PP-OCRv6_rec_small.onnx";
+    internal const string FastRecognitionFile = "PP-OCRv6_rec_tiny.onnx";
 
     /// <summary>
-    /// Everything which is downloaded, with the expected size and SHA-256
+    /// What was downloaded before and isn't used anymore: removed after a download
     /// </summary>
-    internal static readonly IReadOnlyList<RapidOcrFile> All = new[]
+    private static readonly string[] Unused = { "PP-OCRv6_det_small.onnx" };
+
+    /// <summary>
+    /// What every choice of model needs
+    /// </summary>
+    private static readonly RapidOcrFile[] Common =
     {
-        new RapidOcrFile(OnnxRuntimeFile, OnnxRuntimeZip, $"onnxruntime-win-x64-{OnnxRuntimeVersion}/lib/onnxruntime.dll", 17253728, 6178062,
+        new(OnnxRuntimeFile, OnnxRuntimeZip, $"onnxruntime-win-x64-{OnnxRuntimeVersion}/lib/onnxruntime.dll", 17253728, 6178062,
             "cb2fa518b18356617f6f9f460c012501da2819ec7e5c1d80bd8f5de20492db0c"),
-        new RapidOcrFile("onnxruntime-LICENSE.txt", OnnxRuntimeZip, $"onnxruntime-win-x64-{OnnxRuntimeVersion}/LICENSE", 1094, 637,
+        new("onnxruntime-LICENSE.txt", OnnxRuntimeZip, $"onnxruntime-win-x64-{OnnxRuntimeVersion}/LICENSE", 1094, 637,
             "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"),
         // The notices of the libraries built into onnxruntime.dll, they go with it
-        new RapidOcrFile("onnxruntime-ThirdPartyNotices.txt", OnnxRuntimeZip, $"onnxruntime-win-x64-{OnnxRuntimeVersion}/ThirdPartyNotices.txt", 344457, 32416,
+        new("onnxruntime-ThirdPartyNotices.txt", OnnxRuntimeZip, $"onnxruntime-win-x64-{OnnxRuntimeVersion}/ThirdPartyNotices.txt", 344457, 32416,
             "c53a76501ef60db6f865f20599f220761201ac4057683acefdab37d861b86622"),
-        new RapidOcrFile(DetectionFile, ModelBase + DetectionFile, null, 9929594, 9929594,
-            "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"),
-        new RapidOcrFile(RecognitionFile, ModelBase + RecognitionFile, null, 21234383, 21234383,
-            "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"),
+        new(DetectionFile, ModelBase + DetectionFile, null, 2850029, 2850029,
+            "ef1cc35437cd3038a6909da6b37a6813f9ac513ce1d42b6c9466e3b9e8684239"),
     };
 
-    public RapidOcrFiles(string directory)
+    private static readonly RapidOcrFile AccurateRecognition = new(AccurateRecognitionFile, ModelBase + AccurateRecognitionFile, null, 21234383, 21234383,
+        "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884");
+
+    private static readonly RapidOcrFile FastRecognition = new(FastRecognitionFile, ModelBase + FastRecognitionFile, null, FastRecognitionSize, FastRecognitionSize,
+        "e16e242de5937ad92609223f19bc2aff3727ee40b095f996907c24749bad251b");
+
+    // TODO before merge: the size of PP-OCRv6_rec_tiny.onnx (RapidOCR 3.10), measured on Windows
+    private const long FastRecognitionSize = 0;
+
+    /// <summary>
+    /// Every file of every choice of model
+    /// </summary>
+    internal static readonly IReadOnlyList<RapidOcrFile> All = Common.Concat(new[] { AccurateRecognition, FastRecognition }).ToList();
+
+    private readonly Func<RapidOcrModels> _models;
+
+    /// <param name="directory">the folder of the files</param>
+    /// <param name="models">the chosen models, read each time; null: Accurate</param>
+    public RapidOcrFiles(string directory, Func<RapidOcrModels> models = null)
     {
         Directory = directory;
+        _models = models;
     }
 
     /// <summary>The folder of the files</summary>
     public string Directory { get; }
 
-    /// <summary>What is downloaded when nothing is there yet, in MB</summary>
-    public static double DownloadMegabytes => All.Sum(file => file.TransferSize) / 1024.0 / 1024.0;
+    /// <summary>The models chosen now</summary>
+    public RapidOcrModels Models => _models?.Invoke() ?? RapidOcrModels.Accurate;
+
+    /// <summary>The recognition model of the chosen models</summary>
+    public string RecognitionFile => RecognitionOf(Models).Name;
+
+    /// <summary>The files the chosen models need</summary>
+    public IReadOnlyList<RapidOcrFile> Needed => Common.Concat(new[] { RecognitionOf(Models) }).ToList();
+
+    private static RapidOcrFile RecognitionOf(RapidOcrModels models) => models == RapidOcrModels.Fast ? FastRecognition : AccurateRecognition;
+
+    /// <summary>What a download transfers now, in MB: the needed files which are missing or have another size (no hash, it runs on the UI thread)</summary>
+    public double DownloadMegabytes => Needed.Where(file => !HasSize(file)).Sum(file => file.TransferSize) / 1024.0 / 1024.0;
 
     public string PathOf(string name) => Path.Combine(Directory, name);
 
     /// <summary>
     /// All files are there with the right size (the hash is checked when they are loaded)
     /// </summary>
-    public bool AreComplete => All.All(file =>
+    public bool AreComplete => Needed.All(HasSize);
+
+    private bool HasSize(RapidOcrFile file)
     {
         var info = new FileInfo(PathOf(file.Name));
         return info.Exists && info.Length == file.Size;
-    });
+    }
 
     /// <summary>
     /// The file is the expected one: its SHA-256
@@ -164,7 +201,7 @@ internal sealed class RapidOcrFiles
     public async Task DownloadAsync(HttpService http, IProgress<DownloadProgress> progress, CancellationToken cancellationToken)
     {
         System.IO.Directory.CreateDirectory(Directory);
-        var missing = All.Where(file => !IsValid(file)).ToList();
+        var missing = Needed.Where(file => !IsValid(file)).ToList();
         long total = missing.Sum(file => file.TransferSize);
         long done = 0;
         foreach (var file in missing)
@@ -205,7 +242,30 @@ internal sealed class RapidOcrFiles
             }
         }
 
+        RemoveUnused();
         progress?.Report(new DownloadProgress(null, total, total));
+    }
+
+    /// <summary>
+    /// Files of earlier versions which no choice of model uses anymore; a file which can't be removed now stays until the next download
+    /// </summary>
+    private void RemoveUnused()
+    {
+        foreach (string name in Unused)
+        {
+            try
+            {
+                File.Delete(PathOf(name));
+            }
+            catch (IOException)
+            {
+                // In use or locked, tried again after the next download
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Read only, tried again after the next download
+            }
+        }
     }
 
     /// <summary>

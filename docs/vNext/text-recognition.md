@@ -123,7 +123,7 @@ one line per text line. It uses the text the capture already has, else it runs O
 
 | | Windows OCR (default) | RapidOCR (PaddleOCR models) |
 |---|---|---|
-| Comes with | Windows 10 and 11 | the RapidOCR plugin; about 35 MB are downloaded once, when you choose it |
+| Comes with | Windows 10 and 11 | the RapidOCR plugin; about 30 MB (13 MB with the *Fast* model) are downloaded once, when you choose it |
 | Languages | the OCR languages installed in Windows, one at a time (*Language of the text*) | many languages with one model, no choice needed |
 | Good at | normal screen text, fast | small and underlined text: links, e-mail addresses |
 | Rotated text | yes, one angle per capture | yes, per line |
@@ -144,6 +144,7 @@ Without a recognition language no lines are found.
 |---|---|---|
 | Capture tab, *Text recognition (OCR)* | *Recognized by* (`[Win10] OcrEngine`) | Windows OCR (empty, the default) or RapidOCR. |
 | Capture tab, *Text recognition (OCR)* | *Language of the text* (`[Win10] OcrLanguage`) | The Windows OCR language; not shown for RapidOCR. |
+| RapidOCR plugin settings | *Text recognition model* (`[RapidOcr] Models`) | *Accurate* (default, PP-OCRv6 small) or *Fast* (PP-OCRv6 tiny): about 3 times faster, sometimes loses a space between words or reads an icon as a character. The other model is downloaded at the next OCR. |
 | RapidOCR plugin settings | *Keep the models loaded between recognitions* (`[RapidOcr] KeepModelsLoaded`) | Faster OCR for people who read a lot of text, about 80 MB more memory. |
 | Output tab, *Details in saved images* | *Recognized text, when OCR already ran (private)* | Writes the text into saved images, so they can be found by it. |
 | greenshot.ini, `[Core]` | `ReadApplicationText` (default `True`) | `False` uses only OCR, e.g. to find out where a wrong text comes from. |
@@ -193,7 +194,7 @@ remote desktops (Citrix, Remote Desktop, Horizon, Hyper-V, VNC only show pixels 
 
 ## Details: RapidOCR
 
-The plugin `Greenshot.Plugin.RapidOcr` adds a second OCR engine next to Windows OCR: the PaddleOCR models (PP-OCRv6 small) on
+The plugin `Greenshot.Plugin.RapidOcr` adds a second OCR engine next to Windows OCR: the PaddleOCR models (PP-OCRv6) on
 ONNX Runtime, run the way [RapidOCR](https://github.com/RapidAI/RapidOCR) runs them. It reads small and underlined screen text
 (links, e-mail addresses) much better than Windows OCR, and many languages with one model.
 
@@ -201,15 +202,19 @@ It is chosen in the settings, see [choosing the OCR engine](#choosing-the-ocr-en
 
 ### The download
 
-Nothing large is installed. When RapidOCR is chosen the first time, a download window asks before it downloads about 35 MB:
+Nothing large is installed. When RapidOCR is chosen the first time, a download window asks before it downloads about 30 MB (13 MB with the *Fast* model):
 
 | File | From | Size |
 |---|---|---|
 | `onnxruntime.dll` 1.31.1 (MIT) | Microsoft's release `onnxruntime-win-x64-1.31.1.zip` on github.com/microsoft/onnxruntime; only this file is read out of the zip with range requests | 6 MB transferred, 17 MB on disk |
 | `onnxruntime-LICENSE.txt` | the same zip | 1 KB |
 | `onnxruntime-ThirdPartyNotices.txt` | the same zip: the notices of the libraries built into onnxruntime.dll | 32 KB transferred, 340 KB on disk |
-| `PP-OCRv6_det_small.onnx` (Apache 2.0) | the Greenshot release `rapidocr-models-1` on github.com/greenshot/greenshot: unchanged copies of the RapidOCR model files, with their licenses | 10 MB |
-| `PP-OCRv6_rec_small.onnx` (Apache 2.0) | the Greenshot release `rapidocr-models-1` on github.com/greenshot/greenshot: unchanged copies of the RapidOCR model files, with their licenses | 21 MB |
+| `PP-OCRv6_det_small_int8.onnx` (Apache 2.0) | the Greenshot release `rapidocr-models-1` on github.com/greenshot/greenshot: RapidOCR's detection model quantized to 8 bit by Greenshot (see [models](#the-models)) | 3 MB |
+| `PP-OCRv6_rec_small.onnx` (Apache 2.0), *Accurate* | the same release: an unchanged copy of the RapidOCR model file, with its licenses | 21 MB |
+| `PP-OCRv6_rec_tiny.onnx` (Apache 2.0), *Fast* | the same release: an unchanged copy of the RapidOCR model file | 4.5 MB |
+
+Only the recognition model of the chosen *Text recognition model* is downloaded; choosing the other one downloads it at the next OCR
+(the window asks first). The detection model of earlier versions (`PP-OCRv6_det_small.onnx`) is removed after a download.
 
 - The files go to the folder `RapidOCR` next to greenshot.ini (so the portable Greenshot keeps them next to itself). The uninstaller
   removes the folder.
@@ -222,6 +227,30 @@ Nothing large is installed. When RapidOCR is chosen the first time, a download w
   Closing the window with its title bar does the same. When the window stays open it shows the result itself, without a notification.
 - Until the download is done, and when it fails, is cancelled or declined, Windows OCR recognizes the text; the setting goes back
   to the engine chosen before (unless another one was chosen meanwhile).
+
+### The models
+
+The time of an OCR is in two models: the detection finds the text lines, the recognition reads each line. Measured on a
+2560x1440 screen with 88 lines (i5-13600K, 6 threads, batches of 6), against the same text read by the PP-OCRv6 small models:
+
+| Detection + recognition | Detection | Recognition | Total | Text |
+|---|---|---|---|---|
+| small + small | 634 ms | 1140 ms | 1.77 s | |
+| 8-bit small + small (*Accurate*) | 266 ms | 1120 ms | 1.39 s | the same text, boxes about 1.5 px apart |
+| 8-bit small + tiny (*Fast*) | about 270 ms | 327 ms | 0.60 s | spaces lost in 3 of 88 lines (`91207Lauf`), a logo read as `国` |
+| tiny + tiny | 184 ms | about 330 ms | | loses the `•` at the start of lines, `https:/` in URLs |
+
+- The 8-bit detection model reads the same text in a third of the time, so both choices use it. Greenshot made it with ONNX
+  Runtime's static quantization (opset 13, QDQ, 8-bit activations and per-channel weights), calibrated on 20 screenshots.
+- 8-bit recognition models didn't work: only 14% (dynamic) and 21% (static) of the characters were the same as the full model's,
+  and quantizing only the matrix multiplications was not faster.
+- The tiny detection model cuts lines too late (lost bullets) and, with tiny recognition, broke URLs. Tiny recognition also broke
+  URLs when the detection ran on a strongly shrunk image (four screens in a row at 0.54 of their size: 44 of 80 URLs); per screen
+  (0.78) none of 80. So *Fast* is meant for the text mode and captures of one screen.
+- PP-OCRv5's latin and English recognition models (about 800 characters instead of 18,700) took twice as long as PP-OCRv6 small;
+  the size of the character list only changes the decoding (about 40 ms). PP-OCRv6 has no models per language.
+- DirectML on a Radeon RX 9070 XT read the screen in 0.55-0.6 s with the small models, but it needs another 18.5 MB download,
+  compiles the models per image size and is only maintained by Microsoft; not used.
 
 ### How it reads
 
@@ -300,7 +329,7 @@ All parts may be used and passed on with Greenshot (GPL version 3 or later), als
 | Part | License | Copyright |
 |---|---|---|
 | The steps of RapidOCR, ported to C# (`RapidOcrPipeline`, `TextBoxFinder`, `TextModels`) | Apache 2.0 | RapidOCR Authors |
-| PP-OCRv6 small models, as RapidOCR converts them to ONNX | Apache 2.0 | Baidu / PaddleOCR rights holders |
+| PP-OCRv6 small and tiny models, as RapidOCR converts them to ONNX (the detection model quantized by Greenshot) | Apache 2.0 | Baidu / PaddleOCR rights holders |
 | ONNX Runtime (`Microsoft.ML.OnnxRuntime.dll`, the downloaded `onnxruntime.dll`) | MIT | Microsoft |
 
 What these licenses ask, and how the plug-in does it:
@@ -309,7 +338,8 @@ What these licenses ask, and how the plug-in does it:
   RapidOCR, RapidOCR's `MODEL_LICENSES.md` and the MIT license of ONNX Runtime; the download adds the license and the third-party
   notices of `onnxruntime.dll` next to it.
 - Changed files say so: the three ported files have a header with the copyright of the RapidOCR Authors and what Greenshot changed.
-- The models are used unchanged (fixed SHA-256, the same as in RapidOCR's `MODEL_LICENSES.md`). When Greenshot hosts them itself
-  (a Greenshot release), the Apache license and `MODEL_LICENSES.md` are uploaded next to them.
+- The recognition models are used unchanged (fixed SHA-256, the same as in RapidOCR's `MODEL_LICENSES.md`). The 8-bit detection
+  model is a changed copy: `NOTICE.txt` says what Greenshot changed. Greenshot hosts them itself (a Greenshot release), with the
+  Apache license and `MODEL_LICENSES.md` uploaded next to them.
 - The names RapidOCR, PaddleOCR and ONNX Runtime only say where the parts come from; nothing may suggest that their owners endorse
   Greenshot.

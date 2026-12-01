@@ -68,6 +68,11 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
     /// <param name="download">downloads the files, reporting the progress</param>
     /// <param name="notify">shows a notification, used when the window was closed before the download ended</param>
     /// <param name="cancellationToken">cancels the download from outside</param>
+    /// <summary>
+    /// What the download transfers, shown until the first progress report
+    /// </summary>
+    public double DownloadMegabytes { get; set; }
+
     public RapidOcrDownloadViewModel(IRapidOcrLanguage language, string question, string declineText, Func<IProgress<DownloadProgress>, CancellationToken, Task> download,
         Action<NotificationKind, string> notify, CancellationToken cancellationToken)
     {
@@ -181,7 +186,7 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
     {
         if (!IsAsking) return;
         Stage = DownloadStage.Downloading;
-        ProgressText = string.Format(_language.DownloadProgress, 0.0, RapidOcrFiles.DownloadMegabytes);
+        ProgressText = string.Format(_language.DownloadProgress, 0.0, DownloadMegabytes);
 #pragma warning disable RS0030 // R9: UI code, DownloadAsync starts with the click in the window, so the reports go to the UI thread
         var progress = new Progress<DownloadProgress>(OnProgress);
 #pragma warning restore RS0030
