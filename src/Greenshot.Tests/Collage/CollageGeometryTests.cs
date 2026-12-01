@@ -298,6 +298,28 @@ namespace Greenshot.Tests.Collage
             var right = CollageFrame.Default(1, 2, 1200, 800).ToRect(1, area);
             Assert.True(left.X + left.Width > right.X, $"{left} and {right} don't overlap");
         }
+        [Theory]
+        [InlineData(3, 0.75)]
+        [InlineData(5, 0.5625)]
+        [InlineData(7, 1.5)]
+        public void DefaultFrames_WithTheImageRatio_StayInTheArea_AlsoTilted(int count, double ratio)
+        {
+            var area = new Int32Rect(0, 0, 1888, 1048);
+            for (int i = 0; i < count; i++)
+            {
+                var frame = CollageFrame.Default(i, count, area.Width, area.Height, ratio);
+                var rect = frame.ToRect(ratio, area);
+                double radians = frame.Angle * System.Math.PI / 180;
+                double cos = System.Math.Abs(System.Math.Cos(radians)), sin = System.Math.Abs(System.Math.Sin(radians));
+                double halfWidth = (rect.Width * cos + rect.Height * sin) / 2, halfHeight = (rect.Width * sin + rect.Height * cos) / 2;
+                double centerX = rect.X + rect.Width / 2d, centerY = rect.Y + rect.Height / 2d;
+                Assert.InRange(centerY - halfHeight, -1.5, area.Height);
+                Assert.InRange(centerY + halfHeight, 0, area.Height + 1.5);
+                Assert.InRange(centerX - halfWidth, -1.5, area.Width);
+                Assert.InRange(centerX + halfWidth, 0, area.Width + 1.5);
+            }
+        }
+
             [Theory]
         [InlineData(CollageShape.Heart, 60)]
         [InlineData(CollageShape.Heart, 8)]

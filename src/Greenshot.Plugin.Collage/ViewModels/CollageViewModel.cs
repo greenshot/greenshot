@@ -1764,7 +1764,7 @@ public sealed class CollageViewModel : ObservableObject
         var ratios = ImageRatios();
         foreach (var cell in Cells)
         {
-            var frame = FrameAt(cell.Index) ?? CollageFrame.Default(cell.Index, Cells.Count, area.Width, area.Height);
+            var frame = FrameAt(cell.Index) ?? CollageFrame.Default(cell.Index, Cells.Count, area.Width, area.Height, ratios[cell.Index]);
             cell.Arrange(frame.ToRect(ratios[cell.Index], area), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, frame, Font, CaptionSize);
         }
     }
@@ -1845,6 +1845,7 @@ public sealed class CollageViewModel : ObservableObject
         RecordUndo();
         // The frames which weren't moved yet are kept where they are shown
         var area = FreeformArea();
+        var ratios = ImageRatios();
         for (int i = 0; i < Cells.Count; i++)
         {
             while (_frames.Count <= i)
@@ -1852,7 +1853,7 @@ public sealed class CollageViewModel : ObservableObject
                 _frames.Add(null);
             }
 
-            _frames[i] ??= CollageFrame.Default(i, Cells.Count, area.Width, area.Height);
+            _frames[i] ??= CollageFrame.Default(i, Cells.Count, area.Width, area.Height, ratios[i]);
         }
 
         MoveItem(_placements, cell.Index, target);
@@ -1903,7 +1904,7 @@ public sealed class CollageViewModel : ObservableObject
             ? CollageSmartLayout.Calculate(ratios, area.Width, area.Height, 0, Spacing)
             : CollageGeometry.Calculate(CollageLayouts.Get(layoutId, Cells.Count), area.Width, area.Height, 0, Spacing);
         RecordUndo();
-        var frames = CollageFrame.All(_frames, Cells.Count, area.Width, area.Height);
+        var frames = CollageFrame.All(_frames, Cells.Count, area.Width, area.Height, ratios);
         _frames.Clear();
         for (int i = 0; i < Cells.Count; i++)
         {

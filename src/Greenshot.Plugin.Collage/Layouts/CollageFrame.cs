@@ -162,7 +162,9 @@ public readonly struct CollageFrame : IEquatable<CollageFrame>
     /// <param name="count">number of images</param>
     /// <param name="areaWidth">width of the area of the images in pixels</param>
     /// <param name="areaHeight">height of the area of the images in pixels</param>
-    public static CollageFrame Default(int index, int count, int areaWidth, int areaHeight)
+    /// <param name="ratio">width / height of the image (turned): the outer rows and columns are moved in so the tilted image stays in the
+    /// area, a tall image in the top row would stick out over the edge otherwise; NaN when it isn't known</param>
+    public static CollageFrame Default(int index, int count, int areaWidth, int areaHeight, double ratio = double.NaN)
     {
         count = Math.Max(1, count);
         index = Math.Max(0, Math.Min(index, count - 1));
@@ -178,18 +180,37 @@ public readonly struct CollageFrame : IEquatable<CollageFrame>
         double cellShorter = Math.Min(1d / columns * aspect, 1d / rows);
         double shorterSide = Math.Min(aspect, 1);
         double size = count == 1 ? 0.8 : 1.15 * cellShorter / shorterSide;
-        return new CollageFrame(centerX, centerY, size, count == 1 ? 0 : Tilts[index % Tilts.Length]);
+        double angle = count == 1 ? 0 : Tilts[index % Tilts.Length];
+        if (ratio > 0 && areaWidth > 0 && areaHeight > 0)
+        {
+            // The box around the tilted image, in pixels of the area
+            double longer = size * Math.Min(areaWidth, areaHeight);
+            double width = ratio >= 1 ? longer : longer * ratio;
+            double height = ratio >= 1 ? longer / ratio : longer;
+            double radians = angle * Math.PI / 180;
+            double cos = Math.Abs(Math.Cos(radians)), sin = Math.Abs(Math.Sin(radians));
+            centerX = Inside(centerX, (width * cos + height * sin) / 2 / areaWidth);
+            centerY = Inside(centerY, (width * sin + height * cos) / 2 / areaHeight);
+        }
+
+        return new CollageFrame(centerX, centerY, size, angle);
     }
+
+    /// <summary>
+    /// The center moved so half the size on both sides stays in 0 to 1; an image larger than the area stays centered
+    /// </summary>
+    private static double Inside(double center, double half) => half >= 0.5 ? 0.5 : Math.Max(half, Math.Min(1 - half, center));
 
     /// <summary>
     /// The frames of all images, the moved ones as they are
     /// </summary>
-    public static IReadOnlyList<CollageFrame> All(IReadOnlyList<CollageFrame?> frames, int count, int areaWidth, int areaHeight)
+    /// <param name="ratios">width / height of the images (turned), see <see cref="Default"/>; null when they aren't known</param>
+    public static IReadOnlyList<CollageFrame> All(IReadOnlyList<CollageFrame?> frames, int count, int areaWidth, int areaHeight, IReadOnlyList<double> ratios = null)
     {
         var result = new CollageFrame[count];
         for (int i = 0; i < count; i++)
         {
-            result[i] = (i < frames.Count ? frames[i] : null) ?? Default(i, count, areaWidth, areaHeight);
+            result[i] = (i < frames.Count ? frames[i] : null) ?? Default(i, count, areaWidth, areaHeight, ratios != null && i < ratios.Count ? ratios[i] : double.NaN);
         }
 
         return result;
