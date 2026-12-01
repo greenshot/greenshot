@@ -72,6 +72,7 @@ namespace Greenshot.Tests
                 Texts.SetLanguage("en-US");
                 // The plugins register their texts when they start, the tests need them without starting the plugins
                 Texts.Register<Greenshot.Plugin.Box.IBoxLanguage>(new Greenshot.Plugin.Box.BoxLanguageImpl());
+                Texts.Register<Greenshot.Plugin.Collage.ICollageLanguage>(new Greenshot.Plugin.Collage.CollageLanguageImpl());
                 Texts.Register<Greenshot.Plugin.Atlassian.Confluence.IConfluenceLanguage>(new Greenshot.Plugin.Atlassian.Confluence.ConfluenceLanguageImpl());
                 Texts.Register<Greenshot.Plugin.CustomUploader.ICustomUploaderLanguage>(new Greenshot.Plugin.CustomUploader.CustomUploaderLanguageImpl());
                 Texts.Register<Greenshot.Plugin.Dropbox.IDropboxLanguage>(new Greenshot.Plugin.Dropbox.DropboxLanguageImpl());

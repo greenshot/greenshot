@@ -110,6 +110,12 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Recipes can capture from a camera too, also without the window
 - Recipes can record a camera or capture card as video with its sound, and a screen recording can take the sound of a capture card
 
+**Collage** (beta, experimental)
+- Put several captures, photos or camera pictures together into one image: pick a layout or let Greenshot arrange them, drag the images into place, zoom and move each one
+- Captions, a title, step numbers, shadows, rounded corners, a free layout with tilted images, or images arranged in a shape like a heart
+- Choose the size by what it is for: screen, social media, 4K or print; Optimize fits the layout to your images
+- Save it as an image, copy it, open it in the editor with every image as its own element, or keep the collage with its images to change it later
+
 **Capture a fixed size** (#152, #1525)
 - Press F while selecting a region to capture an area of a fixed size, e.g. 1280 × 720 or 32 × 32
 - The area follows the mouse and lines up with the edges of windows and the screen; hold Alt to place it freely
