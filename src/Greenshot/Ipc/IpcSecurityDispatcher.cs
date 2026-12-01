@@ -109,14 +109,6 @@ namespace Greenshot.Ipc
         /// <summary>
         /// Validates whether a file extension is supported for loading by registered IFileFormatHandler instances.
         /// </summary>
-        /// <summary>
-        /// The plugin which opens files with this extension (e.g. a collage), null for none
-        /// </summary>
-        internal static IFileOpener FileOpenerFor(string extension) =>
-            string.IsNullOrWhiteSpace(extension) ? null
-                : SimpleServiceProvider.Current?.GetAllInstances<IFileOpener>()?.FirstOrDefault(opener =>
-                    opener.Extensions?.Any(e => string.Equals(e, extension, StringComparison.OrdinalIgnoreCase)) == true);
-
         public static bool IsAllowedImageExtension(string extension)
         {
             if (string.IsNullOrWhiteSpace(extension)) return false;
@@ -1266,7 +1258,7 @@ namespace Greenshot.Ipc
                 }
 
                 string ext = Path.GetExtension(fullPath);
-                if (string.IsNullOrEmpty(ext) || (!IsAllowedImageExtension(ext) && FileOpenerFor(ext) == null))
+                if (string.IsNullOrEmpty(ext) || (!IsAllowedImageExtension(ext) && FileOpeners.For(ext) == null))
                 {
                     Log.Warn($"[SECURITY] OPEN_FILE rejected: File extension '{ext}' is not permitted.");
                     string clientErr = IsUntrustedSource(context.Envelope.Source)
@@ -1303,7 +1295,7 @@ namespace Greenshot.Ipc
             int openedByPlugins = 0;
             foreach (var file in validFiles.ToList())
             {
-                if (FileOpenerFor(Path.GetExtension(file)) is { } opener)
+                if (FileOpeners.For(Path.GetExtension(file)) is { } opener)
                 {
                     validFiles.Remove(file);
                     InvokeOnUi(shell, () => opener.Open(file));

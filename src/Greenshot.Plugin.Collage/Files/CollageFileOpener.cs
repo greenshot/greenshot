@@ -21,6 +21,7 @@
 
 using System.Collections.Generic;
 using Greenshot.Base.Interfaces;
+using Greenshot.Base.Languages;
 
 namespace Greenshot.Plugin.Collage.Files;
 
@@ -33,7 +34,15 @@ internal sealed class CollageFileOpener : IFileOpener
 
     public CollageFileOpener(CollagePlugin plugin) => _plugin = plugin;
 
-    public IReadOnlyCollection<string> Extensions { get; } = new[] { CollageFile.CollageExtension, CollageFile.TemplateExtension };
+    // Read when needed, the descriptions follow the language
+    public IReadOnlyCollection<PluginFileType> FileTypes
+    {
+        get
+        {
+            var texts = Texts.Get<ICollageLanguage>();
+            return new[] { new PluginFileType(CollageFile.CollageExtension, texts.CollageFile), new PluginFileType(CollageFile.TemplateExtension, texts.TemplateFile) };
+        }
+    }
 
     public void Open(string path) => _plugin.OpenFile(path);
 }

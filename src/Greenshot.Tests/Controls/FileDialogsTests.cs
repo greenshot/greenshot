@@ -62,6 +62,17 @@ namespace Greenshot.Tests.Controls
         }
 
         [Fact]
+        public void OpenImageFilter_ListsTheFileTypesOfPluginsBeforeAllFiles()
+        {
+            var formats = new[] { new FileFormatDefinition("png", new[] { "png" }, new[] { "png" }, "png", "image/png", null, "PNG image") };
+            var pluginTypes = new[] { new Greenshot.Base.Interfaces.PluginFileType("gscz", "Greenshot collage") };
+
+            string filter = InteractiveUserInteraction.OpenImageFilter(formats, pluginTypes);
+
+            Assert.Equal("Image files (*.png)|*.png|PNG image (*.png)|*.png|Greenshot collage (*.gscz)|*.gscz|All files (*.*)|*.*", filter);
+        }
+
+        [Fact]
         public void OpenImageFilter_WithoutFormats_IsAllFiles()
         {
             Assert.Equal("All files (*.*)|*.*", InteractiveUserInteraction.OpenImageFilter(null));

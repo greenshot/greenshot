@@ -171,7 +171,8 @@ nothing of the collage and is no undo step.
   Greenshot last saved to. An own pattern for collages is on the *Plugins* page of the settings, under Collage (*File name for Save
   as*, `FileNameTemplate` in greenshot.ini): the same variables, e.g. `${payload.time:yyyy-MM-dd} ${payload.title}`; empty
   uses the pattern of Greenshot. Exports to destinations (e.g. *File*) use the pattern of Greenshot.
-- **Open...** (at the top), dropping a `.gscz` or `.gsct` onto the window, or a double click on one: a collage brings back everything
+- **Open...** (at the top), dropping a `.gscz` or `.gsct` onto the window, a double click on one, or *Open image from file* in the
+  tray menu: a collage brings back everything
   as it was saved, a template keeps the images and their placeholders and takes the rest. Both can be undone. A collage is known by
   what is in the file (a zip), so a renamed file still opens.
 - **Copy**: to the clipboard.
@@ -283,8 +284,8 @@ closing.
 
 Opening a `.gscz` or `.gsct` from Explorer: the installer registers both types (component *Collage plug-in*) with
 `greenshot-proxy.exe --file`, like the other file types. The plugin registers an `IFileOpener` (Greenshot.Base.Interfaces) for the
-two extensions, only for beta testers; the `OPEN_FILE` command gives such a file to it before the recipes of the "Open file" trigger
-see it. The *Plugins* page of the settings shows `Views/CollageSettingsView` for the `[Collage]` section (`IConfigurablePlugin`).
+two file types (with their names in the language of Greenshot), only for beta testers; the `OPEN_FILE` command gives such a file to
+it before the recipes of the "Open file" trigger see it, and *Open image from file* lists both types and gives a chosen one to it. The *Plugins* page of the settings shows `Views/CollageSettingsView` for the `[Collage]` section (`IConfigurablePlugin`).
 
 ### Next steps (not built yet)
 

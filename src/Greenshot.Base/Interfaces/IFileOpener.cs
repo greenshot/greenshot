@@ -25,19 +25,46 @@ namespace Greenshot.Base.Interfaces
 {
     /// <summary>
     /// A file type of a plugin which isn't an image, e.g. a collage: Greenshot gives such a file to the plugin when it is opened
-    /// ("Open with", double click, the command line), before the recipes of the "Open file" trigger see it
+    /// ("Open with", double click, the command line, the "Open image from file" dialog), before the recipes see it
     /// </summary>
     public interface IFileOpener
     {
         /// <summary>
-        /// The extensions with their dot, e.g. ".gscz"
+        /// The file types, read each time they are needed: the descriptions follow the language
         /// </summary>
-        IReadOnlyCollection<string> Extensions { get; }
+        IReadOnlyCollection<PluginFileType> FileTypes { get; }
 
         /// <summary>
         /// Open the file; called on the UI thread
         /// </summary>
-        /// <param name="path">the full path of an existing file with one of the extensions</param>
+        /// <param name="path">the full path of an existing file of one of the file types</param>
         void Open(string path);
+    }
+
+    /// <summary>
+    /// A file type of a plugin: its extension and what it is, e.g. ".gscz" "Greenshot collage"
+    /// </summary>
+    public sealed class PluginFileType
+    {
+        /// <param name="extension">the extension, with or without its dot</param>
+        /// <param name="description">the name of the file type in the language of Greenshot, shown in the open dialog</param>
+        public PluginFileType(string extension, string description)
+        {
+            string normalized = extension?.Trim().TrimStart('.');
+            if (string.IsNullOrEmpty(normalized))
+            {
+                throw new System.ArgumentException("A file type needs an extension", nameof(extension));
+            }
+
+            Extension = "." + normalized;
+            Description = string.IsNullOrWhiteSpace(description) ? normalized : description;
+        }
+
+        /// <summary>
+        /// The extension with its dot, e.g. ".gscz"
+        /// </summary>
+        public string Extension { get; }
+
+        public string Description { get; }
     }
 }
