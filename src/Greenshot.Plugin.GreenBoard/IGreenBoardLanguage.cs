@@ -492,5 +492,30 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help (F1): what the key does
         /// </summary>
         string KeyCtrlWheel { get; }
+
+        /// <summary>
+        /// The frozen zoom
+        /// </summary>
+        string Zoom { get; }
+
+        /// <summary>
+        /// The frozen zoom
+        /// </summary>
+        string ZoomStartHint { get; }
+
+        /// <summary>
+        /// The frozen zoom
+        /// </summary>
+        string ZoomHint { get; }
+
+        /// <summary>
+        /// The frozen zoom
+        /// </summary>
+        string ZoomFailed { get; }
+
+        /// <summary>
+        /// The frozen zoom
+        /// </summary>
+        string KeyZoom { get; }
     }
 }

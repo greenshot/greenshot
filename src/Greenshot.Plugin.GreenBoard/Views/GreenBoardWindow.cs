@@ -99,6 +99,16 @@ public sealed class GreenBoardWindow : Window
     private readonly Grid _surface = new Grid { Background = Brushes.Transparent };
     private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
     private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
+
+    // The frozen zoom (Ctrl+1, like ZoomIt): a capture of the monitor under the drawings, both enlarged together, so the drawings
+    // stay on what they mark. The view follows the mouse, the point under the mouse is where it is on the monitor.
+    private const double MaxZoom = 8;
+    private readonly Grid _stage = new Grid();
+    private readonly Image _frozen = new Image { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly MatrixTransform _zoomTransform = new MatrixTransform();
+    private double _zoom = 1;
+    private bool _zoomed;
+    private bool _zoomStarting;
     private readonly Border _toolbar;
     // The keys, like the capture window: registered with what they do, F1 shows them with the same panel
     private readonly CaptureKeyRegistry _keys = new CaptureKeyRegistry();
@@ -147,6 +157,7 @@ public sealed class GreenBoardWindow : Window
     private Popup _clockPopup;
     private Button _spotlightButton;
     private Button _laserButton;
+    private Button _zoomButton;
     private Button _clockButton;
 
     // The board: a camera or capture card as the background instead of the desktop
@@ -320,7 +331,10 @@ public sealed class GreenBoardWindow : Window
                 e.Handled = true;
             }
         };
-        _surface.Children.Add(_ink);
+        _stage.Children.Add(_frozen);
+        _stage.Children.Add(_ink);
+        _stage.RenderTransform = _zoomTransform;
+        _surface.Children.Add(_stage);
         _surface.Children.Add(_spotlight);
         _surface.Children.Add(_pointerLayer);
         _surface.Children.Add(_clock);
@@ -621,6 +635,11 @@ public sealed class GreenBoardWindow : Window
         if (_pointer == pointer || _seeThrough == null)
         {
             return;
+        }
+        if (pointer)
+        {
+            // The clicks would go to the applications under a picture of them
+            EndZoom();
         }
         CommitText();
         Select(null);
@@ -1003,9 +1022,11 @@ public sealed class GreenBoardWindow : Window
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
         var position = e.GetPosition(_ink);
-        UpdateTip(position);
+        UpdateTip(e.GetPosition(_pointerLayer));
         if (e.LeftButton != MouseButtonState.Pressed)
         {
+            // While drawing or moving the view stays, the strokes don't swim
+            FollowZoom(e.GetPosition(_surface));
             return;
         }
         if (_drawing != null)
@@ -1275,6 +1296,7 @@ public sealed class GreenBoardWindow : Window
         Add(Key.H, ModifierKeys.Control, () => _texts.KeyCursor, ToggleCursor);
         Add(Key.L, ModifierKeys.Control, () => _texts.KeyLaser, ToggleLaser);
         Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
+        Add(Key.D1, ModifierKeys.Control, () => _texts.KeyZoom, () => _ = ToggleZoomAsync());
         Add(Key.D3, ModifierKeys.Control, () => _texts.KeyClock, OpenClockSettings);
         Add(Key.M, ModifierKeys.None, () => _texts.KeyMonitor, MoveToNextMonitor);
         Add(Key.M, ModifierKeys.Shift, () => _texts.KeyBarMonitor, MoveBarToNextMonitor);
@@ -1285,11 +1307,107 @@ public sealed class GreenBoardWindow : Window
             {
                 Select(null);
             }
+            else if (_zoomed)
+            {
+                EndZoom();
+            }
             else
             {
                 ActOnRelease(Key.Escape, Close);
             }
         });
+    }
+
+    /// <summary>
+    /// Freeze the monitor and zoom in (twice) around the mouse, or back to the live monitor
+    /// </summary>
+    private async Task ToggleZoomAsync()
+    {
+        if (_zoomStarting)
+        {
+            return;
+        }
+        if (_zoomed)
+        {
+            EndZoom();
+            return;
+        }
+        var handle = new WindowInteropHelper(this).Handle;
+        _zoomStarting = true;
+        try
+        {
+            // The monitor without GreenBoard: the drawings are enlarged with the picture, they must not be in it too
+            User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.ExcludeFromCapture);
+            ICapture capture;
+            try
+            {
+                // Greenshot's capture of the screen, HDR monitors are tone mapped like for a screenshot
+                capture = await WindowCapture.CaptureRectangleAsync(null, _monitorBounds);
+            }
+            finally
+            {
+                User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.None);
+            }
+            using (capture)
+            {
+                if (capture?.Image == null || !IsLoaded)
+                {
+                    return;
+                }
+                var source = capture.Image.ToBitmapSource();
+                source.Freeze();
+                _frozen.Source = source;
+            }
+            _frozen.Visibility = Visibility.Visible;
+            _zoomed = true;
+            _zoom = 2;
+            FollowZoom(Mouse.GetPosition(_surface));
+            ShowHint(_texts.ZoomStartHint);
+        }
+        catch (Exception)
+        {
+            ShowHint(_texts.ZoomFailed);
+        }
+        finally
+        {
+            _zoomStarting = false;
+            UpdateToolbar();
+        }
+    }
+
+    /// <summary>
+    /// Back to the live monitor, the drawings stay where they were drawn
+    /// </summary>
+    private void EndZoom()
+    {
+        if (!_zoomed)
+        {
+            return;
+        }
+        _zoomed = false;
+        _zoom = 1;
+        _zoomTransform.Matrix = Matrix.Identity;
+        _frozen.Visibility = Visibility.Collapsed;
+        _frozen.Source = null;
+        UpdateSelectionBox();
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The view follows the mouse: the point under it is the point of the monitor which is there, at the edge of the monitor the
+    /// view is at the edge of the picture (like ZoomIt)
+    /// </summary>
+    private void FollowZoom(Point mouse)
+    {
+        if (!_zoomed)
+        {
+            return;
+        }
+        var matrix = Matrix.Identity;
+        matrix.Scale(_zoom, _zoom);
+        matrix.Translate(-mouse.X * (_zoom - 1), -mouse.Y * (_zoom - 1));
+        _zoomTransform.Matrix = matrix;
+        UpdateSelectionBox();
     }
 
     private void DeleteSelectedOrAll()
@@ -1393,6 +1511,13 @@ public sealed class GreenBoardWindow : Window
             UpdateSpotlightSize();
             return;
         }
+        if (_zoomed && _editing == null && _selected == null)
+        {
+            _zoom = Math.Max(1, Math.Min(MaxZoom, _zoom * (step > 0 ? 1.25 : 1 / 1.25)));
+            FollowZoom(Mouse.GetPosition(_surface));
+            ShowHint(string.Format(_texts.ZoomHint, Math.Round(_zoom, 1)));
+            return;
+        }
         if (_editing != null)
         {
             _editing.FontSize = NextFontSize(_editing.FontSize, step);
@@ -1478,7 +1603,7 @@ public sealed class GreenBoardWindow : Window
         var bounds = element is Shape shape
             ? shape.RenderedGeometry.GetRenderBounds(new Pen(Brushes.Black, shape.StrokeThickness))
             : new Rect(element.RenderSize);
-        bounds = element.TransformToAncestor(_ink).TransformBounds(bounds);
+        bounds = element.TransformToAncestor(_pointerLayer).TransformBounds(bounds);
         bounds.Inflate(4, 4);
         Canvas.SetLeft(_selectionBox, bounds.X);
         Canvas.SetTop(_selectionBox, bounds.Y);
@@ -1803,7 +1928,7 @@ public sealed class GreenBoardWindow : Window
             _tip.Visibility = Visibility.Collapsed;
             return;
         }
-        double size = Math.Max(8, _tool == Tool.Highlighter ? _thickness * 4 : _thickness);
+        double size = Math.Max(8, (_tool == Tool.Highlighter ? _thickness * 4 : _thickness) * _zoom);
         _tip.Width = size;
         _tip.Height = size;
         _tip.Fill = new SolidColorBrush(CurrentColor);
@@ -1935,6 +2060,8 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(_laserButton);
         _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight, drawsFirst: false);
         panel.Children.Add(_spotlightButton);
+        _zoomButton = ToolbarButton("⊕", _texts.Zoom, () => _ = ToggleZoomAsync());
+        panel.Children.Add(_zoomButton);
         _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
         panel.Children.Add(_clockButton);
         panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
@@ -2024,6 +2151,10 @@ public sealed class GreenBoardWindow : Window
         if (_cardButton != null)
         {
             _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
+        }
+        if (_zoomButton != null)
+        {
+            _zoomButton.Background = _zoomed ? selected : Brushes.Transparent;
         }
         if (_laserButton != null)
         {
