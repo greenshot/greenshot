@@ -404,7 +404,9 @@ public partial class CollageWindow : Window
             return;
         }
 
-        if (cell.IsFreeform && !IsOnSwapGrip(e.OriginalSource))
+        // Free layout: dragging moves the whole image, with Ctrl it moves the image inside its frame (zoomed in, like in the other layouts)
+        bool insideFrame = Keyboard.Modifiers == ModifierKeys.Control && cell.CanMoveImage && !IsOnTagged(e.OriginalSource, "ResizeGrip") && !IsOnTagged(e.OriginalSource, "TiltGrip");
+        if (cell.IsFreeform && !insideFrame && !IsOnSwapGrip(e.OriginalSource))
         {
             StartFrameDrag(cell, e);
             return;

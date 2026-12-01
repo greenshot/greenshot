@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System;
 using System.Linq;
 using System.Windows;
 using Greenshot.Plugin.Collage.Layouts;
@@ -273,26 +274,42 @@ namespace Greenshot.Tests.Collage
             Assert.True(left.X + left.Width > right.X, $"{left} and {right} don't overlap");
         }
             [Theory]
-        [InlineData(CollageShape.Heart, 30)]
+        [InlineData(CollageShape.Heart, 60)]
+        [InlineData(CollageShape.Heart, 8)]
         [InlineData(CollageShape.Ellipse, 12)]
         [InlineData(CollageShape.Star, 25)]
         [InlineData(CollageShape.Rectangle, 7)]
         [InlineData(CollageShape.Diamond, 1)]
-        public void ShapeArrangement_GivesEveryImageItsOwnPlace_InsideTheShape(CollageShape shape, int count)
+        public void ShapeArrangement_GivesEveryImageItsOwnPlace_InTheBoxOfTheShape(CollageShape shape, int count)
         {
             var frames = CollageShapeArrangement.Arrange(shape, count, 1600, 1000);
 
             Assert.Equal(count, frames.Count);
-            Assert.Equal(count, frames.Select(frame => (frame.CenterX, frame.CenterY)).Distinct().Count());
-            var inside = CollageShapeArrangement.Inside(shape);
+            Assert.Equal(count, frames.Select(frame => (Math.Round(frame.CenterX, 6), Math.Round(frame.CenterY, 6))).Distinct().Count());
             foreach (var frame in frames)
             {
                 Assert.Equal(0, frame.Angle);
-                // Back into the box of the shape: a square in the middle, the whole area for the rectangle
+                // The box of the shape: a square in the middle, the whole area for the rectangle
                 double boxWidth = shape == CollageShape.Rectangle ? 1600 : 1000;
                 double x = (frame.CenterX * 1600 - (1600 - boxWidth) / 2) / boxWidth;
-                Assert.True(inside(x, frame.CenterY), $"{frame} is outside the {shape}");
+                Assert.InRange(x, 0, 1);
+                Assert.InRange(frame.CenterY, 0, 1);
             }
+        }
+
+        [Fact]
+        public void ShapeArrangement_ManyImagesFillTheShape_AFewLieOnItsOutline()
+        {
+            var inside = CollageShapeArrangement.Inside(CollageShape.Ellipse);
+            var many = CollageShapeArrangement.Arrange(CollageShape.Ellipse, 80, 1000, 1000);
+            Assert.All(many, frame => Assert.True(inside(frame.CenterX, frame.CenterY), $"{frame} is outside the circle"));
+            Assert.Contains(many, frame => Math.Abs(frame.CenterX - 0.5) < 0.1 && Math.Abs(frame.CenterY - 0.5) < 0.1);
+
+            var few = CollageShapeArrangement.Arrange(CollageShape.Heart, 8, 1000, 1000);
+            // Away from the middle: on the outline
+            Assert.All(few, frame => Assert.True(Math.Abs(frame.CenterX - 0.5) + Math.Abs(frame.CenterY - 0.5) > 0.15, $"{frame} is in the middle"));
+            // The first one is in the dip at the top of the heart
+            Assert.Equal(0.5, few[0].CenterX, 2);
         }
 
         [Fact]

@@ -104,8 +104,9 @@ layouts, only with *Smart*) puts the images into the order which fills the colla
   is kept relative to the collage, so another size keeps the arrangement. No dividers and no 1:1 here; in the editor a tilted image is an
   element with its caption and step number on it.
   *Arrange in a shape...* puts all images into a heart, a circle, a star, a diamond, a hexagon or tidy rows (*Rectangle*), upright and
-  as large as the shape allows; *Scattered, as at the start* brings back the starting grid. One undo step, the images can be moved
-  afterwards. The more images, the better the shape shows.
+  as large as the shape allows: a few images go along the outline of the shape (the heart starts in its dip at the top), many fill it.
+  *Scattered, as at the start* brings back the starting grid. One undo step, the images can be moved afterwards.
+  To show another part of an image, zoom in with the wheel and drag it with **Ctrl** held down (or **Shift+arrow**).
 - **Before and after**: two placeholders side by side, labeled *Before* and *After* (in the language of Greenshot). An own caption
   replaces the label; delete the caption to bring the label back.
 - **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
@@ -237,6 +238,11 @@ BlurredFill=False
 | `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
 
 Tests: `Greenshot.Tests/Collage/CollageGeometryTests` (also frames and shape arrangements), `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes, free layout), `CollageSmartLayoutTests`, `CollageShapesTests`, `CollageFileTests`, `CollageLookTests`.
+
+While the collage window is open Greenshot draws with the graphics card (`HardwareRendering` in Greenshot.Base.Wpf), also when the
+HardwareRendering setting is off: dragging over a large background is slow when the CPU draws it. After the window closed Greenshot is
+back to software, WPF frees the Direct3D device about half a minute later, and the memory of the collage is collected a few seconds after
+closing.
 
 ### Next steps (not built yet)
 

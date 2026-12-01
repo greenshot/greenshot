@@ -798,7 +798,7 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string LayoutFreeform { get; }
 
     /// <summary>
-    /// Drag an image to move it, its corner to resize it and the round handle to tilt it. Images can lie over each other.
+    /// Drag an image to move it, its corner to resize it and the round handle to tilt it. Images can lie over each other. To show another part of an image, zoom in with the wheel and drag it with Ctrl held down (or Shift+arrow).
     /// </summary>
     string FreeformHint { get; }
 

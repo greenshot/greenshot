@@ -27,8 +27,9 @@ using Greenshot.Plugin.Collage.Rendering;
 namespace Greenshot.Plugin.Collage.Layouts;
 
 /// <summary>
-/// Many images arranged into a shape (a heart, a circle, a star...) in the free layout: the images sit on a honeycomb grid inside the
-/// shape, the grid as wide as possible while every image still gets a point. Pure arithmetic, the shape is tested point by point.
+/// Images arranged into a shape (a heart, a circle, a star...) in the free layout. A few images go along the outline, so the shape shows
+/// already with eight of them; many images fill it on a honeycomb grid, as wide as possible while every image still gets a point.
+/// The outline is taken while its images are at most 30 % smaller. Pure arithmetic, the shape is tested point by point.
 /// </summary>
 public static class CollageShapeArrangement
 {
@@ -36,6 +37,11 @@ public static class CollageShapeArrangement
     /// The images are a bit larger than the distance between them, so the shape is closed
     /// </summary>
     private const double Overlap = 1.08;
+
+    /// <summary>
+    /// The images on the outline may be this much smaller than the ones filling the shape
+    /// </summary>
+    private const double OutlinePreference = 0.7;
 
     /// <summary>
     /// The frames of the images in the shape, upright, in the order of the images from the top left
@@ -84,10 +90,112 @@ public static class CollageShapeArrangement
             low = Math.Min(boxWidth, boxHeight) / Math.Sqrt(count);
         }
 
+        // The outline shows the shape better: taken while its images are not much smaller
+        if (shape != CollageShape.Rectangle && Outline(shape, count, boxWidth) is { } outline && outline.Distance >= low * OutlinePreference)
+        {
+            points = outline.Points;
+            low = outline.Distance;
+        }
+        else
+        {
+            points = Spread(points, count).ToList();
+        }
+
         double size = low * Overlap / Math.Min(areaWidth, areaHeight);
-        return Spread(points, count)
+        return points
             .Select(point => new CollageFrame((boxLeft + point.X) / areaWidth, (boxTop + point.Y) / areaHeight, size, 0))
             .ToList();
+    }
+
+    /// <summary>
+    /// The images evenly along the outline of the shape (drawn a bit inside, so the images stay in the box), from its top
+    /// </summary>
+    /// <returns>the points and the distance between them, null for a single image</returns>
+    private static (List<(double X, double Y)> Points, double Distance)? Outline(CollageShape shape, int count, double side)
+    {
+        if (count < 2)
+        {
+            return null;
+        }
+
+        var line = OutlineOf(shape);
+        double length = Length(line) * side;
+        // The images are as large as the distance between them, at most a third of the shape; the outline moves in by half of that
+        double distance = Math.Min(length / count, side / 3);
+        double inset = Math.Max(0.4, 1 - distance / side);
+        var scaled = line.Select(point => (X: (0.5 + (point.X - 0.5) * inset) * side, Y: (0.5 + (point.Y - 0.5) * inset) * side)).ToList();
+        distance = Math.Min(Length(scaled) / count, side / 3);
+        return (AlongLine(scaled, count), distance);
+    }
+
+    private static double Length(IReadOnlyList<(double X, double Y)> line)
+    {
+        double length = 0;
+        for (int i = 1; i < line.Count; i++)
+        {
+            length += Math.Sqrt(Square(line[i].X - line[i - 1].X) + Square(line[i].Y - line[i - 1].Y));
+        }
+
+        return length;
+    }
+
+    /// <summary>
+    /// count points at equal distances along the closed line, the first at its start
+    /// </summary>
+    private static List<(double X, double Y)> AlongLine(IReadOnlyList<(double X, double Y)> line, int count)
+    {
+        double total = Length(line);
+        var result = new List<(double X, double Y)>(count);
+        double walked = 0;
+        int segment = 1;
+        for (int i = 0; i < count; i++)
+        {
+            double target = i * total / count;
+            while (segment < line.Count - 1 && walked + SegmentLength(line, segment) < target)
+            {
+                walked += SegmentLength(line, segment);
+                segment++;
+            }
+
+            double part = SegmentLength(line, segment) > 0 ? (target - walked) / SegmentLength(line, segment) : 0;
+            var a = line[segment - 1];
+            var b = line[segment];
+            result.Add((a.X + (b.X - a.X) * part, a.Y + (b.Y - a.Y) * part));
+        }
+
+        return result;
+    }
+
+    private static double SegmentLength(IReadOnlyList<(double X, double Y)> line, int index) =>
+        Math.Sqrt(Square(line[index].X - line[index - 1].X) + Square(line[index].Y - line[index - 1].Y));
+
+    /// <summary>
+    /// The outline of the shape in the box (0 to 1) as a closed line, starting at the top
+    /// </summary>
+    internal static IReadOnlyList<(double X, double Y)> OutlineOf(CollageShape shape)
+    {
+        IEnumerable<(double X, double Y)> points = shape switch
+        {
+            CollageShape.Ellipse => Enumerable.Range(0, 361).Select(i => i * Math.PI / 180 - Math.PI / 2).Select(t => (0.5 + 0.5 * Math.Cos(t), 0.5 + 0.5 * Math.Sin(t))),
+            CollageShape.Diamond => new[] { (0.5, 0d), (1d, 0.5), (0.5, 1d), (0d, 0.5), (0.5, 0d) },
+            CollageShape.Hexagon => Hexagon.Concat(new[] { Hexagon[0] }),
+            CollageShape.Star => StarPoints.Concat(new[] { StarPoints[0] }),
+            CollageShape.Heart => HeartOutline(),
+            _ => new[] { (0d, 0d), (1d, 0d), (1d, 1d), (0d, 1d), (0d, 0d) },
+        };
+        return points.ToList();
+    }
+
+    /// <summary>
+    /// The heart curve x = 16 sin³t, y = 13 cos t - 5 cos 2t - 2 cos 3t - cos 4t, from the dip at the top, fitted into the box
+    /// </summary>
+    private static IEnumerable<(double X, double Y)> HeartOutline()
+    {
+        var raw = Enumerable.Range(0, 361).Select(i => i * Math.PI / 180)
+            .Select(t => (X: 16 * Math.Pow(Math.Sin(t), 3), Y: -(13 * Math.Cos(t) - 5 * Math.Cos(2 * t) - 2 * Math.Cos(3 * t) - Math.Cos(4 * t))))
+            .ToList();
+        double left = raw.Min(p => p.X), right = raw.Max(p => p.X), top = raw.Min(p => p.Y), bottom = raw.Max(p => p.Y);
+        return raw.Select(p => ((p.X - left) / (right - left), (p.Y - top) / (bottom - top)));
     }
 
     /// <summary>

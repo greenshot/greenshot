@@ -27,6 +27,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using Dapplo.Ini;
 using Greenshot.Base.Core;
+using Greenshot.Base.Wpf;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
@@ -134,8 +135,25 @@ public sealed class CollagePlugin : IGreenshotPlugin
     {
         if (_window == null)
         {
-            _window = new CollageWindow(new CollageViewModel(_configuration));
-            _window.Closed += (s, e) => _window = null;
+            // Dragging over a large background is slow when the CPU draws it: the graphics card while the window is open
+            var hardware = HardwareRendering.Use();
+            try
+            {
+                _window = new CollageWindow(new CollageViewModel(_configuration));
+            }
+            catch
+            {
+                hardware.Dispose();
+                throw;
+            }
+
+            _window.Closed += (s, e) =>
+            {
+                hardware.Dispose();
+                // The images and the undo steps of the collage are garbage now: collected a few seconds later
+                PooledMemory.ReleaseWhenIdle(s);
+                _window = null;
+            };
             _window.Show();
         }
         else if (_window.WindowState == WindowState.Minimized)
