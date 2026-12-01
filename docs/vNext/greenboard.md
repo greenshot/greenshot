@@ -16,7 +16,7 @@ in a screen share and a recording, like everything else on that monitor. It is a
 |---|---|
 | P, H, L, A, R, E, T | pen, highlighter, line, arrow, rectangle, ellipse, text |
 | I | emoji: pick one in the emoji picker of the editor, each click places it; its size follows the thickness |
-| K | stamp: pick one of the stamps of the Stamps plugin (beta), each click places it; its size follows the thickness |
+| K | stamp: pick one of the stamps of the Stamps plugin (beta), each click places it; its size follows the thickness. *Edit stamps...* at the top opens the stamps of the Stamps plugin in a window to add, name and delete them |
 | S | select: drag a drawing, text or emoji to move it; the wheel sizes a selected text or emoji |
 | 1 to 7 | red, green, blue, yellow, orange, black, white |
 | Mouse wheel, + and - | thicker or thinner; the wheel sets the size of the text you type or have selected |

@@ -1057,13 +1057,28 @@ public sealed class GreenBoardWindow : Window
     private void OpenStampPicker()
     {
         CommitText();
-        var stamps = _stamps?.GetStamps() ?? Array.Empty<StampInfo>();
-        if (stamps.Count == 0)
+        if (_stamps == null)
         {
             ShowHint(_texts.StampsNone);
             return;
         }
+        var stamps = _stamps.GetStamps();
         var groups = new StackPanel();
+        // Add, name, tag and delete stamps in the window of the Stamps plugin; its stamps are read again at the next opening
+        var edit = new Button
+        {
+            Content = _texts.EditStamps,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(4),
+            Padding = new Thickness(8, 2, 8, 2)
+        };
+        edit.Click += (_, _) =>
+        {
+            _stampPopup.IsOpen = false;
+            _stampImages.Clear();
+            _stamps.ShowManager(this);
+        };
+        groups.Children.Add(edit);
         foreach (var category in stamps.GroupBy(stamp => stamp.Category).OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
         {
             if (!string.IsNullOrEmpty(category.Key))

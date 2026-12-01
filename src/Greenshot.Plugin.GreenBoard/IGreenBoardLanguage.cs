@@ -216,6 +216,11 @@ namespace Greenshot.Plugin.GreenBoard
         string StampsNone { get; }
 
         /// <summary>
+        /// Edit stamps...
+        /// </summary>
+        string EditStamps { get; }
+
+        /// <summary>
         /// Camera or capture card as the background (V), right click picks the device
         /// </summary>
         string CaptureCard { get; }
