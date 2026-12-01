@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Drawing;
 using Dapplo.Windows.Common.Structs;
+using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces.Drawing;
 using Greenshot.Editor.Drawing;
 
@@ -41,6 +42,7 @@ namespace Greenshot.Editor.Memento
         private IDrawableContainerList _elementsToAdd;
         private IDrawableContainerList _elementsToRemove;
         private IList<TornEdgeLayout> _edgeLayouts;
+        private readonly ScreenPosition _screenPosition;
 
         /// <summary>
         /// The image this memento restores, used to limit the memory of the undo stack
@@ -84,6 +86,8 @@ namespace Greenshot.Editor.Memento
         {
             _edgeLayouts = edgeLayouts;
             _surface = surface;
+            // Taken before the change, like the image
+            _screenPosition = surface.CaptureDetails?.ScreenPosition;
             _image = image;
             _movedElements = movedElements;
             _offset = offset;
@@ -129,6 +133,10 @@ namespace Greenshot.Editor.Memento
             }
 
             _surface.ApplyCutOutState(_image, _movedElements, _offset, _elementsToAdd, _elementsToRemove);
+            if (_surface.CaptureDetails != null)
+            {
+                _surface.CaptureDetails.ScreenPosition = _screenPosition;
+            }
             // The surface owns these now
             _image = null;
             _elementsToAdd = null;
