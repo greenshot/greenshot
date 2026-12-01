@@ -25,6 +25,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Dapplo.Ini;
+using Dapplo.Windows.Shell32.Enums;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Recipes;
@@ -491,7 +492,7 @@ namespace Greenshot.Recipes
             var captureDeviceHotkey = TriggerConfig.CreateHotkey("${config.Core.CaptureDeviceHotkey}", "Capture Device Hotkey");
             captureDeviceHotkey.When = BetaTesterCondition;
             captureDeviceRecipe.AddTrigger(captureDeviceHotkey);
-            var captureDeviceMenu = TriggerConfig.CreateMainMenu("Core.contextmenu_capturedevice", 50);
+            var captureDeviceMenu = TriggerConfig.CreateMainMenu("Core.contextmenu_capturedevice", 50, DestinationIcons.Stock(StockIconId.DeviceVideoCamera));
             captureDeviceMenu.When = BetaTesterCondition;
             captureDeviceRecipe.AddTrigger(captureDeviceMenu);
             RegisterBuiltIn(captureDeviceRecipe, disabled);
