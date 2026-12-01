@@ -951,4 +951,9 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Every image goes into a placeholder of the layout, as in its drawing; the images can be moved afterwards
     /// </summary>
     string StartFromLayoutTooltip { get; }
+
+    /// <summary>
+    /// Adding image {0} of {1}: {2} (downloading, the file is only in the cloud)
+    /// </summary>
+    string LoadingFromCloud { get; }
 }

@@ -115,7 +115,7 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <wpf:ThemedTitleBar Grid.Row="0"/>
+            <wpf:ThemedTitleBar Grid.Row="0" ShowThemeToggle="True"/>
 
             <Grid Grid.Row="1" Margin="14,8,14,14">
                 <Grid.ColumnDefinitions>

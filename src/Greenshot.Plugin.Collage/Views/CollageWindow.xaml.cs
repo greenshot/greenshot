@@ -1293,10 +1293,8 @@ public partial class CollageWindow : Window
         {
             for (int i = 0; i < paths.Count; i++)
             {
-                string name = System.IO.Path.GetFileName(paths[i]);
                 _viewModel.SetLoading(i, paths.Count);
-                _viewModel.StatusText = string.Format(CollageTexts.Loading, i + 1, paths.Count, name);
-                var (image, problem) = await LoadFileAsync(paths[i]);
+                var (image, problem) = await LoadFileAsync(paths[i], i, paths.Count);
                 _viewModel.PendingImages.Remove(pending[i]);
                 if (problem != null)
                 {
@@ -1390,9 +1388,14 @@ public partial class CollageWindow : Window
     /// Read a file on the thread pool, big images take a while
     /// </summary>
     /// <returns>the image, or the problem to tell the user</returns>
-    private static async Task<(CollageImageData Image, string Problem)> LoadFileAsync(string path)
+    private async Task<(CollageImageData Image, string Problem)> LoadFileAsync(string path, int index, int count)
     {
+        string name = System.IO.Path.GetFileName(path);
         await ThreadPoolSwitch.SwitchToThreadPoolAsync();
+        // The attributes are read on the thread pool too: a network drive can take a while
+        bool inTheCloud = CollageImages.IsOnlyInTheCloud(path);
+        string status = string.Format(inTheCloud ? CollageTexts.LoadingFromCloud : CollageTexts.Loading, index + 1, count, name);
+        _ = Dispatcher.BeginInvoke(new Action(() => _viewModel.StatusText = status));
         try
         {
             return (CollageImages.FromFile(path), null);
@@ -1444,7 +1447,7 @@ public partial class CollageWindow : Window
 
     private async Task SetBackgroundImageAsync(string path)
     {
-        var (image, problem) = await LoadFileAsync(path);
+        var (image, problem) = await LoadFileAsync(path, 0, 1);
         if (image != null)
         {
             _viewModel.AddBackgroundImage(image);

@@ -172,6 +172,8 @@ internal sealed class CollageImageData
 /// </summary>
 internal static class CollageImages
 {
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(CollageImages));
+
     /// <summary>
     /// The longer side of the preview: sharp enough for a large collage window, small enough to draw fast
     /// </summary>
@@ -194,14 +196,37 @@ internal static class CollageImages
     /// <returns>the image, null when the file has no image Greenshot can read</returns>
     public static CollageImageData FromFile(string path)
     {
-        using var image = ImageIO.LoadImage(path);
+        // Read at once, then decoded from memory: a file which is only in the cloud (e.g. OneDrive) is downloaded once, and the log
+        // tells reading and decoding apart
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        byte[] bytes = File.ReadAllBytes(path);
+        long read = watch.ElapsedMilliseconds;
+        using var image = ImageIO.FromStream(new MemoryStream(bytes, writable: false), Path.GetExtension(path));
         var result = image == null ? null : FromImage(image, Path.GetFileNameWithoutExtension(path));
+        Log.InfoFormat("Collage: read {0} ({1} bytes) in {2} ms, decoded and prepared in {3} ms", path, bytes.Length, read, watch.ElapsedMilliseconds - read);
         if (result != null)
         {
             result.FilePath = path;
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The file is only a placeholder of a file in the cloud (e.g. OneDrive "online only"): reading it downloads it first
+    /// </summary>
+    public static bool IsOnlyInTheCloud(string path)
+    {
+        const FileAttributes recallOnDataAccess = (FileAttributes)0x400000;
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & (recallOnDataAccess | FileAttributes.Offline)) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
