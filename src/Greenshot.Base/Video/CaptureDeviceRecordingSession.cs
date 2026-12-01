@@ -147,25 +147,34 @@ namespace Greenshot.Base.Video
                     {
                         await SetFormatAsync(mediaCapture, cancellationToken).ConfigureAwait(false);
                     }
-                    if (mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoRecord) is VideoEncodingProperties current)
+                    var current = mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoRecord) as VideoEncodingProperties;
+                    if (current != null)
                     {
                         _width = (int)current.Width;
                         _height = (int)current.Height;
                         _frameRate = current.FrameRate.Denominator == 0 ? 0 : (int)Math.Round((double)current.FrameRate.Numerator / current.FrameRate.Denominator);
                     }
 
-                    // The size and frame rate of the device; the audio as AAC
+                    // The size and frame rate of the device; the audio as AAC.
+                    // Quality Auto takes the device's settings and ignores the bitrate (about 143 Mbit/s for 4K60): a fixed profile with the device's values
+                    var quality = current == null ? VideoEncodingQuality.Auto : VideoEncodingQuality.HD1080p;
                     var profile = Options.Format == VideoFormat.Mp4_HEVC
-                        ? MediaEncodingProfile.CreateHevc(VideoEncodingQuality.Auto)
-                        : MediaEncodingProfile.CreateMp4(VideoEncodingQuality.Auto);
-                    if (Options.Bitrate is > 0)
+                        ? MediaEncodingProfile.CreateHevc(quality)
+                        : MediaEncodingProfile.CreateMp4(quality);
+                    if (current != null)
+                    {
+                        profile.Video.Width = current.Width;
+                        profile.Video.Height = current.Height;
+                        profile.Video.FrameRate.Numerator = current.FrameRate.Numerator;
+                        profile.Video.FrameRate.Denominator = current.FrameRate.Denominator;
+                        // As a screen recording: about 25 Mbit/s for 4K60
+                        profile.Video.Bitrate = Options.Bitrate is > 0
+                            ? (uint)Options.Bitrate.Value
+                            : (uint)Math.Max(1_500_000, (long)_width * _height * Math.Max(_frameRate, 1) / 20);
+                    }
+                    else if (Options.Bitrate is > 0)
                     {
                         profile.Video.Bitrate = (uint)Options.Bitrate.Value;
-                    }
-                    else if (_width > 0 && _height > 0 && _frameRate > 0)
-                    {
-                        // As a screen recording: Auto takes about 143 Mbit/s for 4K60, this about 25
-                        profile.Video.Bitrate = (uint)Math.Max(1_500_000, (long)_width * _height * _frameRate / 20);
                     }
                     if (!_hasAudio)
                     {
