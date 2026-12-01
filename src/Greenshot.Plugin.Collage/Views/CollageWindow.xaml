@@ -534,9 +534,9 @@
                                             </ListBox.ItemsPanel>
                                         </ListBox>
                                         <TextBlock Text="{Binding SelectedLayout.Name}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                        <Button Content="{wpf:Text Collage.BestOrder}" ToolTip="{wpf:Text Collage.BestOrderTooltip}" Style="{StaticResource SecondaryButtonStyle}"
-                                                HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="BestOrder_Click"
-                                                Visibility="{Binding SelectedLayout.IsSmart, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <Button Content="{wpf:Text Collage.Optimize}" ToolTip="{wpf:Text Collage.OptimizeTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                                HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="Optimize_Click"
+                                                Visibility="{Binding CanOptimize, Converter={StaticResource BooleanToVisibility}}"/>
                                         <TextBlock Text="{wpf:Text Collage.FreeformHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
                                                    Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
                                         <!-- The free layout starts from another layout: its drawing shows what the images get -->

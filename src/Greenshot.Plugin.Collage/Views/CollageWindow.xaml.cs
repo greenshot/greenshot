@@ -249,7 +249,7 @@ public partial class CollageWindow : Window
 
     private void FillEmpty_Click(object sender, RoutedEventArgs e) => _viewModel.FillEmpty();
 
-    private void BestOrder_Click(object sender, RoutedEventArgs e) => _viewModel.ArrangeBestOrder();
+    private void Optimize_Click(object sender, RoutedEventArgs e) => _viewModel.Optimize();
 
     private void RemoveSelectedImage()
     {
@@ -1535,6 +1535,7 @@ public partial class CollageWindow : Window
 
         ISurface surface;
         _viewModel.IsExporting = true;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             // A large collage takes a while: show it before the window is busy drawing
@@ -1556,7 +1557,10 @@ public partial class CollageWindow : Window
             _viewModel.IsExporting = false;
         }
 
+        long made = watch.ElapsedMilliseconds;
         var result = await CollageExport.ExportAsync(designation, surface);
+        // Tells making the collage and the destination (e.g. encoding for the clipboard) apart
+        Log.InfoFormat("Collage: made {0}x{1} in {2} ms, {3} took {4} ms", _viewModel.CollageWidth, _viewModel.CollageHeight, made, designation, watch.ElapsedMilliseconds - made);
         if (result != null)
         {
             string target = DestinationHelper.GetDestination(designation)?.Descriptor?.DisplayName ?? designation;

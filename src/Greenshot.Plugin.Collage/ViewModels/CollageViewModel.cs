@@ -224,6 +224,7 @@ public sealed class CollageViewModel : ObservableObject
             OnPropertyChanged(nameof(IsFreeform));
             OnPropertyChanged(nameof(ClipsImages));
             OnPropertyChanged(nameof(IsSizeEditable));
+            OnPropertyChanged(nameof(CanOptimize));
             OnPropertyChanged(nameof(CanUseOriginalSize));
             _configuration.Layout = value.Id;
             RebuildCells();
@@ -324,6 +325,7 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.OriginalSize = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsSizeEditable));
+            OnPropertyChanged(nameof(CanOptimize));
             ArrangeCells();
         }
     }
@@ -1052,6 +1054,105 @@ public sealed class CollageViewModel : ObservableObject
 
         UpdateUse();
         StatusText = string.Format(Texts.Get<ICollageLanguage>().BestOrderNumber, _bestOrderIndex + 1, _bestOrders.Count);
+    }
+
+    /// <summary>
+    /// The arrangement can be optimized: not in the free layout (the user places the images) and not with 1:1 (the images decide the size)
+    /// </summary>
+    public bool CanOptimize => !IsFreeform && !UsesOriginalSize;
+
+    /// <summary>
+    /// Make the collage fit its images, nothing is cut: with columns and rows every image goes into the placeholder of the closest shape,
+    /// the columns and rows get the sizes in which the images fill them best and the shorter side of the collage gets the length the
+    /// images need. The smart layout takes its best order (again: the next one) and loses the background its images can't fill.
+    /// One undo step.
+    /// </summary>
+    public void Optimize()
+    {
+        if (!CanOptimize || !HasPlacedImages)
+        {
+            return;
+        }
+
+        if (_selectedLayout.IsSmart)
+        {
+            using (UndoStep())
+            {
+                ArrangeBestOrder();
+                CompactSmart();
+            }
+            return;
+        }
+
+        var layout = CollageLayouts.Get(_selectedLayout.Id, LayoutImageCount);
+        int title = Math.Max(0, Math.Min(TitleHeight, CollageHeight - MinSide));
+        var current = Enumerable.Range(0, layout.Cells.Count).Select(PlacementAt).ToList();
+        var ratios = Enumerable.Range(0, layout.Cells.Count).Select(index => ImageSizeAt(index) is { } size ? size.Width / size.Height : (double?)null).ToList();
+        var result = CollageOptimizer.Optimize(layout, ratios, CollageWidth, CollageHeight - title, Margin, Spacing, MinSide, CollageRenderer.MaxSide - title);
+
+        RecordUndo();
+        for (int i = 0; i < current.Count; i++)
+        {
+            var placement = current[result.Order[i]];
+            if (placement != null && result.Order[i] != i || placement != null && (placement.Zoom != 1 || placement.Offset != default))
+            {
+                // Fitted again: nothing is cut
+                var moved = new PlacementState(placement).ToPlacement();
+                moved.Zoom = 1;
+                moved.Offset = default;
+                placement = moved;
+            }
+
+            SetPlacement(i, placement);
+        }
+
+        _columnWeights = result.ColumnWeights.ToArray();
+        _rowWeights = result.RowWeights.ToArray();
+        _configuration.Width = ClampSide(result.Width);
+        _configuration.Height = ClampSide(result.Height + title);
+        NotifySize();
+        ArrangeCells();
+        UpdateUse();
+        StatusText = string.Format(Texts.Get<ICollageLanguage>().Optimized, (int)Math.Round(result.Coverage * 100));
+    }
+
+    /// <summary>
+    /// The smart layout leaves the space its images can't fill as background on two sides: the collage gets smaller by that space
+    /// </summary>
+    private void CompactSmart()
+    {
+        int title = Math.Max(0, Math.Min(TitleHeight, CollageHeight - MinSide));
+        int width = CollageWidth;
+        int height = CollageHeight - title;
+        // The arrangement changes with the size: a few times
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            var rects = SmartRects(width, height).Where(rect => rect.Width > 0 && rect.Height > 0).ToList();
+            if (rects.Count == 0)
+            {
+                return;
+            }
+
+            int newWidth = Math.Min(width, rects.Max(rect => rect.X + rect.Width) - rects.Min(rect => rect.X) + 2 * Margin);
+            int newHeight = Math.Min(height, rects.Max(rect => rect.Y + rect.Height) - rects.Min(rect => rect.Y) + 2 * Margin);
+            if (newWidth == width && newHeight == height)
+            {
+                break;
+            }
+
+            width = newWidth;
+            height = newHeight;
+        }
+
+        if (width == CollageWidth && height == CollageHeight - title)
+        {
+            return;
+        }
+
+        _configuration.Width = ClampSide(width);
+        _configuration.Height = ClampSide(height + title);
+        NotifySize();
+        ArrangeCells();
     }
 
     /// <summary>

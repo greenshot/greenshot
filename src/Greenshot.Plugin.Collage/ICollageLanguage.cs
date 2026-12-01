@@ -253,14 +253,19 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string LayoutSmart { get; }
 
     /// <summary>
-    /// Best order
+    /// Optimize
     /// </summary>
-    string BestOrder { get; }
+    string Optimize { get; }
 
     /// <summary>
-    /// Put the images into the order which fills the collage best; press again for the next good order (can be undone)
+    /// Make the collage fit its images: every image goes where its shape fits best, the columns and rows get the sizes the images need and the collage loses empty space; nothing is cut, margin and spacing stay. With the Smart layout: the next good order. Can be undone
     /// </summary>
-    string BestOrderTooltip { get; }
+    string OptimizeTooltip { get; }
+
+    /// <summary>
+    /// Optimized: the images cover {0}% of the collage
+    /// </summary>
+    string Optimized { get; }
 
     /// <summary>
     /// Order {0} of {1}

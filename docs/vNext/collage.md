@@ -96,10 +96,14 @@ while the window is open.
   *Smart* has a placeholder for every image,
   each in the shape of its image, so no image is cut and no placeholder has bars: the collage is cut again and again, side by side or
   above each other, and the cuts which fill the collage best are taken (images of similar size are preferred). What the images can't
-  fill stays as background, equally on both sides. Swapping or turning images changes the arrangement. *Best order* (under the
-layouts, only with *Smart*) puts the images into the order which fills the collage best; pressed again it takes the next good order
-("Order 2 of 8"), and after the last one the best again. Every press can be undone. The others have a fixed
+  fill stays as background, equally on both sides. Swapping or turning images changes the arrangement. The others have a fixed
   number of placeholders.
+- **Optimize** (under the layouts, not with *Free* or 1:1) makes the collage fit its images, nothing is cut and margin and spacing
+  stay: with columns and rows every image goes into the placeholder whose shape fits it best, the columns and rows get the sizes in
+  which the images fill them best, and the shorter side of the collage gets the length the images need (the longer side stays). The
+  status line tells how much of the collage the images cover. With *Smart* it puts the images into the order which fills the collage
+  best and removes the background the images can't fill; pressed again it takes the next good order ("Order 2 of 8"), and after the
+  last one the best again. Every press can be undone.
   Switching to a layout with fewer placeholders keeps the images of the others: switching back brings them back.
 - **Free**: every image lies where you put it, in the shape of the image, and images can lie over each other. They start on a grid,
   slightly larger than their space and slightly tilted, like photos thrown on a table. Drag an image to move it; the selected image has
