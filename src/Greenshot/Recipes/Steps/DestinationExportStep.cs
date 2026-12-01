@@ -496,7 +496,7 @@ namespace Greenshot.Recipes.Steps
                 var source = await payload.GetExportSourceAsync(context.Ui, cancellationToken).ConfigureAwait(false);
                 using (var lease = await source.RenderAsync(new SurfaceOutputSettings(WellKnownFileFormats.Png, 100, false), cancellationToken).ConfigureAwait(false))
                 {
-                    await clipboard.SetImageAsync(lease.Image, formats, isImageAndText ? textToCopy : null, cancellationToken).ConfigureAwait(false);
+                    await clipboard.SetImageAsync(lease.Image, formats, isImageAndText ? textToCopy : null, cancellationToken: cancellationToken).ConfigureAwait(false);
                 }
 
                 context.LogStep($"Copied capture to clipboard with {formats.Count} format(s)" + (string.IsNullOrEmpty(textToCopy) ? "." : " (including OCR text)."));
