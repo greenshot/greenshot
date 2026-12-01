@@ -83,13 +83,22 @@ internal readonly struct RecognitionTimes
 internal static class TextModels
 {
     /// <summary>
+    /// EXPERIMENT: with DirectML there is no CPU arena to shrink ("Did not find an arena based allocator ... cpu:0"), the timing test
+    /// turns it off for its DirectML pipelines
+    /// </summary>
+    internal static bool ShrinkCpuArena = true;
+
+    /// <summary>
     /// The model on one input. The memory arena gives its memory back at the end of the run ("memory.enable_memory_arena_shrinkage"),
     /// else it keeps the largest working memory of every run until Greenshot exits; within the run it still reuses its memory
     /// </summary>
     public static IDisposableReadOnlyCollection<OrtValue> Run(InferenceSession session, string inputName, OrtValue input)
     {
         using var runOptions = new RunOptions();
-        runOptions.AddRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
+        if (ShrinkCpuArena)
+        {
+            runOptions.AddRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
+        }
         return session.Run(runOptions, new[] { inputName }, new[] { input }, session.OutputNames);
     }
 }

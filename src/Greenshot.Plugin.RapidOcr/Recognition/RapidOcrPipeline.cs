@@ -90,6 +90,7 @@ internal sealed class RapidOcrPipeline : IDisposable
         {
             options.IntraOpNumThreads = threads;
         }
+        TextModels.ShrinkCpuArena = !directMl;
         if (directMl)
         {
             // EXPERIMENT: DirectML needs memory patterns off (already) and sequential execution
