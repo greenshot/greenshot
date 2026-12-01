@@ -349,5 +349,25 @@ namespace Greenshot.Plugin.GreenBoard
         /// W: whiteboard, K: blackboard
         /// </summary>
         string HelpBoard { get; }
+
+        /// <summary>
+        /// Laser pointer button
+        /// </summary>
+        string Laser { get; }
+
+        /// <summary>
+        /// Laser pointer switched on
+        /// </summary>
+        string LaserHint { get; }
+
+        /// <summary>
+        /// Laser pointer switched off
+        /// </summary>
+        string LaserOffHint { get; }
+
+        /// <summary>
+        /// Ctrl+L: laser pointer
+        /// </summary>
+        string HelpLaser { get; }
     }
 }

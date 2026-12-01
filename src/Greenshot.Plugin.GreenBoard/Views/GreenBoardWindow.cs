@@ -37,6 +37,7 @@ using System.Windows.Threading;
 using Dapplo.Ini;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.Desktop;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Capturing;
@@ -106,7 +107,6 @@ public sealed class GreenBoardWindow : Window
     private readonly List<UIElement> _drawn = new List<UIElement>();
     private readonly Rectangle _selectionBox;
     private readonly Ellipse _tip;
-    private readonly TranslateTransform _toolbarOffset = new TranslateTransform();
     private Button _cursorButton;
     private Button _cardButton;
 
@@ -141,6 +141,7 @@ public sealed class GreenBoardWindow : Window
     private Point _clockLast;
     private Popup _clockPopup;
     private Button _spotlightButton;
+    private Button _laserButton;
     private Button _clockButton;
 
     // The board: a camera or capture card as the background instead of the desktop
@@ -170,9 +171,15 @@ public sealed class GreenBoardWindow : Window
     private bool _moving;
     private Point _moveLast;
 
-    // The bar is moved with the mouse
-    private bool _movingToolbar;
-    private Point _toolbarLast;
+    // The bar is a window of its own: it can be on another monitor (the presenter's screen) and it is in no capture or screen share
+    private Window _barWindow;
+    private SeeThroughWindow _barSeeThrough;
+    // Where the bar was (top left in pixels), also for the next time GreenBoard opens
+    private static NativePoint? _barLocation;
+
+    // The laser pointer: a red dot instead of the mouse cursor, while drawing and in the pointer mode
+    private readonly Ellipse _laser;
+    private bool _laserOn;
 
     // While drawing, a dot in the colour and thickness replaces the mouse cursor
     private bool _hideCursor;
@@ -211,6 +218,23 @@ public sealed class GreenBoardWindow : Window
         _pointerLayer.Children.Add(_selectionBox);
         _tip = new Ellipse { Visibility = Visibility.Collapsed };
         _pointerLayer.Children.Add(_tip);
+        _laser = new Ellipse
+        {
+            Width = 26,
+            Height = 26,
+            Visibility = Visibility.Collapsed,
+            Fill = new RadialGradientBrush
+            {
+                GradientStops =
+                {
+                    new GradientStop(Color.FromRgb(0xFF, 0xF0, 0xF0), 0),
+                    new GradientStop(Color.FromRgb(0xFF, 0x30, 0x30), 0.25),
+                    new GradientStop(Color.FromArgb(0xC0, 0xE5, 0x1C, 0x23), 0.5),
+                    new GradientStop(Color.FromArgb(0x00, 0xE5, 0x1C, 0x23), 1)
+                }
+            }
+        };
+        _pointerLayer.Children.Add(_laser);
 
         _toolbar = CreateToolbar();
         _help = CreateHelp();
@@ -289,7 +313,6 @@ public sealed class GreenBoardWindow : Window
         _surface.Children.Add(_spotlight);
         _surface.Children.Add(_pointerLayer);
         _surface.Children.Add(_clock);
-        _surface.Children.Add(_toolbar);
         _surface.Children.Add(_help);
         _surface.Children.Add(_hint);
         Content = _surface;
@@ -301,6 +324,7 @@ public sealed class GreenBoardWindow : Window
         _surface.MouseLeave += (_, _) => _tip.Visibility = Visibility.Collapsed;
         PreviewKeyDown += OnKey;
         PreviewKeyUp += OnKeyUp;
+        Loaded += (_, _) => ShowBar();
         // The release goes elsewhere now, no reason to wait for it
         Deactivated += (_, _) => RunPendingKey(_pendingKey);
         UpdateToolbar();
@@ -356,6 +380,7 @@ public sealed class GreenBoardWindow : Window
     {
         base.OnClosed(e);
         CompositionTarget.Rendering -= FollowMouse;
+        SystemCursor.Show();
         _hintTimer.Stop();
         _clock.Stop();
         StopCard();
@@ -390,8 +415,140 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         int index = Array.FindIndex(displays, d => d.Bounds.Equals(_monitorBounds));
+        bool barAlong = IsBarOnMonitor(_monitorBounds);
         _monitorBounds = displays[(index + 1) % displays.Length].Bounds;
         PlaceWindow();
+        if (barAlong)
+        {
+            PlaceBarOn(_monitorBounds);
+        }
+    }
+
+    private void ShowBar()
+    {
+        _barWindow = new Window
+        {
+            Owner = this,
+            Title = _texts.Title,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = false,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Topmost = true,
+            Background = Brushes.Transparent,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            // Out of sight until it has its size, see ContentRendered
+            Left = -32000,
+            Top = -32000,
+            Content = _toolbar
+        };
+        _barWindow.SourceInitialized += (_, _) =>
+        {
+            // Only for the presenter: Windows leaves it out of screen shares, recordings and captures
+            _barSeeThrough = SeeThroughWindow.Apply(_barWindow, excludeFromCapture: true);
+            var handle = new WindowInteropHelper(_barWindow).Handle;
+            var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
+            User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
+        };
+        _barWindow.ContentRendered += (_, _) =>
+        {
+            var location = _barLocation;
+            if (location.HasValue && DisplayInfo.AllDisplayInfos.Any(display => Contains(display.Bounds, location.Value)))
+            {
+                MoveBarTo(location.Value);
+            }
+            else
+            {
+                PlaceBarOn(_monitorBounds);
+            }
+        };
+        // A click on the bar makes it the active window, the keys still do the same
+        _barWindow.PreviewKeyDown += OnKey;
+        _barWindow.PreviewKeyUp += OnKeyUp;
+        _barWindow.Closed += (_, _) => _barSeeThrough?.Dispose();
+        _barWindow.Show();
+    }
+
+    private static bool Contains(NativeRect bounds, NativePoint point) =>
+        point.X >= bounds.X && point.X < bounds.X + bounds.Width && point.Y >= bounds.Y && point.Y < bounds.Y + bounds.Height;
+
+    private NativeRect BarBounds()
+    {
+        var handle = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        return handle == IntPtr.Zero ? NativeRect.Empty : InteropWindowFactory.CreateFor(handle).GetInfo(true).Bounds;
+    }
+
+    private bool IsBarOnMonitor(NativeRect monitor)
+    {
+        var bar = BarBounds();
+        return !bar.IsEmpty && Contains(monitor, new NativePoint(bar.X + bar.Width / 2, bar.Y + bar.Height / 2));
+    }
+
+    private void MoveBarTo(NativePoint location)
+    {
+        var handle = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+        User32Api.SetWindowPos(handle, IntPtr.Zero, location.X, location.Y, 0, 0, WindowPos.SWP_NOSIZE | WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
+        var bar = BarBounds();
+        _barLocation = new NativePoint(bar.X, bar.Y);
+    }
+
+    /// <summary>
+    /// The bar at the bottom in the middle of the monitor
+    /// </summary>
+    private void PlaceBarOn(NativeRect monitor)
+    {
+        void Place()
+        {
+            var bar = BarBounds();
+            if (bar.IsEmpty)
+            {
+                return;
+            }
+            int margin = 12;
+            MoveBarTo(new NativePoint(monitor.X + Math.Max(0, (monitor.Width - bar.Width) / 2), monitor.Y + Math.Max(0, monitor.Height - bar.Height - margin)));
+        }
+        Place();
+        // On a monitor with another DPI the bar gets another size, place it again with that
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(Place));
+    }
+
+    /// <summary>
+    /// The bar to the next monitor, e.g. the presenter's screen where the audience doesn't see it
+    /// </summary>
+    private void MoveBarToNextMonitor()
+    {
+        var displays = DisplayInfo.AllDisplayInfos;
+        if (displays.Length < 2 || _barWindow == null)
+        {
+            return;
+        }
+        int index = Array.FindIndex(displays, display => IsBarOnMonitor(display.Bounds));
+        PlaceBarOn(displays[(index + 1) % displays.Length].Bounds);
+    }
+
+    /// <summary>
+    /// In the pointer mode the bar would cover the applications on the monitor, on another monitor it stays
+    /// </summary>
+    private void UpdateBarVisibility()
+    {
+        if (_barWindow == null)
+        {
+            return;
+        }
+        if (!_pointer || !IsBarOnMonitor(_monitorBounds))
+        {
+            _barWindow.Show();
+        }
+        else
+        {
+            _barWindow.Hide();
+        }
     }
 
     /// <summary>
@@ -411,7 +568,7 @@ public sealed class GreenBoardWindow : Window
         UpdateCursor();
         _seeThrough.TakesNoFocus = pointer;
         _seeThrough.IsClickThrough = pointer;
-        _toolbar.Visibility = pointer ? Visibility.Collapsed : Visibility.Visible;
+        UpdateBarVisibility();
         _help.Visibility = Visibility.Collapsed;
         UpdateFollowing();
         if (pointer)
@@ -431,7 +588,7 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void UpdateFollowing()
     {
-        bool follow = _spotlightOn;
+        bool follow = _spotlightOn || _laserOn;
         if (follow == _following)
         {
             return;
@@ -450,16 +607,47 @@ public sealed class GreenBoardWindow : Window
     private void FollowMouse(object sender, EventArgs e)
     {
         var cursor = User32Api.GetCursorLocation();
-        if (!_monitorBounds.Contains(cursor) || PresentationSource.FromVisual(this) == null)
+        bool onMonitor = _monitorBounds.Contains(cursor) && PresentationSource.FromVisual(this) != null;
+        // The laser replaces the cursor: over the applications below (pointer mode) only Windows can hide it, on the bar it shows
+        bool overBar = _barWindow?.IsVisible == true && Contains(BarBounds(), cursor);
+        if (_laserOn && _pointer && onMonitor && !overBar)
+        {
+            SystemCursor.Hide();
+        }
+        else
+        {
+            SystemCursor.Show();
+        }
+        _laser.Visibility = _laserOn && onMonitor && !overBar ? Visibility.Visible : Visibility.Collapsed;
+        if (!onMonitor)
         {
             return;
         }
         var position = PointFromScreen(new Point(cursor.X, cursor.Y));
+        if (_laserOn)
+        {
+            Canvas.SetLeft(_laser, position.X - _laser.Width / 2);
+            Canvas.SetTop(_laser, position.Y - _laser.Height / 2);
+        }
         if (_spotlightOn)
         {
             _spotBrush.Center = position;
             _spotBrush.GradientOrigin = position;
         }
+    }
+
+    private void ToggleLaser()
+    {
+        _laserOn = !_laserOn;
+        if (!_laserOn)
+        {
+            _laser.Visibility = Visibility.Collapsed;
+            SystemCursor.Show();
+        }
+        UpdateFollowing();
+        UpdateCursor();
+        UpdateToolbar();
+        ShowHint(_laserOn ? _texts.LaserHint : _texts.LaserOffHint);
     }
 
     private void ToggleSpotlight()
@@ -979,6 +1167,9 @@ public sealed class GreenBoardWindow : Window
                 SelectTool(Tool.Highlighter);
                 break;
             case Key.L when control:
+                ToggleLaser();
+                break;
+            case Key.F:
                 ToggleSpotlight();
                 break;
             case Key.H when control:
@@ -1023,6 +1214,9 @@ public sealed class GreenBoardWindow : Window
                 break;
             case Key.Space:
                 ActOnRelease(key, () => SetPointer(true));
+                break;
+            case Key.M when shift:
+                MoveBarToNextMonitor();
                 break;
             case Key.M:
                 MoveToNextMonitor();
@@ -1521,8 +1715,8 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void UpdateCursor()
     {
-        _surface.Cursor = _hideCursor && !_pointer ? Cursors.None : null;
-        if (!_hideCursor || _pointer)
+        _surface.Cursor = (_hideCursor || _laserOn) && !_pointer ? Cursors.None : null;
+        if (!_hideCursor || _pointer || _laserOn)
         {
             _tip.Visibility = Visibility.Collapsed;
         }
@@ -1530,7 +1724,7 @@ public sealed class GreenBoardWindow : Window
 
     private void UpdateTip(Point position)
     {
-        if (!_hideCursor || _pointer || _toolbar.IsMouseOver)
+        if (!_hideCursor || _pointer || _laserOn)
         {
             _tip.Visibility = Visibility.Collapsed;
             return;
@@ -1599,12 +1793,7 @@ public sealed class GreenBoardWindow : Window
     {
         // On a narrow monitor (or a high scaling) the buttons go on into a second row instead of being cut off
         var panel = new WrapPanel { Orientation = Orientation.Horizontal };
-        _surface.SizeChanged += (_, _) =>
-        {
-            panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
-            // Another monitor or DPI: a moved bar stays on the monitor, after the new layout
-            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => MoveToolbar(new Vector())));
-        };
+        _surface.SizeChanged += (_, _) => panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
         // The grip: the bar is moved by dragging it anywhere outside its buttons
         var grip = new TextBlock
         {
@@ -1653,7 +1842,7 @@ public sealed class GreenBoardWindow : Window
         }
         panel.Children.Add(Separator());
 
-        panel.Children.Add(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(true)));
+        panel.Children.Add(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(!_pointer), drawsFirst: false));
         _cardButton = ToolbarButton("▣", _texts.CaptureCard, () => _ = ToggleCardAsync(null));
         // Right click: pick the camera or capture card
         _cardButton.ContextMenuOpening += OnCardMenuOpening;
@@ -1661,15 +1850,18 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(_cardButton);
         _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
         panel.Children.Add(_cursorButton);
-        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight);
+        _laserButton = ToolbarButton("●", _texts.Laser, ToggleLaser, drawsFirst: false);
+        _laserButton.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x40, 0x40));
+        panel.Children.Add(_laserButton);
+        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight, drawsFirst: false);
         panel.Children.Add(_spotlightButton);
         _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
         panel.Children.Add(_clockButton);
         panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
         panel.Children.Add(ToolbarButton("⌧", _texts.Clear, ClearAll));
-        panel.Children.Add(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor));
+        panel.Children.Add(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor, drawsFirst: false));
         panel.Children.Add(ToolbarButton("?", _texts.Help, ToggleHelp));
-        panel.Children.Add(ToolbarButton("✕", _texts.Close, Close));
+        panel.Children.Add(ToolbarButton("✕", _texts.Close, Close, drawsFirst: false));
 
         var toolbar = new Border
         {
@@ -1677,63 +1869,29 @@ public sealed class GreenBoardWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x20, 0x20, 0x20)),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(4),
-            // At the bottom: the tooltips (shared style) open above the buttons, at the top WPF would flip them under the mouse pointer
-            Margin = new Thickness(0, 0, 0, 8),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            RenderTransform = _toolbarOffset,
+            // The tooltips (shared style) open above the buttons, at the top of a monitor WPF flips them under the mouse pointer
             // The normal cursor over the bar, also when it is hidden while drawing
             Cursor = Cursors.Arrow
         };
-        // The buttons handle their own clicks, every other press on the bar moves it
+        // The buttons handle their own clicks, every other press on the bar moves it, also to another monitor
         toolbar.MouseLeftButtonDown += (_, e) =>
         {
-            _movingToolbar = true;
-            _toolbarLast = e.GetPosition(_surface);
-            toolbar.CaptureMouse();
             e.Handled = true;
-        };
-        toolbar.MouseMove += (_, e) =>
-        {
-            if (!_movingToolbar)
+            _barWindow?.DragMove();
+            var bar = BarBounds();
+            if (!bar.IsEmpty)
             {
-                return;
+                _barLocation = new NativePoint(bar.X, bar.Y);
             }
-            var position = e.GetPosition(_surface);
-            MoveToolbar(position - _toolbarLast);
-            _toolbarLast = position;
-            e.Handled = true;
-        };
-        toolbar.MouseLeftButtonUp += (_, e) =>
-        {
-            if (!_movingToolbar)
-            {
-                return;
-            }
-            _movingToolbar = false;
-            toolbar.ReleaseMouseCapture();
-            e.Handled = true;
+            UpdateBarVisibility();
         };
         return toolbar;
     }
 
-    /// <summary>
-    /// Move the bar, it stays on the monitor
-    /// </summary>
-    private void MoveToolbar(Vector delta)
-    {
-        var topLeft = _toolbar.TranslatePoint(new Point(0, 0), _surface);
-        double maxX = _surface.ActualWidth - _toolbar.ActualWidth;
-        double maxY = _surface.ActualHeight - _toolbar.ActualHeight;
-        double x = Math.Max(0, Math.Min(maxX, topLeft.X + delta.X));
-        double y = Math.Max(0, Math.Min(maxY, topLeft.Y + delta.Y));
-        _toolbarOffset.X += x - topLeft.X;
-        _toolbarOffset.Y += y - topLeft.Y;
-    }
-
     private static UIElement Separator() => new Border { Width = 1, Height = 24, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
 
-    private static Button ToolbarButton(string symbol, string name, Action action)
+    /// <param name="drawsFirst">true: in the pointer mode (the bar on another monitor) the button switches to drawing first</param>
+    private Button ToolbarButton(string symbol, string name, Action action, bool drawsFirst = true)
     {
         var button = new Button
         {
@@ -1751,7 +1909,14 @@ public sealed class GreenBoardWindow : Window
             Focusable = false
         };
         AutomationProperties.SetName(button, name);
-        button.Click += (_, _) => action();
+        button.Click += (_, _) =>
+        {
+            if (drawsFirst && _pointer)
+            {
+                SetPointer(false);
+            }
+            action();
+        };
         return button;
     }
 
@@ -1774,6 +1939,10 @@ public sealed class GreenBoardWindow : Window
         {
             _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
         }
+        if (_laserButton != null)
+        {
+            _laserButton.Background = _laserOn ? selected : Brushes.Transparent;
+        }
         if (_spotlightButton != null)
         {
             _spotlightButton.Background = _spotlightOn ? selected : Brushes.Transparent;
@@ -1789,7 +1958,7 @@ public sealed class GreenBoardWindow : Window
         string hotkey = GreenBoardRecipes.GetHotkey();
         var lines = new StackPanel();
         lines.Children.Add(new TextBlock { Text = _texts.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 8) });
-        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpSpotlight, _texts.HelpClock, _texts.HelpBoard, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
+        foreach (string line in new[] { _texts.HelpTools, _texts.HelpColors, _texts.HelpThickness, _texts.HelpEdit, string.Format(_texts.HelpPointer, hotkey), _texts.HelpCursor, _texts.HelpLaser, _texts.HelpSpotlight, _texts.HelpClock, _texts.HelpBoard, _texts.HelpCaptureCard, _texts.HelpMonitor, _texts.HelpClose })
         {
             lines.Children.Add(new TextBlock { Text = line, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) });
         }
