@@ -752,9 +752,10 @@ public sealed class GreenBoardWindow : Window
                 AllowsTransparency = true
             };
         }
-        var clock = new RadioButton { Content = _texts.ClockCurrentTime, IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
-        var until = new RadioButton { Content = _texts.ClockUntil, Margin = new Thickness(0, 2, 0, 2) };
-        var duration = new RadioButton { Content = _texts.ClockFor, Margin = new Thickness(0, 2, 0, 2) };
+        // The radio buttons have a foreground of their own (their style), the one of the popup doesn't reach them
+        var clock = new RadioButton { Content = _texts.ClockCurrentTime, IsChecked = true, Margin = new Thickness(0, 2, 0, 2), Foreground = ThemeManager.Instance.ForegroundBrush };
+        var until = new RadioButton { Content = _texts.ClockUntil, Margin = new Thickness(0, 2, 0, 2), Foreground = ThemeManager.Instance.ForegroundBrush };
+        var duration = new RadioButton { Content = _texts.ClockFor, Margin = new Thickness(0, 2, 0, 2), Foreground = ThemeManager.Instance.ForegroundBrush };
         var input = new TextBox { Margin = new Thickness(0, 6, 0, 2), IsEnabled = false, MinWidth = 120 };
         var example = new TextBlock { Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 0, 0, 6) };
         AutomationProperties.SetName(input, _texts.ClockTitle);
