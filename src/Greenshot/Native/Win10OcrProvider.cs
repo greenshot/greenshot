@@ -116,14 +116,15 @@ namespace Greenshot.Plugin.Win10
         /// <param name="image">Image</param>
         /// <param name="languageTag">Optional OCR language tag (e.g. en-US, de-DE)</param>
         /// <returns>List of IOcrLineFeature, null when there is no OCR language</returns>
-        public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, languageTag);
+        public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, languageTag);
 
         /// <summary>
-        /// Scan the parts of the image one after the other. The pixels of all parts are copied before this returns.
+        /// Scan the parts of the image one after the other. The pixels of all parts are copied before this returns. The known text isn't
+        /// used: the engine reads a whole part in one call.
         /// </summary>
         /// <returns>List of IOcrLineFeature in pixels of the whole image, null when there is no OCR language</returns>
         public async Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
-            string languageTag = null, CancellationToken cancellationToken = default)
+            Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default)
         {
             if (image == null)
             {

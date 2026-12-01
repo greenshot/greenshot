@@ -75,7 +75,7 @@ namespace Greenshot.Tests.Ocr
             public Task<List<IOcrLineFeature>> DoOcrAsync(ISurface surface, string languageTag = null) => DoOcrAsync((Image)null, languageTag);
 
             public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<Dapplo.Windows.Common.Structs.NativeRect> parts,
-                IProgress<IReadOnlyList<IOcrLineFeature>> partRead, string languageTag = null, CancellationToken cancellationToken = default) => DoOcrAsync(image, languageTag);
+                IProgress<IReadOnlyList<IOcrLineFeature>> partRead, Func<IReadOnlyList<Dapplo.Windows.Common.Structs.NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default) => DoOcrAsync(image, languageTag);
 
             public IList<OcrLanguage> GetAvailableLanguages() => new List<OcrLanguage>();
         }

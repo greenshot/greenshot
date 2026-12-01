@@ -255,7 +255,9 @@ other OCR is running), which adds about 0.1-0.2 s per OCR. The plug-in setting *
 SHA-256 only before the first load in a Greenshot session.
 
 Timing: the log has one line per OCR (per screen in the text mode) with the size, the boxes found and the time of the detection,
-the lines read and the time of the recognition, and one line with the time it took to load the models.
+the boxes left out under known text, the lines read and the time of the recognition (cutting out, preparing, model, decoding), and
+one line with the time it took to load the models. In the text mode, boxes under text already read from the applications aren't read
+again: reading takes most of the time (about 11 ms per line on a fast desktop, against 0.7 s to find the boxes of a 2560x1440 screen).
 
 ### What both engines give
 

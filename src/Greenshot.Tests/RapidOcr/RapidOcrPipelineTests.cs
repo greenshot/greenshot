@@ -234,6 +234,10 @@ namespace Greenshot.Tests.RapidOcr
             Assert.InRange(line.Bounds.X, 680, 720);
             Assert.InRange(line.Bounds.Y, 120, 150);
             Assert.All(line.Words, word => Assert.InRange(word.Box.Center.X, 700, 1000));
+
+            // The text is known (read from the application): its box isn't read
+            var known = new[] { new Dapplo.Windows.Common.Structs.NativeRect(690, 125, 100, 30) };
+            Assert.Empty(pipeline.Read(pixels, new Dapplo.Windows.Common.Structs.NativeRect(600, 0, 600, 300), () => known));
         }
 
         [Fact]

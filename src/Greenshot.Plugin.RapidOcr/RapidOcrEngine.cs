@@ -131,13 +131,14 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
     /// <summary>
     /// The pixels are copied before this returns; the models read every language they know, the language tag isn't used
     /// </summary>
-    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, languageTag);
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, languageTag);
 
     /// <summary>
-    /// The parts one after the other with the same models (loaded once for all parts); the pixels are copied before this returns
+    /// The parts one after the other with the same models (loaded once for all parts); the pixels are copied before this returns.
+    /// Boxes in areas with known text are left out before their lines are read: reading is most of the time (about 11 ms per line).
     /// </summary>
     public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
-        string languageTag = null, CancellationToken cancellationToken = default)
+        Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default)
     {
         if (image is not Bitmap bitmap) return Task.FromResult(new List<IOcrLineFeature>());
 
@@ -157,7 +158,7 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
                     foreach (var area in areas)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        var partLines = pipeline.Read(pixels, area);
+                        var partLines = pipeline.Read(pixels, area, knownText);
                         lines.AddRange(partLines);
                         partRead?.Report(partLines);
                     }

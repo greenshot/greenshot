@@ -32,6 +32,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
+using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using SixLabors.ImageSharp.PixelFormats;
 using Greenshot.Base.Core;
@@ -99,12 +100,16 @@ internal sealed class RapidOcrPipeline : IDisposable
     /// <summary>
     /// The lines of text in one part of the image, in pixels of the whole image
     /// </summary>
-    internal List<IOcrLineFeature> Read(BgrImage original, NativeRect area)
+    /// <param name="original">the whole image</param>
+    /// <param name="area">the part, in pixels of the whole image</param>
+    /// <param name="knownText">the areas whose text is known, in pixels of the whole image: boxes there aren't read. May be null.</param>
+    internal List<IOcrLineFeature> Read(BgrImage original, NativeRect area, Func<IReadOnlyList<NativeRect>> knownText = null)
     {
-        if (area.X == 0 && area.Y == 0 && area.Width == original.Width && area.Height == original.Height) return Read(original);
+        if (area.X == 0 && area.Y == 0 && area.Width == original.Width && area.Height == original.Height) return Read(original, knownText);
 
+        Func<IReadOnlyList<NativeRect>> knownInPart = knownText == null ? null : () => knownText()?.Select(rect => rect.Offset(-area.X, -area.Y)).ToList();
         using var part = original.Crop(new PointD(area.X, area.Y), new PointD(area.X + area.Width, area.Y), new PointD(area.X, area.Y + area.Height), area.Width, area.Height);
-        var lines = Read(part);
+        var lines = Read(part, knownInPart);
         foreach (var line in lines)
         {
             line.Offset(area.X, area.Y);
@@ -112,14 +117,27 @@ internal sealed class RapidOcrPipeline : IDisposable
         return lines;
     }
 
-    internal List<IOcrLineFeature> Read(BgrImage original)
+    /// <summary>
+    /// The lines of text, in pixels of the image
+    /// </summary>
+    /// <param name="original">the image</param>
+    /// <param name="knownText">asked after the detection: the areas whose text is known (read from the application), in pixels of the
+    /// image; the boxes there aren't read, their lines would be dropped anyway. May be null.</param>
+    internal List<IOcrLineFeature> Read(BgrImage original, Func<IReadOnlyList<NativeRect>> knownText = null)
     {
         var stopwatch = Stopwatch.StartNew();
         var boxes = Math.Max(original.Width, original.Height) > MaxTileSide ? FindBoxesInTiles(original) : FindBoxes(original);
         long detection = stopwatch.ElapsedMilliseconds;
+        int found = boxes.Count;
+        var known = found == 0 ? null : knownText?.Invoke();
+        if (known is { Count: > 0 })
+        {
+            // The same test as when the lines are added (OcrLines.AddRecognized): the text box touches a line of known text
+            boxes.RemoveAll(box => known.Any(BoxOf(box).IntersectsWith));
+        }
         if (boxes.Count == 0)
         {
-            Log.InfoFormat("RapidOCR {0}x{1}: no text found in {2} ms", original.Width, original.Height, detection);
+            Log.InfoFormat("RapidOCR {0}x{1}: {2} boxes found in {3} ms, none to read", original.Width, original.Height, found, detection);
             return new List<IOcrLineFeature>();
         }
 
@@ -149,10 +167,12 @@ internal sealed class RapidOcrPipeline : IDisposable
             }
         }
 
+        long cut = stopwatch.ElapsedMilliseconds;
         RecognizedLine[] recognized;
+        RecognitionTimes times;
         try
         {
-            recognized = _recognizer.Recognize(crops);
+            recognized = _recognizer.Recognize(crops, out times);
         }
         finally
         {
@@ -182,8 +202,9 @@ internal sealed class RapidOcrPipeline : IDisposable
         }
 
         // The time of each step, to see where it goes on other computers
-        Log.InfoFormat("RapidOCR {0}x{1}: {2} boxes found in {3} ms, {4} lines read in {5} ms", original.Width, original.Height, boxes.Count, detection,
-            lines.Count, stopwatch.ElapsedMilliseconds - detection);
+        Log.InfoFormat("RapidOCR {0}x{1}: {2} boxes found in {3} ms, {4} under known text not read; {5} lines read in {6} ms (cutting out {7} ms, " +
+            "preparing {8} ms, model {9} ms in {10} batches, decoding {11} ms)", original.Width, original.Height, found, detection, found - boxes.Count,
+            lines.Count, stopwatch.ElapsedMilliseconds - detection, cut - detection, times.Preparing, times.Model, times.Batches, times.Decoding);
         return lines;
     }
 
@@ -340,6 +361,9 @@ internal sealed class RapidOcrPipeline : IDisposable
         double left = points.Min(p => p.U), right = points.Max(p => p.U), top = points.Min(p => p.V), bottom = points.Max(p => p.V);
         return new TextBox(FromFrame(left, top), FromFrame(right, top), FromFrame(right, bottom), FromFrame(left, bottom), Math.Max(a.Score, b.Score));
     }
+
+    private static OcrBox BoxOf(TextBox box) =>
+        OcrBox.FromCorners(new Point(box.TopLeft.X, box.TopLeft.Y), new Point(box.TopRight.X, box.TopRight.Y), new Point(box.BottomLeft.X, box.BottomLeft.Y));
 
     private static TextBox Move(TextBox box, int x, int y)
     {

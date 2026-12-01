@@ -49,11 +49,13 @@ namespace Greenshot.Base.Interfaces.Ocr
         /// <param name="image">Image</param>
         /// <param name="parts">the parts in pixels of the image, see <see cref="OcrParts.Within"/>; null or empty for the whole image</param>
         /// <param name="partRead">gets the lines of each part when it is read, in pixels of the whole image; may be null</param>
+        /// <param name="knownText">asked before the lines of a part are read: the areas (in pixels of the whole image) whose text is already
+        /// known, e.g. read from the application; an engine may leave out the lines there, they would be dropped anyway. May be null.</param>
         /// <param name="languageTag">Optional OCR language tag (e.g. en-US, de-DE)</param>
         /// <param name="cancellationToken">stops before the next part</param>
         /// <returns>The lines of all parts, in pixels of the whole image</returns>
         Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
-            string languageTag = null, CancellationToken cancellationToken = default);
+            Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Start the actual OCR of the surface image (the background, not the elements drawn on it), read before this returns

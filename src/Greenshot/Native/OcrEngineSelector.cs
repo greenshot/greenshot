@@ -119,8 +119,8 @@ namespace Greenshot.Plugin.Win10
 
         /// <inheritdoc />
         public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
-            string languageTag = null, CancellationToken cancellationToken = default) =>
-            RecognizeAsync(engine => engine.DoOcrAsync(image, parts, partRead, languageTag, cancellationToken));
+            Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default) =>
+            RecognizeAsync(engine => engine.DoOcrAsync(image, parts, partRead, knownText, languageTag, cancellationToken));
 
         /// <inheritdoc />
         public Task<List<IOcrLineFeature>> DoOcrAsync(ISurface surface, string languageTag = null) =>

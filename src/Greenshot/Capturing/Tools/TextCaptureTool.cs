@@ -376,13 +376,27 @@ namespace Greenshot.Capturing.Tools
 #pragma warning restore RS0030
             try
             {
-                await ocrProvider.DoOcrAsync(capture.Image, parts, partRead).ConfigureAwait(true);
+                await ocrProvider.DoOcrAsync(capture.Image, parts, partRead, () => ApplicationTextAreas(captureDetails, cropAreaWhenFound)).ConfigureAwait(true);
             }
             finally
             {
                 _ocrParts = 0;
             }
             Host?.Redraw();
+        }
+
+        /// <summary>
+        /// Where the text read from the applications is, in pixels of the image the OCR reads: the OCR doesn't need to read it again. Asked
+        /// from the OCR thread.
+        /// </summary>
+        private static IReadOnlyList<NativeRect> ApplicationTextAreas(Greenshot.Base.Interfaces.ICaptureDetails captureDetails, NativeRect cropAreaWhenFound)
+        {
+            // Cropped in the meantime: back to the pixels of the image the OCR reads (as OcrLines.AddRecognized)
+            int dx = captureDetails.CropArea.X - cropAreaWhenFound.X, dy = captureDetails.CropArea.Y - cropAreaWhenFound.Y;
+            return OcrLines.Find(captureDetails)
+                .Where(line => line.Source == TextSource.UiAutomation)
+                .Select(line => line.Bounds.Offset(dx, dy))
+                .ToList();
         }
 
         /// <summary>
