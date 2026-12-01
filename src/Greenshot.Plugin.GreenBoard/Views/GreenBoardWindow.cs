@@ -1234,7 +1234,9 @@ public sealed class GreenBoardWindow : Window
 
     private Border CreateToolbar()
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        // On a narrow monitor (or a high scaling) the buttons go on into a second row instead of being cut off
+        var panel = new WrapPanel { Orientation = Orientation.Horizontal };
+        _surface.SizeChanged += (_, _) => panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
         // The grip: the bar is moved by dragging it anywhere outside its buttons
         var grip = new TextBlock
         {
@@ -1357,7 +1359,7 @@ public sealed class GreenBoardWindow : Window
         _toolbarOffset.Y += y - topLeft.Y;
     }
 
-    private static UIElement Separator() => new Border { Width = 1, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
+    private static UIElement Separator() => new Border { Width = 1, Height = 24, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
 
     private static Button ToolbarButton(string symbol, string name, Action action)
     {
