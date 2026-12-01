@@ -27,6 +27,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Dapplo.Windows.Imaging;
 using Greenshot.Base.Core.FileFormat;
+using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Editor.FileFormatHandlers;
 using Xunit;
@@ -128,6 +129,18 @@ namespace Greenshot.Tests.Editor
             stream.Position = 0;
 
             var handler = (AbstractFileFormatHandler)Activator.CreateInstance(handlerType);
+            if (handler is IBitmapSourceFileFormatHandler bitmapSourceHandler)
+            {
+                Assert.True(bitmapSourceHandler.TryLoadBitmapSource(stream, ".jpg", out var bitmapSource));
+                Assert.Equal(height, bitmapSource.PixelWidth);
+                Assert.Equal(width, bitmapSource.PixelHeight);
+                var pixel = new byte[4];
+                bitmapSource.CopyPixels(new System.Windows.Int32Rect(bitmapSource.PixelWidth - 5, 5, 1, 1), pixel, 4, 0);
+                // BGRA
+                Assert.True(pixel[2] > 200 && pixel[1] < 60 && pixel[0] < 60, $"Expected red in the top right corner of the BitmapSource, got {string.Join(",", pixel)}");
+                stream.Position = 0;
+            }
+
             Assert.True(handler.TryLoadFromStream(stream, ".jpg", out var loaded));
             using (loaded)
             {
@@ -392,7 +405,33 @@ namespace Greenshot.Tests.Editor
             Assert.StartsWith("Greenshot", Convert.ToString(software));
         }
 
+        /// <summary>
+        /// The image loads as Bitmap and, straight from WIC, as BitmapSource with the same pixels
+        /// </summary>
         private static void AssertLoads(Stream stream, string extension, int width, int height, int[] expected, int tolerance = 0)
+        {
+            long start = stream.Position;
+            AssertLoadsAsBitmap(stream, extension, width, height, expected, tolerance);
+            stream.Position = start;
+            Assert.True(new WicFileFormatHandler().TryLoadBitmapSource(stream, extension, out var bitmapSource));
+            Assert.True(bitmapSource.IsFrozen);
+            Assert.Equal(width, bitmapSource.PixelWidth);
+            Assert.Equal(height, bitmapSource.PixelHeight);
+            // Bgra32 in memory is the ARGB value of a little endian int
+            var pixels = new int[width * height];
+            bitmapSource.CopyPixels(pixels, width * 4, 0);
+            int maxDelta = 0;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                for (int shift = 0; shift < 32; shift += 8)
+                {
+                    maxDelta = Math.Max(maxDelta, Math.Abs(((pixels[i] >> shift) & 255) - ((expected[i] >> shift) & 255)));
+                }
+            }
+            Assert.True(maxDelta <= tolerance, $"The largest difference of a channel in the BitmapSource is {maxDelta}, allowed is {tolerance}");
+        }
+
+        private static void AssertLoadsAsBitmap(Stream stream, string extension, int width, int height, int[] expected, int tolerance)
         {
             Assert.True(new WicFileFormatHandler().TryLoadFromStream(stream, extension, out var loaded));
             using (loaded)

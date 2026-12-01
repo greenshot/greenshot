@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Windows.Media.Imaging;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Drawing;
 using Greenshot.Base.Interfaces.Plugin;
@@ -188,6 +189,65 @@ namespace Greenshot.Base.Core.FileFormatHandlers
             }
 
             bitmap = null;
+            return false;
+        }
+
+        /// <summary>
+        /// Try to load the image in the stream as a WPF image, with the same handlers in the same order as <see cref="TryLoadFromStream"/>:
+        /// a handler which decodes straight to a BitmapSource (<see cref="IBitmapSourceFileFormatHandler"/>, e.g. WIC), the others
+        /// load a Bitmap which is copied
+        /// </summary>
+        /// <param name="fileFormatHandlers">IEnumerable{IFileFormatHandler}</param>
+        /// <param name="stream">Stream</param>
+        /// <param name="extension">string</param>
+        /// <param name="bitmapSource">the image, frozen</param>
+        /// <returns>bool true if it was successful</returns>
+        public static bool TryLoadBitmapSource(this IEnumerable<IFileFormatHandler> fileFormatHandlers, Stream stream, string extension, out BitmapSource bitmapSource)
+        {
+            extension = NormalizeExtension(extension);
+
+            var loadFileFormatHandlers = fileFormatHandlers
+                .Where(ffh => ffh.Supports(FileFormatHandlerActions.LoadFromStream, extension))
+                .OrderBy(ffh => ffh.PriorityFor(FileFormatHandlerActions.LoadFromStream, extension))
+                .ToList();
+
+            long start = stream.CanSeek ? stream.Position : 0;
+            for (int i = 0; i < loadFileFormatHandlers.Count; i++)
+            {
+                if (i > 0)
+                {
+                    if (!stream.CanSeek)
+                    {
+                        break;
+                    }
+                    stream.Position = start;
+                }
+
+                var handler = loadFileFormatHandlers[i];
+                if (handler is IBitmapSourceFileFormatHandler bitmapSourceHandler)
+                {
+                    if (bitmapSourceHandler.TryLoadBitmapSource(stream, extension, out bitmapSource))
+                    {
+                        return true;
+                    }
+                    continue;
+                }
+
+                if (handler.TryLoadFromStream(stream, extension, out var bitmap))
+                {
+                    using (bitmap)
+                    {
+                        // As Image: a pixel format WPF doesn't have is drawn into 32 bit first
+                        bitmapSource = ImageHelper.ToBitmapSource((Image)bitmap);
+                    }
+                    if (bitmapSource != null)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            bitmapSource = null;
             return false;
         }
     }

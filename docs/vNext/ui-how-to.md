@@ -253,6 +253,22 @@ Images come first: an extension an image format can load is never given to a plu
   a file. The installer registers the extension with a ProgID that runs `greenshot-proxy.exe --file "%1"`, in the plugin's
   component.
 
+## Images and captures in a plugin window
+
+- **Reading an image file into a WPF window:** `ImageIO.BitmapSourceFromStream(stream, extension)` (Greenshot.Base.Core) reads
+  every format Greenshot opens, with the file format handlers in their usual order. WIC decodes straight into the `BitmapSource`
+  (turned upright by the EXIF orientation, HDR files tone mapped), other handlers give a bitmap which is copied. The result is
+  frozen, so it can be read on the thread pool. Don't go through `ImageIO.FromStream` and `ToBitmapSource()`: that is a second copy.
+  A handler which can decode straight to WPF implements `IBitmapSourceFileFormatHandler`.
+- **A preview:** `image.ScaleToFit(maxSide)` (ImageHelper) makes a smaller frozen copy with WIC's scaler, premultiplied so transparent
+  pixels don't darken the edges.
+- **Capturing for the plugin:** build a `CaptureRecipe` without a destination (e.g. Region source and selection) and run it with
+  `ICaptureFlowRunner.RunForImageAsync(recipe, (image, details) => ...)` (Greenshot.Base.Recipes.Pipeline). The callback gets the
+  final image of the flow (the capture, or its rendering when the recipe drew on it) and the capture details, when the flow completed;
+  copy what you keep, the flow disposes the image afterwards. A cancelled selection gives nothing. The flow starts like any other: one
+  interactive selection at a time, on the thread pool. `CaptureFlowContext.UseFinalImageAsync` gives the same image to code which runs
+  the flow itself (the AI tools).
+
 ## Images
 
 - WPF images are `Resource` items, referenced with pack URIs.
