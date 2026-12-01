@@ -254,6 +254,11 @@ other OCR is running), which adds about 0.1-0.2 s per OCR. The plug-in setting *
 (`[RapidOcr] KeepModelsLoaded`) keeps them in memory, for people who recognize a lot of text. The files are checked against their
 SHA-256 only before the first load in a Greenshot session.
 
+Threads: on a processor with performance and efficiency cores (Intel since the 12th generation) ONNX Runtime gets one thread per
+performance core (Dapplo.Windows `ProcessorCores`), else its default of one per physical core. The efficiency cores slowed the shared
+work down: an i5-13600K (6 + 8 cores) read a 2560x1440 screen in 2.2 s with the default and in 1.8 s with 6 threads. Larger batches
+of lines (12, 24) were slower than RapidOCR's 6.
+
 Timing: the log has one line per OCR (per screen in the text mode) with the size, the boxes found and the time of the detection,
 the boxes left out under known text, the lines read and the time of the recognition (cutting out, preparing, model, decoding), and
 one line with the time it took to load the models. In the text mode, boxes under text already read from the applications aren't read

@@ -34,6 +34,7 @@ using System.Drawing.Imaging;
 using System.Linq;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.Kernel32;
 using SixLabors.ImageSharp.PixelFormats;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces.Plugin;
@@ -69,8 +70,30 @@ internal sealed class RapidOcrPipeline : IDisposable
     internal string LastTimings { get; private set; }
     private readonly TextRecognizer _recognizer;
 
-    public RapidOcrPipeline(string detectionModel, string recognitionModel) : this(detectionModel, recognitionModel, 0, TextRecognizer.DefaultBatchSize)
+    public RapidOcrPipeline(string detectionModel, string recognitionModel) : this(detectionModel, recognitionModel, DefaultThreads, TextRecognizer.DefaultBatchSize)
     {
+    }
+
+    /// <summary>
+    /// The threads of ONNX Runtime: on a CPU with performance and efficiency cores one per performance core, else its default (one per
+    /// physical core). The efficiency cores slow the shared work down: on an i5-13600K (6 + 8 cores) a 2560x1440 screen took 2.2 s with
+    /// the default and 1.8 s with 6 threads; fewer than the performance cores were slower again (4 threads 2.2 s, 2 threads 3.7 s).
+    /// </summary>
+    internal static int DefaultThreads
+    {
+        get
+        {
+            try
+            {
+                return ProcessorCores.IsHybrid ? ProcessorCores.PerformanceCoreCount : 0;
+            }
+            catch (Exception ex)
+            {
+                // Not Windows (the tests on Linux) or no processor information: ONNX Runtime decides
+                Log.Debug("No processor cores information", ex);
+                return 0;
+            }
+        }
     }
 
     /// <summary>

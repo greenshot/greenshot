@@ -217,7 +217,8 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         _pipeline = new RapidOcrPipeline(_files.PathOf(RapidOcrFiles.DetectionFile), _files.PathOf(RapidOcrFiles.RecognitionFile));
-        Log.InfoFormat("RapidOCR models loaded in {0} ms", stopwatch.ElapsedMilliseconds);
+        int threads = RapidOcrPipeline.DefaultThreads;
+        Log.InfoFormat("RapidOCR models loaded in {0} ms, {1}", stopwatch.ElapsedMilliseconds, threads > 0 ? $"{threads} threads (performance cores)" : "default threads");
         return _pipeline;
     }
 
