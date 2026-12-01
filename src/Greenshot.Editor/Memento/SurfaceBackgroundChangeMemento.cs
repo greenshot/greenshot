@@ -21,6 +21,7 @@
 
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Drawing;
 
@@ -34,6 +35,7 @@ namespace Greenshot.Editor.Memento
         private Image _image;
         private ISurface _surface;
         private Matrix _matrix;
+        private readonly ScreenPosition _screenPosition;
 
         /// <summary>
         /// The image this memento restores, used to limit the memory of the undo stack
@@ -44,6 +46,7 @@ namespace Greenshot.Editor.Memento
         {
             _surface = surface;
             _image = surface.Image;
+            _screenPosition = surface.CaptureDetails?.ScreenPosition;
             if (matrix != null)
             {
                 _matrix = matrix.Clone();
@@ -85,6 +88,10 @@ namespace Greenshot.Editor.Memento
         {
             SurfaceBackgroundChangeMemento oldState = new SurfaceBackgroundChangeMemento(_surface, _matrix);
             _surface.UndoBackgroundChange(_image, _matrix);
+            if (_surface.CaptureDetails != null)
+            {
+                _surface.CaptureDetails.ScreenPosition = _screenPosition;
+            }
             _surface.Invalidate();
             return oldState;
         }

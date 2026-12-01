@@ -99,6 +99,14 @@ namespace Greenshot.Base.Recipes.Sources
                 return null;
             }
 
+            // A file of a plugin (e.g. a collage) opens in the plugin, there is no capture
+            if (FileOpeners.For(Path.GetExtension(filename)) is { } opener)
+            {
+                await Greenshot.Base.Threading.UiDispatcher.Current.InvokeAsync(() => opener.Open(filename), cancellationToken).ConfigureAwait(false);
+                context.Abort($"The file {filename} was opened by a plugin.");
+                return null;
+            }
+
             return Load(context, filename);
         }
 

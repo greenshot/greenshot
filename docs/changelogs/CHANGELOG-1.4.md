@@ -36,6 +36,9 @@ Continuous builds are automatically created for every commit to the `main` branc
 - The "+" after the tabs adds a new image, its size and color are in the settings
 - Closing a window with several changed captures asks once: save all, discard all or cancel
 
+**Captures land where they were on the screen**
+- A capture sent to an editor which shows a capture of the screen is placed where it was on the screen, e.g. a window on a capture of the whole screen
+
 **Viewer** (#937, #1624)
 - A new destination shows the capture in a small window of its own, e.g. kept on top to compare it with the screen
 - Real size (1:1), zoom and pan with an overview, only the capture or a thin title bar, an optional border, keys for everything (H shows them)
@@ -97,6 +100,15 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Uses the `--restore` command line argument internally to detect restart scenarios
 
 #### 📸 Capture Improvements
+
+**Capture from clipboard**
+- The image from the clipboard goes to your destinations of the settings, like any other capture; 1.3 always opened it in the editor
+
+**Capture from a camera or capture card** (beta)
+- Take a picture from a webcam, an HDMI capture card or a document camera: a window shows the live picture, press Space at the right moment, or use a countdown; keep the window open to take several pictures
+- Pick the device and its format; when another program uses the camera, Greenshot shows the same picture
+- Recipes can capture from a camera too, also without the window
+- Recipes can record a camera or capture card as video with its sound, and a screen recording can take the sound of a capture card
 
 **Capture a fixed size** (#152, #1525)
 - Press F while selecting a region to capture an area of a fixed size, e.g. 1280 × 720 or 32 × 32
@@ -426,6 +438,22 @@ Continuous builds are automatically created for every commit to the `main` branc
 - By @Christian-Schulz
 
 #### 🎨 UI/UX Improvements
+
+**Editor opens faster** (#1792)
+- A new editor window opens about three times faster, on slower PCs this saves seconds
+
+**Less memory after captures** (#1796)
+- Greenshot's windows are drawn without the graphics card by default: the graphics driver no longer keeps up to several hundred MB after a region capture, and the capture window needs less CPU. The setting Hardware rendering brings the old behaviour back
+- A few seconds after a capture or when a window closes, Greenshot gives the memory of the closed captures back
+- A closed editor window no longer stays in memory until Greenshot exits
+- The QR code scan of a capture needs much less memory
+- The icons of the destination picker are loaded once, not every time it opens
+
+**Large captures fit in the editor** (#1791)
+- A capture which is bigger than the screen the editor opens on is zoomed to fit, so it is shown completely
+
+**Editor keeps its size when restored**
+- An editor which is minimized and brought back with the task bar keeps its window size
 
 **Context Menu** (#670)
 - Fixed delay in context menu

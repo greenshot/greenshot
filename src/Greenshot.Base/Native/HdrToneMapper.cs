@@ -261,6 +261,57 @@ internal sealed class HdrToneMapper : IDisposable
         ID3D11Texture2D hdrTexture, ID3D11Device d3dDevice,
         float whiteLevelInNits, float peakInNits, Rectangle area)
     {
+        ID3D11Texture2D sdrTexture = CreateSdrTarget(d3dDevice, area.Width, area.Height);
+        try
+        {
+            ToneMapInto(hdrTexture, sdrTexture, whiteLevelInNits, peakInNits, area);
+            var result = sdrTexture;
+            sdrTexture = null; // Prevent release in finally
+            return result;
+        }
+        finally
+        {
+            if (sdrTexture != null) Marshal.ReleaseComObject(sdrTexture);
+        }
+    }
+
+    /// <summary>
+    /// Create an 8-bit texture which <see cref="ToneMapInto"/> can render into (<c>B8G8R8A8_UNORM_SRGB</c>, hardware sRGB encoding).
+    /// A live capture keeps one and tone maps every frame into it, instead of a new texture per frame.
+    /// </summary>
+    /// <param name="d3dDevice">The D3D11 device which owns the HDR textures</param>
+    /// <param name="width">Width in pixels</param>
+    /// <param name="height">Height in pixels</param>
+    /// <returns>The texture, released by the caller with <c>Marshal.ReleaseComObject</c></returns>
+    public static ID3D11Texture2D CreateSdrTarget(ID3D11Device d3dDevice, int width, int height)
+    {
+        var sdrDesc = new D3D11_TEXTURE2D_DESC
+        {
+            Width = width,
+            Height = height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+            Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+            BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+            CPUAccessFlags = (D3D11_CPU_ACCESS_FLAG)0,
+            MiscFlags = 0
+        };
+        d3dDevice.CreateTexture2D(ref sdrDesc, IntPtr.Zero, out var sdrTexture);
+        return sdrTexture;
+    }
+
+    /// <summary>
+    /// Tone-maps an area of an FP16 HDR texture into an 8-bit texture of <see cref="CreateSdrTarget"/>, at its top left corner.
+    /// </summary>
+    /// <param name="hdrTexture">The captured FP16 (<c>R16G16B16A16_FLOAT</c>) texture.</param>
+    /// <param name="sdrTexture">The target, from <see cref="CreateSdrTarget"/>, at least the size of the area.</param>
+    /// <param name="whiteLevelInNits">The brightness in nits which becomes white, see <see cref="HdrContent.WhiteLevelInNits"/>.</param>
+    /// <param name="peakInNits">The brightest pixel in nits: when it is brighter than the white level, it is compressed into it.</param>
+    /// <param name="area">The area of the HDR texture which is tone mapped.</param>
+    public void ToneMapInto(ID3D11Texture2D hdrTexture, ID3D11Texture2D sdrTexture, float whiteLevelInNits, float peakInNits, Rectangle area)
+    {
         int width = area.Width;
         int height = area.Height;
         IntPtr pHdrSurface = IntPtr.Zero;
@@ -271,26 +322,10 @@ internal sealed class HdrToneMapper : IDisposable
         IntPtr pToneMapOutput = IntPtr.Zero;
         IntPtr pEffect = IntPtr.Zero;
         IntPtr pEffectOutput = IntPtr.Zero;
-        ID3D11Texture2D sdrTexture = null;
 
         try
         {
-            // 1. Create 8-bit render target texture with hardware sRGB encoding
-            var sdrDesc = new D3D11_TEXTURE2D_DESC
-            {
-                Width = width,
-                Height = height,
-                MipLevels = 1,
-                ArraySize = 1,
-                Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
-                SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
-                Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
-                BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
-                CPUAccessFlags = (D3D11_CPU_ACCESS_FLAG)0,
-                MiscFlags = 0
-            };
-            d3dDevice.CreateTexture2D(ref sdrDesc, IntPtr.Zero, out sdrTexture);
-
+            // 1. The 8-bit render target texture with hardware sRGB encoding, see CreateSdrTarget
             // 2. Get IDXGISurface from both textures via QueryInterface
             pHdrSurface = QueryComInterface(hdrTexture, IID_IDXGISurface);
             pSdrSurface = QueryComInterface(sdrTexture, IID_IDXGISurface);
@@ -403,11 +438,6 @@ internal sealed class HdrToneMapper : IDisposable
             Marshal.ThrowExceptionForHR(hr);
 
             Log.Debug($"GPU tone-mapping completed: {width}x{height}, white = {whiteLevelInNits} nits, peak = {peakInNits} nits.");
-
-            // 9. Transfer ownership to caller
-            var result = sdrTexture;
-            sdrTexture = null; // Prevent release in finally
-            return result;
         }
         finally
         {
@@ -431,7 +461,6 @@ internal sealed class HdrToneMapper : IDisposable
             if (pSourceBitmap != IntPtr.Zero) Marshal.Release(pSourceBitmap);
             if (pSdrSurface != IntPtr.Zero) Marshal.Release(pSdrSurface);
             if (pHdrSurface != IntPtr.Zero) Marshal.Release(pHdrSurface);
-            if (sdrTexture != null) Marshal.ReleaseComObject(sdrTexture);
         }
     }
 

@@ -28,7 +28,6 @@ using System.Threading.Tasks;
 using Dapplo.Windows.Desktop;
 using Dapplo.Windows.User32;
 using Greenshot.Base.Core;
-using Greenshot.Base.Core.FileFormat;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Recipes;
 using Greenshot.Base.Recipes.Pipeline;
@@ -373,44 +372,28 @@ namespace Greenshot.Ai
         /// <summary>
         /// The final image of the flow (with what the recipe drew on it), and the text found by OCR.
         /// </summary>
-        internal static async Task<AiToolResult> CollectResultAsync(CaptureFlowContext flowContext, int maxImageSize, CancellationToken cancellationToken)
+        internal static Task<AiToolResult> CollectResultAsync(CaptureFlowContext flowContext, int maxImageSize, CancellationToken cancellationToken)
         {
-            var payload = flowContext.Payload;
-            // A surface takes the image from the capture (OCR creates one): then only the surface has it
-            if (payload?.RawCapture == null || payload.RawCapture.Image == null && payload.Surface == null)
+            return flowContext.UseFinalImageAsync((image, details) =>
             {
-                return null;
-            }
-
-            var details = payload.RawCapture.CaptureDetails;
-            var result = new AiToolResult
-            {
-                Title = details?.Title,
-                Source = details?.MetaData != null && details.MetaData.TryGetValue("source", out var source) ? source : null,
-                Text = payload.ExtractedText
-            };
-            if (details != null)
-            {
-                lock (details.Features)
+                var result = new AiToolResult
                 {
-                    var lines = details.Features.OfType<IOcrLineFeature>().ToList();
-                    result.OcrLines = lines.Count > 0 ? lines : null;
+                    Title = details?.Title,
+                    Source = details?.MetaData != null && details.MetaData.TryGetValue("source", out var source) ? source : null,
+                    Text = flowContext.Payload.ExtractedText
+                };
+                if (details != null)
+                {
+                    lock (details.Features)
+                    {
+                        var lines = details.Features.OfType<IOcrLineFeature>().ToList();
+                        result.OcrLines = lines.Count > 0 ? lines : null;
+                    }
                 }
-            }
 
-            if (payload.Surface == null)
-            {
-                Encode(result, payload.RawCapture.Image, maxImageSize);
+                Encode(result, image, maxImageSize);
                 return result;
-            }
-
-            // A surface (the recipe drew on the capture): its rendering
-            var exportSource = await payload.GetExportSourceAsync(flowContext.Ui, cancellationToken).ConfigureAwait(false);
-            using (var lease = await exportSource.RenderAsync(new SurfaceOutputSettings(WellKnownFileFormats.Png, 100, false), cancellationToken).ConfigureAwait(false))
-            {
-                Encode(result, lease.Image, maxImageSize);
-            }
-            return result;
+            }, cancellationToken);
         }
 
         private static void Encode(AiToolResult result, Image image, int maxImageSize)

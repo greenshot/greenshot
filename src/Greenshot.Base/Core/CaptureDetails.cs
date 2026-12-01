@@ -121,6 +121,9 @@ namespace Greenshot.Base.Core
         public NativeRect CropArea { get; private set; } = NativeRect.Empty;
 
         /// <inheritdoc />
+        public ScreenPosition ScreenPosition { get; set; }
+
+        /// <inheritdoc />
         public void CropFeatures(NativeRect cropRectangle)
         {
             lock (Features)
@@ -193,7 +196,8 @@ namespace Greenshot.Base.Core
                 DpiX = DpiX,
                 DpiY = DpiY,
                 CaptureMode = CaptureMode,
-                CropArea = CropArea
+                CropArea = CropArea,
+                ScreenPosition = ScreenPosition
             };
 
             if (MetaData != null)

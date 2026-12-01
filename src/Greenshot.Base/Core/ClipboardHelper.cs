@@ -355,14 +355,15 @@ namespace Greenshot.Base.Core
         /// Create the clipboard content for the image (borrowed, not disposed) in the requested formats (default: configured formats), and text.
         /// This doesn't touch the clipboard and can run on any thread. The formats are placed in this order, richest first:
         /// PNG, DIBV5, DIB, HTML (or HTML with a data URL), text.
+        /// The PNG is written at the given zlib level 1-9, default the configured ClipboardPngCompressionLevel.
         /// </summary>
-        public static ClipboardContent CreateContent(Image imageToSave, IEnumerable<ClipboardFormat> formats = null, string text = null)
+        public static ClipboardContent CreateContent(Image imageToSave, IEnumerable<ClipboardFormat> formats = null, string text = null, int? pngCompressionLevel = null)
         {
             var activeFormats = formats?.ToList() ?? CoreConfiguration?.ClipboardFormats ?? new List<ClipboardFormat>();
             var content = new ClipboardContent();
             if (imageToSave != null && activeFormats.Count > 0)
             {
-                AddImageFormats(content, imageToSave, activeFormats);
+                AddImageFormats(content, imageToSave, activeFormats, pngCompressionLevel);
             }
 
             if (!string.IsNullOrEmpty(text))
@@ -390,7 +391,7 @@ namespace Greenshot.Base.Core
             }
         }
 
-        private static void AddImageFormats(ClipboardContent content, Image imageToSave, IList<ClipboardFormat> activeFormats)
+        private static void AddImageFormats(ClipboardContent content, Image imageToSave, IList<ClipboardFormat> activeFormats, int? pngCompressionLevel)
         {
             var contents = content.Contents;
             // The PNG, HTML and HTMLDATAURL formats all use the same PNG, it's encoded only once
@@ -399,7 +400,7 @@ namespace Greenshot.Base.Core
             {
                 if (pngStream == null)
                 {
-                    pngStream = content.Own(CreatePngStream(imageToSave));
+                    pngStream = content.Own(CreatePngStream(imageToSave, pngCompressionLevel));
                 }
                 return pngStream;
             }
@@ -496,7 +497,7 @@ namespace Greenshot.Base.Core
         /// <summary>
         /// Encode the image as PNG for the clipboard, used for the PNG, HTML and HTMLDATAURL formats
         /// </summary>
-        private static MemoryStream CreatePngStream(Image image)
+        private static MemoryStream CreatePngStream(Image image, int? pngCompressionLevel)
         {
             var pngStream = RecyclableMemoryStreamFactory.GetStream("ClipboardHelper.PNG");
             var pngOutputSettings = new SurfaceOutputSettings(WellKnownFileFormats.Png, 100, false)
@@ -505,7 +506,7 @@ namespace Greenshot.Base.Core
                 // reported with bug #3594681
                 DisableReduceColors = true,
                 // The PNG is made on every copy, so this can be set lower than for files
-                PngCompressionLevel = CoreConfiguration?.ClipboardPngCompressionLevel ?? 8
+                PngCompressionLevel = Math.Max(1, Math.Min(9, pngCompressionLevel ?? CoreConfiguration?.ClipboardPngCompressionLevel ?? 8))
             };
             try
             {

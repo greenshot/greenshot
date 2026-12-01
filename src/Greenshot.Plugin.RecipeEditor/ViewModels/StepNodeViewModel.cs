@@ -2233,7 +2233,37 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
         public string SourceType
         {
             get => GetParam("SourceType", "Region");
-            set { SetParam("SourceType", value); OnPropertyChanged(nameof(IsWindowSource)); OnPropertyChanged(nameof(IsFileSource)); }
+            set { SetParam("SourceType", value); OnPropertyChanged(nameof(IsWindowSource)); OnPropertyChanged(nameof(IsFileSource)); OnPropertyChanged(nameof(IsCaptureDeviceSource)); }
+        }
+
+        public bool IsCaptureDeviceSource => SourceType == "CaptureDevice";
+
+        /// <summary>The camera or capture card (SourceType CaptureDevice): name or id; empty uses the one chosen last.</summary>
+        public string CaptureDeviceName
+        {
+            get => GetParam("Device", "");
+            set { SetParamOrRemoveIfEmpty("Device", value); OnPropertyChanged(nameof(CaptureDeviceName)); }
+        }
+
+        /// <summary>The format of the camera or capture card, e.g. 1920x1080@60; empty uses the largest picture.</summary>
+        public string CaptureDeviceFormat
+        {
+            get => GetParam("DeviceFormat", "");
+            set { SetParamOrRemoveIfEmpty("DeviceFormat", value); OnPropertyChanged(nameof(CaptureDeviceFormat)); }
+        }
+
+        /// <summary>Milliseconds after the start in which pictures are skipped (SourceType CaptureDevice, without the preview); empty: 500.</summary>
+        public string CaptureDeviceWarmUpMs
+        {
+            get => GetParam("WarmUpMs", "");
+            set { SetNumberParam("WarmUpMs", value); OnPropertyChanged(nameof(CaptureDeviceWarmUpMs)); }
+        }
+
+        /// <summary>Show the live picture first (SourceType CaptureDevice, only when the user started the recipe).</summary>
+        public bool CaptureDevicePreview
+        {
+            get => GetParamBool("Preview", false);
+            set { SetParam("Preview", value); OnPropertyChanged(nameof(CaptureDevicePreview)); }
         }
 
         public bool IsWindowSource => SourceType == "Window" || SourceType == "ActiveWindow";
@@ -3743,6 +3773,8 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
                 OnPropertyChanged(nameof(IsVideoWindowSource));
                 OnPropertyChanged(nameof(IsVideoRegionSource));
                 OnPropertyChanged(nameof(IsVideoMonitorSource));
+                OnPropertyChanged(nameof(IsVideoCaptureDeviceSource));
+                OnPropertyChanged(nameof(VideoAudioSource));
                 OnPropertyChanged(nameof(Summary));
             }
         }
@@ -3750,6 +3782,7 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
         public bool IsVideoWindowSource => string.Equals(VideoSourceType, "Window", StringComparison.OrdinalIgnoreCase) || string.Equals(VideoSourceType, "ActiveWindow", StringComparison.OrdinalIgnoreCase);
         public bool IsVideoRegionSource => string.Equals(VideoSourceType, "Region", StringComparison.OrdinalIgnoreCase);
         public bool IsVideoMonitorSource => string.Equals(VideoSourceType, "Monitor", StringComparison.OrdinalIgnoreCase);
+        public bool IsVideoCaptureDeviceSource => string.Equals(VideoSourceType, "CaptureDevice", StringComparison.OrdinalIgnoreCase);
 
         public bool VideoUntilWindowCloses
         {
@@ -3847,7 +3880,8 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
 
         public string VideoAudioSource
         {
-            get => GetParam("AudioSource", "None");
+            // A camera or capture card records its own audio when nothing is chosen
+            get => GetParam("AudioSource", IsVideoCaptureDeviceSource ? "CaptureDevice" : "None");
             set { SetParam("AudioSource", value); OnPropertyChanged(nameof(VideoAudioSource)); }
         }
 
@@ -4167,6 +4201,11 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
             OnPropertyChanged(nameof(StderrAbort));
             OnPropertyChanged(nameof(IsFileSource));
             OnPropertyChanged(nameof(SourceFilename));
+            OnPropertyChanged(nameof(IsCaptureDeviceSource));
+            OnPropertyChanged(nameof(CaptureDeviceName));
+            OnPropertyChanged(nameof(CaptureDeviceFormat));
+            OnPropertyChanged(nameof(CaptureDevicePreview));
+            OnPropertyChanged(nameof(CaptureDeviceWarmUpMs));
             OnPropertyChanged(nameof(WindowMatchCase));
             OnPropertyChanged(nameof(ExternalCommandCommand));
             OnPropertyChanged(nameof(PlaySound));
@@ -4193,6 +4232,7 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
             OnPropertyChanged(nameof(VideoSourceType));
             OnPropertyChanged(nameof(IsVideoWindowSource));
             OnPropertyChanged(nameof(IsVideoRegionSource));
+            OnPropertyChanged(nameof(IsVideoCaptureDeviceSource));
             OnPropertyChanged(nameof(IsVideoMonitorSource));
             OnPropertyChanged(nameof(VideoUntilWindowCloses));
             OnPropertyChanged(nameof(VideoDurationSeconds));

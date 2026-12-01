@@ -28,6 +28,7 @@ using Dapplo.Ini;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Recipes;
+using Greenshot.Capturing;
 using Greenshot.Base.Recipes.Triggers;
 using Greenshot.Recipes.Approval;
 using Greenshot.Recipes.Steps;
@@ -70,6 +71,12 @@ namespace Greenshot.Recipes
         public const string RecipeIdClipboard = "recipe_clipboard";
         public const string RecipeIdFile = "recipe_file";
         public const string RecipeIdOcr = "recipe_ocr";
+        public const string RecipeIdCaptureDevice = "recipe_capture_device";
+
+        /// <summary>
+        /// The When of the triggers of a feature which is still in beta: only beta testers get the menu item and the hotkey
+        /// </summary>
+        private const string BetaTesterCondition = "${config.Core.BetaTester}";
         public const string RecipeIdExtension = "recipe_browser_extension";
         public const string RecipeIdAiCaptureWindow = "recipe_ai_capture_window";
         public const string RecipeIdAiCaptureRegion = "recipe_ai_capture_region";
@@ -457,13 +464,37 @@ namespace Greenshot.Recipes
                 "Capture from clipboard",
                 "Import and process image from system clipboard")
                 .AddNode(RecipeStepConfig.CreateSource("acquire", CaptureSourceType.Clipboard, captureMouse: false))
-                .AddNode(RecipeStepConfig.CreateDestinations("export", new[] { "Editor" }));
+                // The destinations of the settings, like the other captures (1.3 always opened the editor)
+                .AddNode(RecipeStepConfig.CreateDestinations("export"))
+                .AddNode(RecipeStepConfig.CreateNotification("notify"));
             clipboardRecipe.Flow = new RecipeFlowConfig("acquire")
-                .AddTransition("acquire", "export");
+                .AddTransition("acquire", "export")
+                .AddTransition("export", "notify");
             RecipeStepConfig.AddStandardSlots(clipboardRecipe, "export", "export");
             clipboardRecipe.AddTrigger(TriggerConfig.CreateHotkey("${config.Core.ClipboardHotkey}", "Clipboard Hotkey"));
             clipboardRecipe.AddTrigger(TriggerConfig.CreateMainMenu("Core.contextmenu_captureclipboard", 210, "contextmenu_captureclipboard.Image"));
             RegisterBuiltIn(clipboardRecipe, disabled);
+
+            // 6b. Camera or capture card: the live picture, the user captures at the right moment (beta)
+            var captureDeviceRecipe = new CaptureRecipe(
+                RecipeIdCaptureDevice,
+                "Capture from camera or capture card",
+                "Shows the live picture of a camera, an HDMI capture card or a document camera and captures it")
+                .AddNode(RecipeStepConfig.CreateSource("acquire", CaptureSourceType.CaptureDevice, captureMouse: false)
+                    .Set(CaptureDeviceCaptureSource.PreviewParameter, true))
+                .AddNode(RecipeStepConfig.CreateDestinations("export"))
+                .AddNode(RecipeStepConfig.CreateNotification("notify"));
+            captureDeviceRecipe.Flow = new RecipeFlowConfig("acquire")
+                .AddTransition("acquire", "export")
+                .AddTransition("export", "notify");
+            RecipeStepConfig.AddStandardSlots(captureDeviceRecipe, "export", "export");
+            var captureDeviceHotkey = TriggerConfig.CreateHotkey("${config.Core.CaptureDeviceHotkey}", "Capture Device Hotkey");
+            captureDeviceHotkey.When = BetaTesterCondition;
+            captureDeviceRecipe.AddTrigger(captureDeviceHotkey);
+            var captureDeviceMenu = TriggerConfig.CreateMainMenu("Core.contextmenu_capturedevice", 50);
+            captureDeviceMenu.When = BetaTesterCondition;
+            captureDeviceRecipe.AddTrigger(captureDeviceMenu);
+            RegisterBuiltIn(captureDeviceRecipe, disabled);
 
             // 7. File Import
             var fileRecipe = new CaptureRecipe(

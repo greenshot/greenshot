@@ -1441,6 +1441,35 @@ namespace Greenshot.Base.Core
         }
 
         /// <summary>
+        /// A smaller copy of the image which fits in a square of maxSide pixels, e.g. a preview: scaled by WIC (the scaler of
+        /// TransformedBitmap), premultiplied so transparent pixels don't color the edges
+        /// </summary>
+        /// <param name="image">BitmapSource</param>
+        /// <param name="maxSide">the longer side of the result in pixels</param>
+        /// <returns>the copy, frozen; the image itself when it already fits</returns>
+        public static BitmapSource ScaleToFit(this BitmapSource image, int maxSide)
+        {
+            if (image == null) throw new ArgumentNullException(nameof(image));
+            if (maxSide <= 0) throw new ArgumentOutOfRangeException(nameof(maxSide), maxSide, "The size must be at least 1 pixel");
+
+            double factor = Math.Min(maxSide / (double)image.PixelWidth, maxSide / (double)image.PixelHeight);
+            if (factor >= 1)
+            {
+                return image;
+            }
+
+            BitmapSource source = image.Format == PixelFormats.Pbgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Pbgra32, null, 0);
+            // The scale of each direction gives whole pixels: a thin image keeps at least one
+            int width = Math.Max(1, (int)Math.Round(image.PixelWidth * factor));
+            int height = Math.Max(1, (int)Math.Round(image.PixelHeight * factor));
+            var scaled = new TransformedBitmap(source, new ScaleTransform(width / (double)image.PixelWidth, height / (double)image.PixelHeight));
+            // Scaled once now: a TransformedBitmap would scale again every time it is drawn
+            var result = new CachedBitmap(scaled, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            result.Freeze();
+            return result;
+        }
+
+        /// <summary>
         /// Convert a BitmapSource to a Bitmap
         /// </summary>
         /// <param name="bitmapSource">BitmapSource</param>

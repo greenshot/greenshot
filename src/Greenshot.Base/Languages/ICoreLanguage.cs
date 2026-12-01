@@ -1027,6 +1027,41 @@ namespace Greenshot.Base.Languages
         string HdrNotSavedFailed { get; }
 
         /// <summary>
+        /// Sending the image to {0}…
+        /// </summary>
+        string ImageSearchWait { get; }
+
+        /// <summary>
+        /// Search with {0}?
+        /// </summary>
+        string ImageSearchConfirmTitle { get; }
+
+        /// <summary>
+        /// This capture will be sent to {0}, the results open in your browser.
+        /// </summary>
+        string ImageSearchConfirmMessage { get; }
+
+        /// <summary>
+        /// Search
+        /// </summary>
+        string ImageSearchConfirmSearch { get; }
+
+        /// <summary>
+        /// Don't ask again for {0}
+        /// </summary>
+        string ImageSearchConfirmStop { get; }
+
+        /// <summary>
+        /// Greenshot only hands the image to {0} and isn't responsible for the search or what {0} does with the image. {0} offers no official way for this: when a change at {0} stops it from working, {0} is removed from Greenshot.
+        /// </summary>
+        string ImageSearchNotResponsible { get; }
+
+        /// <summary>
+        /// Yandex keeps the image at a public address: anyone with the link can see it.
+        /// </summary>
+        string ImageSearchYandexPublic { get; }
+
+        /// <summary>
         /// HDR content lost
         /// </summary>
         string HdrLostTitle { get; }
@@ -1547,5 +1582,100 @@ namespace Greenshot.Base.Languages
         /// Save as: {0} ({1}), the title bar of the save dialog: {0} the title of the capture, {1} the time it was taken
         /// </summary>
         string SaveAsCaptureTitle { get; }
+
+        /// <summary>
+        /// Capture from camera or capture card..., the tray menu item and the name of its hotkey
+        /// </summary>
+        string ContextmenuCapturedevice { get; }
+
+        /// <summary>
+        /// Camera and capture card, the title of the preview window
+        /// </summary>
+        string CaptureDeviceTitle { get; }
+
+        /// <summary>
+        /// Device
+        /// </summary>
+        string CaptureDeviceDevice { get; }
+
+        /// <summary>
+        /// Format
+        /// </summary>
+        string CaptureDeviceFormat { get; }
+
+        /// <summary>
+        /// Countdown
+        /// </summary>
+        string CaptureDeviceCountdown { get; }
+
+        /// <summary>
+        /// Off, no countdown
+        /// </summary>
+        string CaptureDeviceCountdownOff { get; }
+
+        /// <summary>
+        /// {0} seconds
+        /// </summary>
+        string CaptureDeviceCountdownSeconds { get; }
+
+        /// <summary>
+        /// Capture, the button which takes the picture
+        /// </summary>
+        string CaptureDeviceCapture { get; }
+
+        /// <summary>
+        /// Space or Enter captures, Esc closes.
+        /// </summary>
+        string CaptureDeviceKeys { get; }
+
+        /// <summary>
+        /// Close after capture
+        /// </summary>
+        string CaptureDeviceCloseAfterCapture { get; }
+
+        /// <summary>
+        /// {0} captured
+        /// </summary>
+        string CaptureDeviceCaptured { get; }
+
+        /// <summary>
+        /// Starting {0}..., {0} the name of the device
+        /// </summary>
+        string CaptureDeviceStarting { get; }
+
+        /// <summary>
+        /// {0} is used by another program: Greenshot shows its picture, the format can't be changed.
+        /// </summary>
+        string CaptureDeviceShared { get; }
+
+        /// <summary>
+        /// No camera or capture card is connected.
+        /// </summary>
+        string CaptureDeviceNotFound { get; }
+
+        /// <summary>
+        /// Windows doesn't allow Greenshot to use the camera...
+        /// </summary>
+        string CaptureDeviceAccessDenied { get; }
+
+        /// <summary>
+        /// {0} is used by another program which doesn't share it.
+        /// </summary>
+        string CaptureDeviceInUse { get; }
+
+        /// <summary>
+        /// {0} can't be started.
+        /// </summary>
+        string CaptureDeviceFailed { get; }
+
+        /// <summary>
+        /// {0} was disconnected.
+        /// </summary>
+        string CaptureDeviceClosed { get; }
+
+        /// <summary>
+        /// No picture from {0}. Is a source connected and switched on?
+        /// </summary>
+        string CaptureDeviceNoPicture { get; }
     }
 }

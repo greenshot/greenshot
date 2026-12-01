@@ -39,7 +39,6 @@ using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
 using Dapplo.Windows.DesktopWindowsManager;
-using Dapplo.Windows.Gdi32.SafeHandles;
 using Dapplo.Windows.Icons;
 using Dapplo.Windows.Input.Enums;
 using Dapplo.Windows.Input.Keyboard;
@@ -110,7 +109,7 @@ namespace Greenshot.Capturing.Views
         private IntPtr _previousForeground;
         private bool _liveApplied;
         private IDisposable _keyboardSubscription;
-        private SafeRegionHandle _transparentRegion;
+        private SeeThroughWindow _seeThrough;
         // The pixels around the cursor for the zoomer, copied from the screen
         private WriteableBitmap _livePixels;
         private System.Drawing.Bitmap _livePixelsCopy;
@@ -190,6 +189,8 @@ namespace Greenshot.Capturing.Views
         private bool? _modelessResult;
         private bool _handleCreated;
         private bool _closed;
+        // FinishNow shrank the window and closes it after it rendered, see CloseWithSmallSurfaces
+        private bool _finishing;
         // The key which is being handled by HandleKeyDown, Key.None otherwise
         private Key _keyInHandling = Key.None;
         // A key (e.g. Esc) ended the selection: the window closes when that key is released, see Finish
@@ -734,15 +735,67 @@ namespace Greenshot.Capturing.Views
 
         private void FinishNow(bool selected)
         {
-            if (_prepared)
+            if (_finishing)
             {
-                _modelessResult = selected;
-                Close();
+                return;
             }
-            else
+            _finishing = true;
+            CloseWithSmallSurfaces(() =>
             {
-                DialogResult = selected;
+                if (_prepared)
+                {
+                    _modelessResult = selected;
+                    Close();
+                }
+                else
+                {
+                    DialogResult = selected;
+                }
+            });
+        }
+
+        /// <summary>
+        /// WPF's render thread frees the surfaces of a closed window only when it composes a shown window again. In software rendering
+        /// these are the back buffers of this window: 3 DIB sections of the size of all screens (128 MB on three screens), which stayed
+        /// after Escape until the next capture. Shrunk to one pixel while it is still shown, the window gets back buffers of one pixel
+        /// with the next frame, so closing it leaves nothing large behind. To the eye it's the same as closing: the overlay is gone.
+        /// </summary>
+        /// <param name="close">Closes the window, runs after two frames (about 15 ms), or after 250 ms if WPF doesn't render</param>
+        private void CloseWithSmallSurfaces(Action close)
+        {
+            if (!IsVisible || _closed)
+            {
+                close();
+                return;
             }
+
+            int frames = 0;
+            DispatcherTimer fallback = null;
+            EventHandler onRendering = null;
+            void CloseOnce()
+            {
+                CompositionTarget.Rendering -= onRendering;
+                fallback.Stop();
+                if (!_closed)
+                {
+                    close();
+                }
+            }
+            onRendering = (sender, args) =>
+            {
+                // The first frame has the new size, the render thread presented it when the next one starts
+                if (++frames >= 2)
+                {
+                    CloseOnce();
+                }
+            };
+            fallback = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = TimeSpan.FromMilliseconds(250) };
+            fallback.Tick += (sender, args) => CloseOnce();
+
+            User32Api.SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, 0, 0, 1, 1,
+                Dapplo.Windows.User32.Enums.WindowPos.SWP_NOMOVE | Dapplo.Windows.User32.Enums.WindowPos.SWP_NOZORDER | Dapplo.Windows.User32.Enums.WindowPos.SWP_NOACTIVATE);
+            CompositionTarget.Rendering += onRendering;
+            fallback.Start();
         }
 
         /// <summary>
@@ -1018,29 +1071,7 @@ namespace Greenshot.Capturing.Views
                 return;
             }
             _liveApplied = true;
-            var handle = new WindowInteropHelper(this).Handle;
-            if (!User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.ExcludeFromCapture))
-            {
-                Log.Warn("Couldn't leave the capture window out of the capture of the screen, it may show in the capture.");
-            }
-
-            // WPF renders with alpha, DWM uses it for a window with "blur behind" on an empty region: Windows 8 and newer don't blur, only blend
-            var hwndSource = HwndSource.FromHwnd(handle);
-            if (hwndSource?.CompositionTarget != null)
-            {
-                hwndSource.CompositionTarget.BackgroundColor = Colors.Transparent;
-            }
-            _transparentRegion = SafeRegionHandle.CreateRectRgn(0, 0, -1, -1);
-            var blurBehind = new DwmBlurBehind
-            {
-                Enable = true,
-                BlurRegion = _transparentRegion.DangerousGetHandle()
-            };
-            var result = DwmApi.DwmEnableBlurBehindWindow(handle, ref blurBehind);
-            if (result.Failed())
-            {
-                Log.Warn($"Couldn't make the capture window see-through: {result}");
-            }
+            _seeThrough = SeeThroughWindow.Apply(this, excludeFromCapture: true);
 
             _livePixels = new WriteableBitmap(ZoomSourceSize, ZoomSourceSize, 96, 96, PixelFormats.Bgr32, null);
             // The zoomer follows what moves on the screen, also while the mouse doesn't
@@ -1060,10 +1091,7 @@ namespace Greenshot.Capturing.Views
         private void ShowLive(bool live)
         {
             ApplyLiveMode();
-            var handle = new WindowInteropHelper(this).Handle;
-            var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
-            exStyle = live ? exStyle | ExtendedWindowStyleFlags.WS_EX_NOACTIVATE : exStyle & ~ExtendedWindowStyleFlags.WS_EX_NOACTIVATE;
-            User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)exStyle));
+            _seeThrough.TakesNoFocus = live;
             Background = live ? Brushes.Transparent : Brushes.Black;
             ScreenImage.Source = live ? null : _screenImage;
             ZoomBrush.ImageSource = live ? _livePixels : _screenImage;
@@ -1162,6 +1190,7 @@ namespace Greenshot.Capturing.Views
                 }
                 _capture.Image = result.Image;
                 _capture.Location = result.Location;
+                _capture.CaptureDetails.ScreenPosition = result.ScreenPosition;
                 _capture.CaptureDetails.AddMetaData(ScreenCapture.CaptureMethodKey, result.Backend.Name);
                 _live = false;
                 _screenImage = CreateBitmapSource(result.Image, true);
@@ -1231,6 +1260,11 @@ namespace Greenshot.Capturing.Views
         /// </summary>
         private void PlaceWindow()
         {
+            if (_finishing)
+            {
+                // Shrunk before closing, see CloseWithSmallSurfaces
+                return;
+            }
             var handle = new WindowInteropHelper(this).Handle;
             User32Api.SetWindowPos(handle, IntPtr.Zero, _screenBounds.X, _screenBounds.Y, _screenBounds.Width, _screenBounds.Height,
                 Dapplo.Windows.User32.Enums.WindowPos.SWP_NOZORDER | Dapplo.Windows.User32.Enums.WindowPos.SWP_NOACTIVATE);
@@ -1259,7 +1293,7 @@ namespace Greenshot.Capturing.Views
         /// </summary>
         private void Reveal()
         {
-            if (_closed)
+            if (_closed || _finishing)
             {
                 return;
             }
@@ -1377,7 +1411,7 @@ namespace Greenshot.Capturing.Views
             _livePixelsTimer?.Stop();
             _keyboardSubscription?.Dispose();
             _keyboardSubscription = null;
-            _transparentRegion?.Dispose();
+            _seeThrough?.Dispose();
             _livePixelsCopy?.Dispose();
             _livePixelsCopy = null;
             // The copy of the whole screen is large, don't keep it until the window is garbage collected
@@ -1812,6 +1846,16 @@ namespace Greenshot.Capturing.Views
 
         /// <inheritdoc />
         public void Redraw()
+        {
+            using (var dc = ToolBackgroundLayer.Open())
+            {
+                _activeTool.DrawBackground(dc);
+            }
+            RedrawForeground();
+        }
+
+        /// <inheritdoc />
+        public void RedrawForeground()
         {
             using var dc = ToolLayer.Open();
             _activeTool.Draw(dc);

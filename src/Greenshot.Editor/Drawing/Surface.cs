@@ -1503,11 +1503,16 @@ namespace Greenshot.Editor.Drawing
         }
 
         /// <inheritdoc cref="ISurface.AddNextImageContainer"/>
-        public IImageContainer AddNextImageContainer(Image image)
+        public IImageContainer AddNextImageContainer(Image image, ScreenPosition screenPosition = null)
         {
-            var last = _elements.OfType<ImageContainer>().LastOrDefault();
             // The whole surface, independent of where the user has scrolled to
             var canvas = new Rectangle(0, 0, Image.Width, Image.Height);
+            if (screenPosition?.LocationIn(CaptureDetails?.ScreenPosition) is { } onScreen && canvas.Contains(new Rectangle(onScreen.X, onScreen.Y, image.Width, image.Height)))
+            {
+                return AddImageContainer(image, onScreen.X, onScreen.Y);
+            }
+
+            var last = _elements.OfType<ImageContainer>().LastOrDefault();
             Point? lastLocation = last == null ? null : new Point(last.Left, last.Top);
             var location = ImageContainerPlacement.Next(lastLocation, canvas, image.Size);
             return AddImageContainer(image, location.X, location.Y);
@@ -1866,6 +1871,7 @@ namespace Greenshot.Editor.Drawing
                 return false;
             }
             _elements.Transform(matrix);
+            MoveScreenPosition(matrix, newImage);
             DeriveHdrImage(oldImage, newImage, () => ImageEdits.ForEffect(effect, oldImage, newImage, matrix));
             // Without undo the old image isn't needed anymore
             SetImage(newImage, true);
@@ -1963,6 +1969,7 @@ namespace Greenshot.Editor.Drawing
             // Make undoable
             DeriveHdrImage(Image, newImage, () => ImageEdits.ForEffect(effect, Image, newImage, matrix));
             MakeUndoable(new SurfaceBackgroundChangeMemento(this, matrix), false);
+            MoveScreenPosition(matrix, newImage);
             SetImage(newImage, false);
             Invalidate();
             if (_surfaceSizeChanged != null && !imageRectangle.Equals(new NativeRect(NativePoint.Empty, newImage.Size)))
@@ -2225,6 +2232,7 @@ namespace Greenshot.Editor.Drawing
 
             // Do not dispose otherwise we can't undo the image!
             ApplyCutOutState(newImage, movedElements, offset, addedElements, removedElements);
+            MoveScreenPosition(offset, newImage);
             // It was created for the old image size, this makes it cover the new one
             cropEdges?.MoveBy(0, 0);
             return true;
@@ -2411,6 +2419,8 @@ namespace Greenshot.Editor.Drawing
 
             // Do not dispose otherwise we can't undo the image!
             ApplyCutOutState(newImage, movedElements, offset, addedElements, removedElements);
+            // What was after the strip is no longer where it was on the screen
+            CaptureDetails.ScreenPosition = null;
             return true;
         }
 
@@ -2452,6 +2462,7 @@ namespace Greenshot.Editor.Drawing
                     settings.BackgroundColor));
                 MakeUndoable(new SurfaceCutOutMemento(this, Image, movedElements, new NativePoint(-margin, -margin), new DrawableContainerList(ID), addedElements), false);
                 ApplyCutOutState(newImage, movedElements, offset, addedElements, new DrawableContainerList(ID));
+                MoveScreenPosition(offset, newImage);
                 // It was created for the old image size, this makes it cover the new one
                 tornEdges.MoveBy(0, 0);
             }
@@ -2613,6 +2624,22 @@ namespace Greenshot.Editor.Drawing
             }
 
             Invalidate();
+        }
+
+        /// <summary>
+        /// The content of the image moved by the matrix into the new image: the capture keeps its place on the screen, see ScreenPosition.Transform
+        /// </summary>
+        private void MoveScreenPosition(Matrix matrix, Image newImage)
+        {
+            CaptureDetails.ScreenPosition = CaptureDetails.ScreenPosition?.Transform(matrix, new NativeSize(newImage.Width, newImage.Height));
+        }
+
+        /// <summary>
+        /// The content of the image moved by offset into the new image (a crop, room for torn edges)
+        /// </summary>
+        private void MoveScreenPosition(NativePoint offset, Image newImage)
+        {
+            CaptureDetails.ScreenPosition = CaptureDetails.ScreenPosition?.Move(offset.X, offset.Y, new NativeSize(newImage.Width, newImage.Height));
         }
 
         /// <summary>

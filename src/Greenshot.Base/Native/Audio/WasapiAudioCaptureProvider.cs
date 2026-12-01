@@ -37,6 +37,8 @@ namespace Greenshot.Base.Native.Audio
         private static readonly ILog Log = LogManager.GetLogger(typeof(WasapiAudioCaptureProvider));
 
         private readonly AudioCaptureSource _source;
+
+        private readonly string _deviceId;
         private IMMDevice _device;
         private IAudioClient _audioClient;
         private IAudioCaptureClient _captureClient;
@@ -59,9 +61,12 @@ namespace Greenshot.Base.Native.Audio
 
         public event EventHandler<AudioSampleEventArgs> SampleAvailable;
 
-        public WasapiAudioCaptureProvider(AudioCaptureSource source)
+        /// <param name="source">What to record</param>
+        /// <param name="deviceId">The endpoint to record (WASAPI device id), for <see cref="AudioCaptureSource.CaptureDevice"/></param>
+        public WasapiAudioCaptureProvider(AudioCaptureSource source, string deviceId = null)
         {
             _source = source;
+            _deviceId = deviceId;
             InitializeWasapi();
         }
 
@@ -70,12 +75,26 @@ namespace Greenshot.Base.Native.Audio
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
             try
             {
-                var dataFlow = _source == AudioCaptureSource.Microphone ? EDataFlow.eCapture : EDataFlow.eRender;
-                int hr = enumerator.GetDefaultAudioEndpoint(dataFlow, ERole.eMultimedia, out _device);
-                if (hr != 0 || _device == null)
+                int hr;
+                if (_source == AudioCaptureSource.CaptureDevice)
                 {
-                    Log.Warn($"Could not get default audio endpoint for {dataFlow} (HRESULT: 0x{hr:X8})");
-                    return;
+                    // The input of a device, e.g. the audio of a capture card
+                    hr = string.IsNullOrEmpty(_deviceId) ? -1 : enumerator.GetDevice(_deviceId, out _device);
+                    if (hr != 0 || _device == null)
+                    {
+                        Log.Warn($"Could not open the audio device {_deviceId} (HRESULT: 0x{hr:X8})");
+                        return;
+                    }
+                }
+                else
+                {
+                    var dataFlow = _source == AudioCaptureSource.Microphone ? EDataFlow.eCapture : EDataFlow.eRender;
+                    hr = enumerator.GetDefaultAudioEndpoint(dataFlow, ERole.eMultimedia, out _device);
+                    if (hr != 0 || _device == null)
+                    {
+                        Log.Warn($"Could not get default audio endpoint for {dataFlow} (HRESULT: 0x{hr:X8})");
+                        return;
+                    }
                 }
 
                 var iidAudioClient = WasapiGuids.IID_IAudioClient;
