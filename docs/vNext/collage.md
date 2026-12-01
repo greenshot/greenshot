@@ -122,7 +122,7 @@ while the window is open.
     shape allows: a few images go along the outline of the shape (the heart starts in its dip at the top), many fill it.
   - *Scattered, as at the start* brings back the starting grid.
   To show another part of an image, zoom in with the wheel and drag it with **Ctrl** held down (or **Shift+arrow**).
-  *Grow to fit all images* (under *Size*, instead of 1:1) makes the result as large as all images need, with the margin around them;
+  *Grow to fit all images* (under *Size*, instead of full resolution) makes the result as large as all images need, with the margin around them;
   otherwise images over the edge are cut. The background color fills the larger result, a background image and the title keep the
   size and place of the collage (outside it is the background color). At most 16383 pixels. The preview then shows the larger
   result as well.
@@ -131,8 +131,19 @@ while the window is open.
 - **Dividers**: drag the line between two columns or rows (it shows under the mouse, in the spacing) to make one larger and the other
   smaller; a double click makes them equal again; **Alt+arrow** on a placeholder moves the divider at its edge. Not with *Smart* (it
   follows the images) and not with 1:1 (the images decide). Another layout starts with equal columns and rows again.
-- **Size**: width and height in pixels (16 to 16383), a preset, or *Swap width and height*.
-- **Images in their own size (1:1)**: the columns and rows get as large as the largest image needs, so that one is shown in its own
+- **Size for**: what the collage is for decides its size, nobody needs to know how many pixels a screen or a print needs:
+  - *Screen and sharing* (the default): the longer side 1920 pixels, sharp on a Full HD screen, fine for chat, mail and the web,
+  - *Large screen (4K)*: the longer side 3840 pixels,
+  - *Print (300 dpi)*: the size of a *Paper* (10 × 15 cm, 13 × 18 cm, A4, A3, US Letter) at 300 dpi, e.g. A4 is 3508 × 2480,
+  - *Full resolution (images 1:1)*: see below, not in the free layout,
+  - *Exact pixels*: width and height (16 to 16383) are entered, *Swap width and height* turns them.
+
+  The *Shape* of the first three: *Landscape* (16:9 or the paper), *Portrait*, *Square* (fits on the screen or paper) or *Free*:
+  the proportions the collage has now, only the longer side follows. *Optimize* changes the proportions, the shape becomes *Free*;
+  a size the purpose can't make (e.g. from a saved collage or the compact smart layout) becomes *Exact pixels*.
+  Below it the size in pixels, and about how large the file gets in the format of *Save as*; from 40 megapixels on it says, in the
+  warning color, that copying and saving take a while.
+- **Full resolution (images 1:1)**: the columns and rows get as large as the largest image needs, so that one is shown in its own
   size; the other placeholders follow the layout and their images are fitted into them as always. That gives the size of the collage
   (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 16383 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
@@ -244,6 +255,9 @@ into memory; nothing is extracted.
 ```ini
 [Collage]
 Layout=auto
+SizePurpose=Screen
+Paper=A4
+SizeShape=Landscape
 Width=1920
 Height=1080
 Spacing=16
@@ -285,6 +299,7 @@ format and quality of *Save as* and the PNG of *Copy* on the *Plugins* page of t
 | `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageFrame` | Where an image of the free layout is: center, size and tilt relative to the area of the images, so it survives another collage size; `Default` gives the starting grid. |
 | `Layouts/CollageShapeArrangement` | Images in a shape: a honeycomb grid inside the shape (tested point by point), with the largest distance that still gives every image a point; extra points are left out in the middle. |
+| `Layouts/CollageSizing` | The size from *Size for* (purpose, paper at 300 dpi, shape) and the guess of the file size shown below it. |
 | `Layouts/CollageGeometry` | Placeholders in whole pixels (margin and spacing exact), the image fitted into its placeholder times the zoom, moved by the offset, cut at the placeholder; with "1:1" zoom 1 is the image in its own size and `SizeForOriginal` gives the collage size. Used by the preview and the result, so both are the same. |
 | `Rendering/CollageRenderer` | Draws the collage with WPF (antialiased rounded corners): the whole collage, the background, or one image as an element. Bgr24 without transparency, Bgra32 with it. |
 | `Rendering/CollageEffects` | Black and white and sepia, pixel by pixel; the result keeps transparency only when the image has it. Each image keeps its results (`CollageImageData.WithEffect`). |
@@ -294,7 +309,7 @@ format and quality of *Save as* and the PNG of *Copy* on the *Plugins* page of t
 | `ViewModels/CollageMemento` | Undo with the `IMemento` of Greenshot: a memento keeps a copy of everything the window can change (`CollageState`); restoring it returns the memento of the state before, which is the redo. Changes with the same key directly after each other merge (slider, wheel, drag) until the window seals the step on the next click or key. `CollageViewModel.UndoStep()` makes several changes one step. |
 | `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
 
-Tests: `Greenshot.Tests/Collage/CollageGeometryTests` (also frames and shape arrangements), `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes, free layout), `CollageSmartLayoutTests`, `CollageShapesTests`, `CollageFileTests`, `CollageLookTests`.
+Tests: `Greenshot.Tests/Collage/CollageGeometryTests` (also frames and shape arrangements), `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes, free layout), `CollageSmartLayoutTests`, `CollageShapesTests`, `CollageFileTests`, `CollageLookTests`, `CollageSizingTests`, `CollageCopyTests`.
 
 While the collage window is open Greenshot draws with the graphics card (`HardwareRendering` in Greenshot.Base.Wpf), also when the
 HardwareRendering setting is off: dragging over a large background is slow when the CPU draws it. After the window closed Greenshot is

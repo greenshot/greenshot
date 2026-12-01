@@ -583,25 +583,51 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.OriginalSize}"
-                                                  ToolTip="{wpf:Text Collage.OriginalSizeTooltip}" IsChecked="{Binding OriginalSize}"
-                                                  Visibility="{Binding CanUseOriginalSize, Converter={StaticResource BooleanToVisibility}}"/>
-                                        <!-- The free layout instead: the result grows until all images fit -->
-                                        <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.GrowToFit}"
+                                        <!-- What the collage is for decides the size: nobody needs to know how many pixels a screen or a print needs -->
+                                        <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.SizeFor}" Target="{Binding ElementName=SizePurposeBox}" Margin="0,0,8,0"/>
+                                        <ComboBox x:Name="SizePurposeBox" Grid.Row="0" Grid.Column="1" ItemsSource="{Binding SizePurposes}"
+                                                  DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SizePurpose}"
+                                                  ToolTip="{wpf:Text Collage.SizeForTooltip}"/>
+                                        <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Paper}" Target="{Binding ElementName=PaperBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding IsPrintSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <ComboBox x:Name="PaperBox" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding Papers}" SelectedItem="{Binding Paper}"
+                                                  Visibility="{Binding IsPrintSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.SizeShape}" Target="{Binding ElementName=SizeShapeBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding HasSizeShape, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <ComboBox x:Name="SizeShapeBox" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding SizeShapes}"
+                                                  DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SizeShape}"
+                                                  Visibility="{Binding HasSizeShape, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.Width}" Target="{Binding ElementName=WidthBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <TextBox x:Name="WidthBox" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
+                                                 Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"
+                                                 Text="{Binding CollageWidth, UpdateSourceTrigger=LostFocus}"/>
+                                        <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.Height}" Target="{Binding ElementName=HeightBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <TextBox x:Name="HeightBox" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
+                                                 Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"
+                                                 Text="{Binding CollageHeight, UpdateSourceTrigger=LostFocus}"/>
+                                        <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{wpf:Text Collage.SwapSize}"
+                                                Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}" Style="{StaticResource SecondaryButtonStyle}" Click="SwapSize_Click"/>
+                                        <!-- The free layout: the result grows until all images fit -->
+                                        <CheckBox Grid.Row="6" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.GrowToFit}"
                                                   ToolTip="{wpf:Text Collage.GrowToFitTooltip}" IsChecked="{Binding GrowToFit}"
                                                   Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
-                                        <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Width}" Target="{Binding ElementName=WidthBox}" Margin="0,6,8,0"/>
-                                        <TextBox x:Name="WidthBox" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
-                                                 IsEnabled="{Binding IsSizeEditable}" Text="{Binding CollageWidth, UpdateSourceTrigger=LostFocus}"/>
-                                        <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.Height}" Target="{Binding ElementName=HeightBox}" Margin="0,6,8,0"/>
-                                        <TextBox x:Name="HeightBox" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
-                                                 IsEnabled="{Binding IsSizeEditable}" Text="{Binding CollageHeight, UpdateSourceTrigger=LostFocus}"/>
-                                        <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.SizePreset}" Target="{Binding ElementName=PresetBox}" Margin="0,6,8,0"/>
-                                        <ComboBox x:Name="PresetBox" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding SizePresets}"
-                                                  IsEnabled="{Binding IsSizeEditable}" SelectedItem="{Binding SelectedPreset}"/>
-                                        <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{wpf:Text Collage.SwapSize}"
-                                                IsEnabled="{Binding IsSizeEditable}" Style="{StaticResource SecondaryButtonStyle}" Click="SwapSize_Click"/>
+                                        <!-- What the size costs: the pixels and about how large the file is -->
+                                        <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding SizeResult}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedTextStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsLargeSize}" Value="True">
+                                                            <Setter Property="Foreground" Value="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=WarningBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </Grid>
                                 </Expander>
                             </Border>

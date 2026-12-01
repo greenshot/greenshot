@@ -24,6 +24,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Greenshot.Plugin.Collage;
+using Greenshot.Plugin.Collage.Layouts;
 using Greenshot.Plugin.Collage.Rendering;
 using Greenshot.Plugin.Collage.ViewModels;
 using Xunit;
@@ -218,7 +219,7 @@ namespace Greenshot.Tests.Collage
             configuration.Spacing = 10;
             viewModel.AddImages(new[] { Image("a", 400, 300), Image("b", 200, 500), Image("c", 100, 100) });
 
-            viewModel.OriginalSize = true;
+            viewModel.SizePurpose = CollageSizePurpose.Original;
 
             Assert.False(viewModel.IsSizeEditable);
             Assert.Equal(2 * 10 + 10 + 2 * 400, viewModel.CollageWidth);
@@ -370,11 +371,53 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
+        public void SizePurpose_SetsTheSize_ExactPixelsCanBeEntered_UndoBringsThePurposeBack()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            Assert.Equal(CollageSizePurpose.Screen, viewModel.SizePurpose);
+            Assert.False(viewModel.IsSizeEditable);
+
+            viewModel.SizePurpose = CollageSizePurpose.Print;
+            Assert.Equal(3508, viewModel.CollageWidth);
+            Assert.Equal(2480, viewModel.CollageHeight);
+            viewModel.SizeShape = CollageSizeShape.Portrait;
+            Assert.Equal(2480, viewModel.CollageWidth);
+            Assert.Equal(3508, viewModel.CollageHeight);
+
+            viewModel.Undo();
+            Assert.Equal(CollageSizeShape.Landscape, viewModel.SizeShape);
+            Assert.Equal(3508, viewModel.CollageWidth);
+            viewModel.Undo();
+            Assert.Equal(CollageSizePurpose.Screen, viewModel.SizePurpose);
+            Assert.Equal(1920, viewModel.CollageWidth);
+
+            viewModel.SizePurpose = CollageSizePurpose.Exact;
+            Assert.True(viewModel.IsSizeEditable);
+            viewModel.CollageWidth = 1234;
+            Assert.Equal(1234, configuration.Width);
+            Assert.Equal(CollageSizePurpose.Exact, viewModel.SizePurpose);
+        }
+
+        [Fact]
+        public void SizePurpose_OptimizeKeepsTheLongerSide_TheShapeBecomesFree()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.Id == "two_columns");
+            viewModel.AddImages(new[] { Image("a", 300, 400), Image("b", 300, 400) });
+
+            viewModel.Optimize();
+
+            Assert.Equal(CollageSizePurpose.Screen, viewModel.SizePurpose);
+            Assert.Equal(CollageSizeShape.Free, viewModel.SizeShape);
+            Assert.Equal(1920, System.Math.Max(viewModel.CollageWidth, viewModel.CollageHeight));
+        }
+
+        [Fact]
         public void Freeform_HasNoDividers_AndIgnoresOriginalSize()
         {
             var viewModel = CreateViewModel(out var configuration);
             viewModel.AddImages(new[] { Image("a", 80, 40), Image("b", 40, 40) });
-            viewModel.OriginalSize = true;
+            viewModel.SizePurpose = CollageSizePurpose.Original;
             viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
 
             Assert.Empty(viewModel.Dividers);

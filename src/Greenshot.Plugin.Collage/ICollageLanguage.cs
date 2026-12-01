@@ -333,14 +333,79 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Size { get; }
 
     /// <summary>
-    /// Images in their own size (1:1)
+    /// Size for:
     /// </summary>
-    string OriginalSize { get; }
+    string SizeFor { get; }
 
     /// <summary>
-    /// Every image is shown in its own size: the placeholders get as large as the largest image needs, the others follow the layout. That decides the size of the collage.
+    /// What the collage is for decides its size. Full resolution keeps every pixel of the images, which makes a very large collage.
     /// </summary>
-    string OriginalSizeTooltip { get; }
+    string SizeForTooltip { get; }
+
+    /// <summary>
+    /// Screen and sharing
+    /// </summary>
+    string SizeForScreen { get; }
+
+    /// <summary>
+    /// Large screen (4K)
+    /// </summary>
+    string SizeForLargeScreen { get; }
+
+    /// <summary>
+    /// Print (300 dpi)
+    /// </summary>
+    string SizeForPrint { get; }
+
+    /// <summary>
+    /// Full resolution (images 1:1)
+    /// </summary>
+    string SizeForOriginal { get; }
+
+    /// <summary>
+    /// Exact pixels
+    /// </summary>
+    string SizeForExact { get; }
+
+    /// <summary>
+    /// Paper:
+    /// </summary>
+    string Paper { get; }
+
+    /// <summary>
+    /// Shape:
+    /// </summary>
+    string SizeShape { get; }
+
+    /// <summary>
+    /// Landscape
+    /// </summary>
+    string SizeShapeLandscape { get; }
+
+    /// <summary>
+    /// Portrait
+    /// </summary>
+    string SizeShapePortrait { get; }
+
+    /// <summary>
+    /// Square
+    /// </summary>
+    string SizeShapeSquare { get; }
+
+    /// <summary>
+    /// Free (from the layout)
+    /// </summary>
+    string SizeShapeFree { get; }
+
+    /// <summary>
+    /// {0} × {1} pixels, about {2} as {3}
+    /// </summary>
+    string SizeResult { get; }
+
+    /// <summary>
+    /// {0} × {1} pixels, about {2} as {3}: copying and saving take a while
+    /// </summary>
+    string SizeResultLarge { get; }
 
     /// <summary>
     /// Width:
@@ -351,11 +416,6 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Height:
     /// </summary>
     string Height { get; }
-
-    /// <summary>
-    /// Preset:
-    /// </summary>
-    string SizePreset { get; }
 
     /// <summary>
     /// Swap width and height

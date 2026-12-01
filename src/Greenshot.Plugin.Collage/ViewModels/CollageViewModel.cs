@@ -100,6 +100,8 @@ public sealed class CollageViewModel : ObservableObject
         };
         PendingImages.CollectionChanged += OnPendingImagesChanged;
         Texts.Get<ICollageLanguage>().PropertyChanged += OnLanguageChanged;
+        // An older greenshot.ini or a size the purpose doesn't make: kept
+        SyncSizePurpose();
         UpdateLayoutTiles();
         RebuildCells();
     }
@@ -115,11 +117,29 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<CollageLayoutViewModel> StartLayouts { get; }
 
-    public IReadOnlyList<SizePreset> SizePresets { get; } = new[]
+    /// <summary>
+    /// What the collage is for, which decides its size; full resolution (1:1) not in the free layout
+    /// </summary>
+    public IReadOnlyList<Choice<CollageSizePurpose>> SizePurposes => IsFreeform ? _sizePurposes.Where(choice => choice.Value != CollageSizePurpose.Original).ToList() : _sizePurposes;
+
+    private readonly IReadOnlyList<Choice<CollageSizePurpose>> _sizePurposes = new[]
     {
-        new SizePreset(1920, 1080), new SizePreset(2560, 1440), new SizePreset(3840, 2160), new SizePreset(1080, 1080),
-        new SizePreset(1080, 1350), new SizePreset(1080, 1920), new SizePreset(1200, 628), new SizePreset(2480, 3508),
+        new Choice<CollageSizePurpose>(CollageSizePurpose.Screen, texts => texts.SizeForScreen),
+        new Choice<CollageSizePurpose>(CollageSizePurpose.LargeScreen, texts => texts.SizeForLargeScreen),
+        new Choice<CollageSizePurpose>(CollageSizePurpose.Print, texts => texts.SizeForPrint),
+        new Choice<CollageSizePurpose>(CollageSizePurpose.Original, texts => texts.SizeForOriginal),
+        new Choice<CollageSizePurpose>(CollageSizePurpose.Exact, texts => texts.SizeForExact),
     };
+
+    public IReadOnlyList<Choice<CollageSizeShape>> SizeShapes { get; } = new[]
+    {
+        new Choice<CollageSizeShape>(CollageSizeShape.Landscape, texts => texts.SizeShapeLandscape),
+        new Choice<CollageSizeShape>(CollageSizeShape.Portrait, texts => texts.SizeShapePortrait),
+        new Choice<CollageSizeShape>(CollageSizeShape.Square, texts => texts.SizeShapeSquare),
+        new Choice<CollageSizeShape>(CollageSizeShape.Free, texts => texts.SizeShapeFree),
+    };
+
+    public IReadOnlyList<CollagePaper> Papers => CollageSizing.Papers;
 
     public IReadOnlyList<Choice<CollageEffect>> Effects { get; } = new[]
     {
@@ -226,6 +246,7 @@ public sealed class CollageViewModel : ObservableObject
             OnPropertyChanged(nameof(IsSizeEditable));
             OnPropertyChanged(nameof(CanOptimize));
             OnPropertyChanged(nameof(CanUseOriginalSize));
+            NotifySizePurpose();
             _configuration.Layout = value.Id;
             RebuildCells();
             // A layout with more placeholders: the images which aren't used yet go into them
@@ -308,26 +329,164 @@ public sealed class CollageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The images are shown in their own size (1:1): the placeholders are made as large as the largest image needs, the size of the
-    /// collage follows from that and can't be entered
+    /// What the collage is for: screen, large screen and print set the size, full resolution shows the images in their own size (1:1)
+    /// and the size follows from them, exact pixels lets the user enter it
     /// </summary>
-    public bool OriginalSize
+    public CollageSizePurpose SizePurpose
     {
-        get => _configuration.OriginalSize;
+        get => UsesOriginalSize ? CollageSizePurpose.Original
+            : _configuration.SizePurpose == CollageSizePurpose.Original ? CollageSizePurpose.Exact
+            : _configuration.SizePurpose;
         set
         {
-            if (_configuration.OriginalSize == value)
+            if (value == SizePurpose || (value == CollageSizePurpose.Original && IsFreeform))
             {
                 return;
             }
 
-            RecordUndo();
-            _configuration.OriginalSize = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsSizeEditable));
-            OnPropertyChanged(nameof(CanOptimize));
-            ArrangeCells();
+            using (UndoStep())
+            {
+                _configuration.SizePurpose = value;
+                _configuration.OriginalSize = value == CollageSizePurpose.Original;
+                ApplySizePurpose();
+            }
         }
+    }
+
+    /// <summary>
+    /// The paper for print
+    /// </summary>
+    public CollagePaper Paper
+    {
+        get => CollageSizing.PaperFor(_configuration.Paper);
+        set
+        {
+            if (value == null || value == Paper)
+            {
+                return;
+            }
+
+            using (UndoStep())
+            {
+                _configuration.Paper = value.Id;
+                ApplySizePurpose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Landscape, portrait, square, or the proportions the collage has now
+    /// </summary>
+    public CollageSizeShape SizeShape
+    {
+        get => _configuration.SizeShape;
+        set
+        {
+            if (value == _configuration.SizeShape)
+            {
+                return;
+            }
+
+            using (UndoStep())
+            {
+                _configuration.SizeShape = value;
+                ApplySizePurpose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Width and height are entered
+    /// </summary>
+    public bool IsExactSize => SizePurpose == CollageSizePurpose.Exact;
+
+    public bool IsPrintSize => SizePurpose == CollageSizePurpose.Print;
+
+    /// <summary>
+    /// The purpose sets the size, the shape can be chosen
+    /// </summary>
+    public bool HasSizeShape => SizePurpose is CollageSizePurpose.Screen or CollageSizePurpose.LargeScreen or CollageSizePurpose.Print;
+
+    /// <summary>
+    /// The pixels of the collage and about how large it is as a file in the format of Save as
+    /// </summary>
+    public string SizeResult
+    {
+        get
+        {
+            var texts = Texts.Get<ICollageLanguage>();
+            string format = _configuration.OutputFileFormat;
+            string extension = string.IsNullOrWhiteSpace(format) ? "jpg" : format.Trim().TrimStart('.').ToUpperInvariant();
+            string fileSize = FormatFileSize(CollageSizing.EstimateFileSize(CollageWidth, CollageHeight, format));
+            return string.Format(IsLargeSize ? texts.SizeResultLarge : texts.SizeResult, CollageWidth, CollageHeight, fileSize, extension);
+        }
+    }
+
+    /// <summary>
+    /// So many pixels that copying and saving take a while
+    /// </summary>
+    public bool IsLargeSize => (long)CollageWidth * CollageHeight >= CollageSizing.LargePixels;
+
+    private static string FormatFileSize(long bytes) =>
+        bytes >= 1024 * 1024
+            ? string.Format(System.Globalization.CultureInfo.CurrentCulture, "{0:0} MB", Math.Max(1, bytes / (1024.0 * 1024)))
+            : string.Format(System.Globalization.CultureInfo.CurrentCulture, "{0:0} KB", Math.Max(1, bytes / 1024.0));
+
+    /// <summary>
+    /// The size of the purpose, paper and shape
+    /// </summary>
+    private void ApplySizePurpose()
+    {
+        if (CollageSizing.SizeFor(SizePurpose, Paper, SizeShape, ClampSide(_configuration.Width), ClampSide(_configuration.Height)) is { } size)
+        {
+            SetSize(size.Width, size.Height);
+        }
+
+        NotifySizePurpose();
+        NotifySize();
+        ArrangeCells();
+    }
+
+    /// <summary>
+    /// A size which isn't the one of the purpose (e.g. after Optimize, an old greenshot.ini or a file): the proportions are kept when the
+    /// longer side still fits the purpose, the size becomes exact pixels otherwise
+    /// </summary>
+    private void SyncSizePurpose()
+    {
+        if (UsesOriginalSize || !HasSizeShape)
+        {
+            return;
+        }
+
+        int width = ClampSide(_configuration.Width), height = ClampSide(_configuration.Height);
+        if (CollageSizing.SizeFor(SizePurpose, Paper, SizeShape, width, height) == (width, height))
+        {
+            return;
+        }
+
+        if (CollageSizing.SizeFor(SizePurpose, Paper, CollageSizeShape.Free, width, height) == (width, height))
+        {
+            _configuration.SizeShape = CollageSizeShape.Free;
+        }
+        else
+        {
+            _configuration.SizePurpose = CollageSizePurpose.Exact;
+        }
+
+        NotifySizePurpose();
+    }
+
+    private void NotifySizePurpose()
+    {
+        OnPropertyChanged(nameof(SizePurpose));
+        OnPropertyChanged(nameof(SizePurposes));
+        OnPropertyChanged(nameof(SizeShape));
+        OnPropertyChanged(nameof(Paper));
+        OnPropertyChanged(nameof(IsExactSize));
+        OnPropertyChanged(nameof(IsPrintSize));
+        OnPropertyChanged(nameof(HasSizeShape));
+        OnPropertyChanged(nameof(IsSizeEditable));
+        OnPropertyChanged(nameof(CanOptimize));
     }
 
     private string _title;
@@ -418,9 +577,9 @@ public sealed class CollageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Width, height and the preset can be changed: not when the images decide the size
+    /// Width and height can be entered: only for exact pixels
     /// </summary>
-    public bool IsSizeEditable => !UsesOriginalSize;
+    public bool IsSizeEditable => IsExactSize;
 
     /// <summary>
     /// The images can be moved, resized and tilted freely
@@ -735,24 +894,7 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     public void SwapSize() => SetSize(CollageHeight, CollageWidth);
 
-    /// <summary>
-    /// The preset of the current size, null when it is none of them; choosing one sets the size
-    /// </summary>
-    public SizePreset SelectedPreset
-    {
-        get => SizePresets.FirstOrDefault(preset => preset.Width == CollageWidth && preset.Height == CollageHeight);
-        set => ApplyPreset(value);
-    }
-
     private static int ClampSide(int value) => Math.Max(MinSide, Math.Min(CollageRenderer.MaxSide, value));
-
-    public void ApplyPreset(SizePreset preset)
-    {
-        if (preset != null)
-        {
-            SetSize(preset.Width, preset.Height);
-        }
-    }
 
     private void SetSize(int width, int height)
     {
@@ -773,7 +915,9 @@ public sealed class CollageViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CollageWidth));
         OnPropertyChanged(nameof(CollageHeight));
-        OnPropertyChanged(nameof(SelectedPreset));
+        SyncSizePurpose();
+        OnPropertyChanged(nameof(SizeResult));
+        OnPropertyChanged(nameof(IsLargeSize));
         UpdateLayoutTiles();
     }
 
@@ -1364,7 +1508,12 @@ public sealed class CollageViewModel : ObservableObject
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
         _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers,
         _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow, _configuration.BlurredFill, _frames.ToList(),
-        _configuration.Font, _configuration.CaptionSize, _configuration.GrowToFit);
+        _configuration.Font, _configuration.CaptionSize, _configuration.GrowToFit)
+    {
+        SizePurpose = _configuration.SizePurpose,
+        Paper = _configuration.Paper,
+        SizeShape = _configuration.SizeShape
+    };
 
     /// <summary>
     /// What was read from a collage (everything) or layout (the images stay) file, can be undone
@@ -1416,6 +1565,9 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.BlurredFill = state.BlurredFill;
             _configuration.BackgroundColor = state.BackgroundColor;
             _configuration.OriginalSize = state.OriginalSize;
+            _configuration.SizePurpose = state.SizePurpose;
+            _configuration.Paper = state.Paper ?? _configuration.Paper;
+            _configuration.SizeShape = state.SizeShape;
             _configuration.StepNumbers = state.StepNumbers;
             _configuration.Font = state.Font;
             _validFont = null;
@@ -2027,6 +2179,18 @@ public sealed class CollageViewModel : ObservableObject
             effect.UpdateName();
         }
 
+        foreach (var purpose in _sizePurposes)
+        {
+            purpose.UpdateName();
+        }
+
+        foreach (var shape in SizeShapes)
+        {
+            shape.UpdateName();
+        }
+
+        OnPropertyChanged(nameof(SizeResult));
+
         foreach (var shape in Shapes)
         {
             shape.UpdateName();
@@ -2052,24 +2216,6 @@ public sealed class PendingImage
     public string Name { get; }
 
     public string AccessibleName => string.Format(Texts.Get<ICollageLanguage>().LoadingImage, Name);
-}
-
-/// <summary>
-/// A common size of a collage
-/// </summary>
-public sealed class SizePreset
-{
-    public SizePreset(int width, int height)
-    {
-        Width = width;
-        Height = height;
-    }
-
-    public int Width { get; }
-
-    public int Height { get; }
-
-    public override string ToString() => $"{Width} × {Height}";
 }
 
 /// <summary>

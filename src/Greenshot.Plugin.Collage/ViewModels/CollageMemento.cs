@@ -90,6 +90,15 @@ internal sealed class CollageState
     public bool OriginalSize { get; }
 
     /// <summary>
+    /// What the collage is for, exact pixels when it isn't known (e.g. from a file)
+    /// </summary>
+    public Greenshot.Plugin.Collage.Layouts.CollageSizePurpose SizePurpose { get; set; } = Greenshot.Plugin.Collage.Layouts.CollageSizePurpose.Exact;
+
+    public string Paper { get; set; }
+
+    public Greenshot.Plugin.Collage.Layouts.CollageSizeShape SizeShape { get; set; }
+
+    /// <summary>
     /// The shape of every placeholder by its number
     /// </summary>
     public IReadOnlyList<CollageShape> Shapes { get; }

@@ -41,6 +41,18 @@ public interface ICollageConfiguration : IIniSection
     [DefaultValue("auto")]
     string Layout { get; set; }
 
+    [Description("What the collage is for, this decides its size: Screen (1920), LargeScreen (3840), Print (Paper at 300 dpi), Original (the images 1:1, as OriginalSize) or Exact (Width and Height)")]
+    [DefaultValue("Screen")]
+    Layouts.CollageSizePurpose SizePurpose { get; set; }
+
+    [Description("The paper for SizePurpose Print: 10x15, 13x18, A4, A3 or Letter")]
+    [DefaultValue("A4")]
+    string Paper { get; set; }
+
+    [Description("The shape for SizePurpose Screen, LargeScreen and Print: Landscape, Portrait, Square or Free (the proportions the collage has, e.g. from Optimize)")]
+    [DefaultValue("Landscape")]
+    Layouts.CollageSizeShape SizeShape { get; set; }
+
     [Description("The width of the collage in pixels")]
     [DefaultValue(1920)]
     int Width { get; set; }
