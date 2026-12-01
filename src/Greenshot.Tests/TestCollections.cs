@@ -40,6 +40,14 @@ namespace Greenshot.Tests
 
         /// <summary>Tests that replace the held keys or mouse buttons of <c>InputState</c>: they run alone, the editor tests read it.</summary>
         public const string InputState = "InputState";
+
+        /// <summary>Tests that show windows on the desktop and read the screen back: they run alone, another window on top would change the pixels.</summary>
+        public const string Screen = "Screen";
+    }
+
+    [CollectionDefinition(TestCollections.Screen, DisableParallelization = true)]
+    public class ScreenCollection
+    {
     }
 
     [CollectionDefinition(TestCollections.InputState, DisableParallelization = true)]

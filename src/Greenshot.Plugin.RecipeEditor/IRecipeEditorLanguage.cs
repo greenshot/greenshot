@@ -582,6 +582,31 @@ namespace Greenshot.Plugin.RecipeEditor
         string SourceFilePath { get; }
 
         /// <summary>
+        /// Camera or capture card
+        /// </summary>
+        string SourceCaptureDevice { get; }
+
+        /// <summary>
+        /// Device: its name or id (empty = the one chosen last in the preview)
+        /// </summary>
+        string SourceCaptureDeviceName { get; }
+
+        /// <summary>
+        /// Format, e.g. 1920x1080@60 (empty = the largest picture)
+        /// </summary>
+        string SourceCaptureDeviceFormat { get; }
+
+        /// <summary>
+        /// Show the live picture first (only when started by hand)
+        /// </summary>
+        string SourceCaptureDevicePreview { get; }
+
+        /// <summary>
+        /// Skip pictures after the start (ms, without preview): camera exposure, the logo of a capture card
+        /// </summary>
+        string SourceCaptureDeviceWarmUp { get; }
+
+        /// <summary>
         /// Window Title Pattern (Regex)
         /// </summary>
         string WindowTitlePattern { get; }
@@ -830,6 +855,11 @@ namespace Greenshot.Plugin.RecipeEditor
         /// System Audio (Speaker loopback)
         /// </summary>
         string AudioSystem { get; }
+
+        /// <summary>
+        /// Audio of the camera or capture card
+        /// </summary>
+        string AudioCaptureDevice { get; }
 
         /// <summary>
         /// Window Resize Behavior
@@ -4212,6 +4242,16 @@ namespace Greenshot.Plugin.RecipeEditor
         /// A hotkey captures a region and saves it as a file
         /// </summary>
         string TemplateRegionToFileDescription { get; }
+
+        /// <summary>
+        /// Capture from a camera without preview
+        /// </summary>
+        string TemplateCaptureDeviceName { get; }
+
+        /// <summary>
+        /// A hotkey captures the camera or capture card chosen last, without showing the live picture
+        /// </summary>
+        string TemplateCaptureDeviceDescription { get; }
 
         /// <summary>
         /// Copy of an existing recipe

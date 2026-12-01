@@ -65,6 +65,26 @@ namespace Greenshot.Base.Core
         [Description("Hotkey for opening the clipboard contents into the editor")]
         string ClipboardHotkey { get; set; }
 
+        [Description("Hotkey for capturing from a camera or capture card (with a preview)")]
+        string CaptureDeviceHotkey { get; set; }
+
+        [Description("The camera or capture card used last: its device id (or its name). Empty: the first one")]
+        [NotAdministrable]
+        string CaptureDevice { get; set; }
+
+        [Description("The format of the camera or capture card used last, e.g. 1920x1080@60. Empty: the largest picture with at least 25 frames per second")]
+        [NotAdministrable]
+        string CaptureDeviceFormat { get; set; }
+
+        [Description("Seconds the preview of a camera or capture card counts down before it captures, 0 for none")]
+        [NotAdministrable]
+        int CaptureDeviceCountdown { get; set; }
+
+        [Description("Does the preview of a camera or capture card close after a capture? False: it stays open, each further capture runs the recipe again")]
+        [DefaultValue(true)]
+        [NotAdministrable]
+        bool CaptureDeviceCloseAfterCapture { get; set; }
+
         [Description("Was the welcome window shown? Greenshot shows it once, at its first start")]
         bool WelcomeShown { get; set; }
 

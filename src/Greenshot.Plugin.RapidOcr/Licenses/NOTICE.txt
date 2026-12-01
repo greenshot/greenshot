@@ -10,10 +10,14 @@ works of others, each under its own license:
    size of the capture, lines cut from the capture, tiles for large captures, word boxes for the text selection,
    no orientation model.
 
-2. PP-OCRv6 small text detection and recognition models (PP-OCRv6_det_small.onnx, PP-OCRv6_rec_small.onnx)
+2. PP-OCRv6 text detection and recognition models (PP-OCRv6_det_small_int8.onnx, PP-OCRv6_rec_small.onnx,
+   PP-OCRv6_rec_tiny.onnx)
    Model weights copyright Baidu and/or the PaddleOCR rights holders (https://github.com/PaddlePaddle/PaddleOCR),
    converted to ONNX by RapidOCR. Apache License, Version 2.0, see RapidOCR-LICENSE.txt and
-   RapidOCR-MODEL_LICENSES.md. Downloaded only when the user chooses RapidOCR, unchanged (checked by SHA-256).
+   RapidOCR-MODEL_LICENSES.md. Downloaded only when the user chooses RapidOCR (checked by SHA-256). The recognition
+   models are unchanged. PP-OCRv6_det_small_int8.onnx is changed by Greenshot: RapidOCR's PP-OCRv6_det_small.onnx
+   converted to ONNX opset 13 and quantized to 8 bit (static QDQ, calibrated on Greenshot screenshots) with ONNX
+   Runtime's quantization tools.
 
 3. ONNX Runtime (https://github.com/microsoft/onnxruntime)
    Copyright (c) Microsoft Corporation. MIT License, see onnxruntime-LICENSE.txt.

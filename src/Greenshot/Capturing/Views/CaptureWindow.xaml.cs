@@ -39,7 +39,6 @@ using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
 using Dapplo.Windows.DesktopWindowsManager;
-using Dapplo.Windows.Gdi32.SafeHandles;
 using Dapplo.Windows.Icons;
 using Dapplo.Windows.Input.Enums;
 using Dapplo.Windows.Input.Keyboard;
@@ -110,7 +109,7 @@ namespace Greenshot.Capturing.Views
         private IntPtr _previousForeground;
         private bool _liveApplied;
         private IDisposable _keyboardSubscription;
-        private SafeRegionHandle _transparentRegion;
+        private SeeThroughWindow _seeThrough;
         // The pixels around the cursor for the zoomer, copied from the screen
         private WriteableBitmap _livePixels;
         private System.Drawing.Bitmap _livePixelsCopy;
@@ -1072,29 +1071,7 @@ namespace Greenshot.Capturing.Views
                 return;
             }
             _liveApplied = true;
-            var handle = new WindowInteropHelper(this).Handle;
-            if (!User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.ExcludeFromCapture))
-            {
-                Log.Warn("Couldn't leave the capture window out of the capture of the screen, it may show in the capture.");
-            }
-
-            // WPF renders with alpha, DWM uses it for a window with "blur behind" on an empty region: Windows 8 and newer don't blur, only blend
-            var hwndSource = HwndSource.FromHwnd(handle);
-            if (hwndSource?.CompositionTarget != null)
-            {
-                hwndSource.CompositionTarget.BackgroundColor = Colors.Transparent;
-            }
-            _transparentRegion = SafeRegionHandle.CreateRectRgn(0, 0, -1, -1);
-            var blurBehind = new DwmBlurBehind
-            {
-                Enable = true,
-                BlurRegion = _transparentRegion.DangerousGetHandle()
-            };
-            var result = DwmApi.DwmEnableBlurBehindWindow(handle, ref blurBehind);
-            if (result.Failed())
-            {
-                Log.Warn($"Couldn't make the capture window see-through: {result}");
-            }
+            _seeThrough = SeeThroughWindow.Apply(this, excludeFromCapture: true);
 
             _livePixels = new WriteableBitmap(ZoomSourceSize, ZoomSourceSize, 96, 96, PixelFormats.Bgr32, null);
             // The zoomer follows what moves on the screen, also while the mouse doesn't
@@ -1114,10 +1091,7 @@ namespace Greenshot.Capturing.Views
         private void ShowLive(bool live)
         {
             ApplyLiveMode();
-            var handle = new WindowInteropHelper(this).Handle;
-            var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
-            exStyle = live ? exStyle | ExtendedWindowStyleFlags.WS_EX_NOACTIVATE : exStyle & ~ExtendedWindowStyleFlags.WS_EX_NOACTIVATE;
-            User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)exStyle));
+            _seeThrough.TakesNoFocus = live;
             Background = live ? Brushes.Transparent : Brushes.Black;
             ScreenImage.Source = live ? null : _screenImage;
             ZoomBrush.ImageSource = live ? _livePixels : _screenImage;
@@ -1216,6 +1190,7 @@ namespace Greenshot.Capturing.Views
                 }
                 _capture.Image = result.Image;
                 _capture.Location = result.Location;
+                _capture.CaptureDetails.ScreenPosition = result.ScreenPosition;
                 _capture.CaptureDetails.AddMetaData(ScreenCapture.CaptureMethodKey, result.Backend.Name);
                 _live = false;
                 _screenImage = CreateBitmapSource(result.Image, true);
@@ -1436,7 +1411,7 @@ namespace Greenshot.Capturing.Views
             _livePixelsTimer?.Stop();
             _keyboardSubscription?.Dispose();
             _keyboardSubscription = null;
-            _transparentRegion?.Dispose();
+            _seeThrough?.Dispose();
             _livePixelsCopy?.Dispose();
             _livePixelsCopy = null;
             // The copy of the whole screen is large, don't keep it until the window is garbage collected

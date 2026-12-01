@@ -203,6 +203,46 @@ public class HdrToneMapperTests
     }
 
     [Fact]
+    public void ToneMapInto_ReusedTargetAndSharedTexture_LikeANewTexture()
+    {
+        // The way of a live capture: one target for every frame, copied into the texture which WPF opens
+        var pixels = Enumerable.Range(0, 9).Select(x => Rgba(x / 3f * SdrWhite, x / 9f * SdrWhite, 0)).ToArray();
+
+        var (expected, shared) = OnWarp(pixels, (texture, device, context) =>
+        {
+            var expectedBitmap = WindowsGraphicsCaptureInterop.ToneMapHdrTextureToBitmap(texture, device, context, SdrWhiteNits, 400);
+            var (peakInNits, highlightShare) = HdrContent.Measure(texture, device, context, SdrWhiteNits, new Rectangle(0, 0, 9, 1));
+            float whiteLevel = HdrContent.WhiteLevelInNits(SdrWhiteNits, 400, peakInNits, highlightShare);
+            var sdrTarget = HdrToneMapper.CreateSdrTarget(device, 9, 1);
+            var sharedTexture = SharedFrameInterop.CreateSharedTexture(device, 9, 1, out var sharedHandle);
+            try
+            {
+                Assert.NotEqual(IntPtr.Zero, sharedHandle);
+                using var toneMapper = new HdrToneMapper(device);
+                // Twice into the same target, as for two frames
+                toneMapper.ToneMapInto(texture, sdrTarget, whiteLevel, peakInNits, new Rectangle(0, 0, 9, 1));
+                toneMapper.ToneMapInto(texture, sdrTarget, whiteLevel, peakInNits, new Rectangle(0, 0, 9, 1));
+                context.CopyResource(sharedTexture, sdrTarget);
+                SharedFrameInterop.Flush(context);
+                return (expectedBitmap, WindowsGraphicsCaptureInterop.TransformTextureToBitmap(sharedTexture, device, context));
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(sharedTexture);
+                Marshal.ReleaseComObject(sdrTarget);
+            }
+        });
+        using (expected)
+        using (shared)
+        {
+            for (int x = 0; x < 9; x++)
+            {
+                Assert.Equal(expected.GetPixel(x, 0), shared.GetPixel(x, 0));
+            }
+        }
+    }
+
+    [Fact]
     public void UnknownDisplayPeak_StillToneMaps()
     {
         using var bitmap = ToneMapOnWarp(SdrWhiteNits, 0, Rgba(SdrWhite, SdrWhite, SdrWhite), Rgba(10 * SdrWhite, 10 * SdrWhite, 10 * SdrWhite));

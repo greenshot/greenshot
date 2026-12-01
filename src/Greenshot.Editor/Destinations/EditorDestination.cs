@@ -129,9 +129,10 @@ namespace Greenshot.Editor.Destinations
             var captureDetails = request.Metadata;
             if (_addImageContainer)
             {
-                // Add the capture as image to an editor, it gets its own copy
+                // Add the capture as image to an editor, it gets its own copy: where it was on the screen when the editor shows a capture of the screen
                 using var lease = await request.Source.RenderAsync(new SurfaceOutputSettings(WellKnownFileFormats.Png, 100, false) { DisableReduceColors = true }, cancellationToken).ConfigureAwait(false);
-                await UiDispatcher.Current.InvokeAsync(() => GetEditorForImage(_dedicatedEditor, _useOpenEditor).Surface.AddNextImageContainer(lease.Image), cancellationToken).ConfigureAwait(false);
+                var screenPosition = captureDetails?.ScreenPosition;
+                await UiDispatcher.Current.InvokeAsync(() => GetEditorForImage(_dedicatedEditor, _useOpenEditor).Surface.AddNextImageContainer(lease.Image, screenPosition), cancellationToken).ConfigureAwait(false);
                 // The editor only shows the capture, it isn't saved
                 return ExportResult.Succeeded(clearsModified: false);
             }

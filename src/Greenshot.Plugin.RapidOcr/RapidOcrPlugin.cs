@@ -65,7 +65,7 @@ public class RapidOcrPlugin : IGreenshotPlugin, IConfigurablePlugin
         var configuration = new RapidOcrConfigurationImpl();
         services.AddConfiguration(configuration);
         _configuration = configuration;
-        _engine = new RapidOcrEngine(new RapidOcrFiles(FilesDirectory), configuration);
+        _engine = new RapidOcrEngine(new RapidOcrFiles(FilesDirectory, () => configuration.Models), configuration);
         services.AddService<IOcrEngine>(_engine);
         services.AddSettingsView<IRapidOcrConfiguration>(settings => new Views.RapidOcrConfigurationView(settings));
     }

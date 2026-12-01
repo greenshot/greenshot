@@ -36,6 +36,9 @@ Continuous builds are automatically created for every commit to the `main` branc
 - The "+" after the tabs adds a new image, its size and color are in the settings
 - Closing a window with several changed captures asks once: save all, discard all or cancel
 
+**Captures land where they were on the screen**
+- A capture sent to an editor which shows a capture of the screen is placed where it was on the screen, e.g. a window on a capture of the whole screen
+
 **Viewer** (#937, #1624)
 - A new destination shows the capture in a small window of its own, e.g. kept on top to compare it with the screen
 - Real size (1:1), zoom and pan with an overview, only the capture or a thin title bar, an optional border, keys for everything (H shows them)
@@ -100,6 +103,12 @@ Continuous builds are automatically created for every commit to the `main` branc
 
 **Capture from clipboard**
 - The image from the clipboard goes to your destinations of the settings, like any other capture; 1.3 always opened it in the editor
+
+**Capture from a camera or capture card** (beta)
+- Take a picture from a webcam, an HDMI capture card or a document camera: a window shows the live picture, press Space at the right moment, or use a countdown; keep the window open to take several pictures
+- Pick the device and its format; when another program uses the camera, Greenshot shows the same picture
+- Recipes can capture from a camera too, also without the window
+- Recipes can record a camera or capture card as video with its sound, and a screen recording can take the sound of a capture card
 
 **Capture a fixed size** (#152, #1525)
 - Press F while selecting a region to capture an area of a fixed size, e.g. 1280 × 720 or 32 × 32

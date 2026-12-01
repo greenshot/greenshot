@@ -388,6 +388,15 @@ namespace Greenshot.Tests.Recipes
                 Assert.Equal(2, editorVm.Connections.Count);
                 Assert.Equal(string.Empty, Assert.Single(editorVm.ActiveRecipe.Triggers).GetHotkey(editorVm.ActiveRecipe));
             });
+
+            WithNewRecipe(Greenshot.Plugin.RecipeEditor.ViewModels.NewRecipeTemplate.CaptureDeviceWithoutPreview, editorVm =>
+            {
+                Assert.Equal(new[] { "acquire", "export", "notify" }, editorVm.Nodes.Select(n => n.Id));
+                var source = editorVm.ActiveRecipe.Nodes.First(n => n.Id == "acquire");
+                Assert.Equal(CaptureSourceType.CaptureDevice, source.GetParameter("SourceType", CaptureSourceType.Region));
+                Assert.False(source.GetParameter("Preview", false));
+                Assert.Equal(string.Empty, Assert.Single(editorVm.ActiveRecipe.Triggers).GetHotkey(editorVm.ActiveRecipe));
+            });
         }
 
         private static void WithNewRecipe(Greenshot.Plugin.RecipeEditor.ViewModels.NewRecipeTemplate template, System.Action<Greenshot.Plugin.RecipeEditor.ViewModels.RecipeEditorViewModel> check)
@@ -454,7 +463,9 @@ namespace Greenshot.Tests.Recipes
             {
                 // However many recipes there are: the recipe to copy is picked separately
                 var choices = editorVm.GetNewRecipeChoices();
-                Assert.Equal(editorVm.AvailableRecipes.Count > 0 ? 4 : 3, choices.Count);
+                // The camera template is in beta
+                bool betaTester = Dapplo.Ini.IniConfigRegistry.TryGetSection<ICoreConfiguration>(out var coreConfiguration) && coreConfiguration.IsBetaTester;
+                Assert.Equal((editorVm.AvailableRecipes.Count > 0 ? 4 : 3) + (betaTester ? 1 : 0), choices.Count);
                 Assert.True(choices.Count(c => c.IsCopy) <= 1);
                 Assert.Equal(editorVm.AvailableRecipes.Count, editorVm.GetRecipesToCopy().Count);
             }

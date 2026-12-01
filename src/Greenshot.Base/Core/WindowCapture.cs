@@ -148,6 +148,7 @@ namespace Greenshot.Base.Core
 
             capture.Image = result.Image;
             capture.Location = result.Location;
+            capture.CaptureDetails.ScreenPosition = result.ScreenPosition;
             capture.CaptureDetails.AddMetaData(ScreenCapture.CaptureMethodKey, result.Backend.Name);
             // The HDR parts are joined once the area is known (a crop, e.g. the selection on the frozen screen) or all of it is used (JoinHdrParts)
             capture.HdrParts = result.HdrParts;
@@ -201,6 +202,7 @@ namespace Greenshot.Base.Core
 
             capture.Image = result.Image;
             capture.Location = result.Location;
+            capture.CaptureDetails.ScreenPosition = result.ScreenPosition;
             capture.CaptureDetails.Title = windowToCapture.GetCaption();
             capture.CaptureDetails.AddMetaData(ScreenCapture.CaptureMethodKey, result.Backend.Name);
             // The HDR image of the window as its one part, joined (shared, not copied) when it is used

@@ -42,6 +42,11 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
         CaptureRegionToFile,
 
         /// <summary>
+        /// A hotkey which captures from a camera or capture card without the preview
+        /// </summary>
+        CaptureDeviceWithoutPreview,
+
+        /// <summary>
         /// A copy of an existing recipe, which is picked in the New recipe window
         /// </summary>
         CopyOfRecipe

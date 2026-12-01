@@ -187,6 +187,9 @@ namespace Greenshot.Tests.Ipc
 
             public Task<List<IOcrLineFeature>> DoOcrAsync(Greenshot.Base.Interfaces.ISurface surface, string languageTag = null) => Task.FromResult(Lines());
 
+            public Task<List<IOcrLineFeature>> DoOcrAsync(System.Drawing.Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead, Func<IReadOnlyList<NativeRect>> knownText,
+                string languageTag = null, System.Threading.CancellationToken cancellationToken = default) => Task.FromResult(Lines());
+
             public IList<Greenshot.Base.Interfaces.Ocr.OcrLanguage> GetAvailableLanguages() => new List<Greenshot.Base.Interfaces.Ocr.OcrLanguage>();
 
             private static List<IOcrLineFeature> Lines() => new List<IOcrLineFeature>

@@ -26,9 +26,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Dapplo.Ini;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
 using Dapplo.Windows.User32;
+using Greenshot.Base.Capturing;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces.Video;
 using Greenshot.Base.Recipes;
@@ -36,6 +38,7 @@ using Greenshot.Base.Recipes.Contracts;
 using Greenshot.Base.Recipes.Pipeline;
 using Greenshot.Base.Video;
 using Greenshot.Base.Expressions;
+using Greenshot.Capturing;
 using log4net;
 
 namespace Greenshot.Recipes.Steps
@@ -44,9 +47,12 @@ namespace Greenshot.Recipes.Steps
     /// Experimental DAG recipe step that records screen video using Windows.Graphics.Capture.
     /// Can record full-screen, a window, or a fixed region, and outputs the resulting MP4 file
     /// into the pipeline context for downstream export or automation steps.
+    /// A camera or capture card (SourceType CaptureDevice) is recorded with its own audio by Media Foundation, without the screen.
     /// </summary>
-    [StepInfo(WellKnownStepTypes.RecordVideo, "Record Video", "Records a video of a monitor, window or region (Windows Graphics Capture).", "Video")]
-    [StepParameter("SourceType", ContractDataType.Enum, DefaultValue = "ActiveWindow", Description = "What to record", AllowedValues = new[] { "ActiveWindow", "Window", "Region", "Monitor" })]
+    [StepInfo(WellKnownStepTypes.RecordVideo, "Record Video", "Records a video of a monitor, window or region (Windows Graphics Capture), or of a camera or capture card.", "Video")]
+    [StepParameter("SourceType", ContractDataType.Enum, DefaultValue = "ActiveWindow", Description = "What to record", AllowedValues = new[] { "ActiveWindow", "Window", "Region", "Monitor", "CaptureDevice" })]
+    [StepParameter("Device", ContractDataType.String, Description = "Camera or capture card: its name or id, empty for the one chosen last (CaptureDevice, and the audio CaptureDevice)")]
+    [StepParameter("DeviceFormat", ContractDataType.String, Description = "Format of the camera or capture card, e.g. 1920x1080@60, empty for the best (CaptureDevice)")]
     [StepParameter("MonitorIndex", ContractDataType.Integer, Description = "Monitor to record (Monitor)")]
     [StepParameter("WindowTitlePattern", ContractDataType.String, Description = "Window title regular expression (Window)")]
     [StepParameter("ProcessName", ContractDataType.String, Description = "Process of the window (Window)")]
@@ -69,7 +75,7 @@ namespace Greenshot.Recipes.Steps
     [StepParameter("CaptureMouseCursor", ContractDataType.Boolean, DefaultValue = true, Description = "Record the mouse cursor")]
     [StepParameter("ShowCaptureBorder", ContractDataType.Boolean, DefaultValue = false, Description = "Show the Windows capture border")]
     [StepParameter("WindowResizeBehavior", ContractDataType.String, Description = "What to do when the window is resized")]
-    [StepParameter("AudioSource", ContractDataType.String, DefaultValue = "None", Description = "Audio to record")]
+    [StepParameter("AudioSource", ContractDataType.String, DefaultValue = "None", Description = "Audio to record: None, Microphone, SystemAudio, SystemAudioAndMicrophone or CaptureDevice (the audio of the camera or capture card, the default when recording one)")]
     [StepParameter("PreventSleepWhileRecording", ContractDataType.Boolean, DefaultValue = true, Description = "Keep the PC awake while recording")]
     [StepParameter("AutoPauseOnSessionLock", ContractDataType.Boolean, DefaultValue = true, Description = "Pause while the PC is locked")]
     [StepParameter("OutputDirectory", ContractDataType.DirectoryPath, Description = "Directory to write to")]
@@ -82,6 +88,7 @@ namespace Greenshot.Recipes.Steps
     public class RecordVideoRecipeStep : ICaptureStep, IRequiresRecipeAuthorization
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(RecordVideoRecipeStep));
+        private static readonly ICoreConfiguration CoreConfig = IniConfigRegistry.GetSection<ICoreConfiguration>();
 
         public string Name { get; }
         public RecipeNodeConfig Config { get; }
@@ -108,14 +115,6 @@ namespace Greenshot.Recipes.Steps
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
 
-            var videoService = new WindowsGraphicsCaptureVideoService();
-            if (!videoService.IsSupported)
-            {
-                Log.Warn("Windows Graphics Capture is not supported on this operating system.");
-                context.State = CaptureFlowState.Failed;
-                return;
-            }
-
             // Optional pre-capture delay
             int delayMs = Config.GetParameter("DelayMs", 0);
 
@@ -130,14 +129,51 @@ namespace Greenshot.Recipes.Steps
                 }
             }
 
+            // After the delay: the window which is active then is recorded
             var options = BuildOptions(context);
-
-            Log.Info($"Executing RecordVideoRecipeStep: Target={options.Target}, Format={options.Format}, FPS={options.FrameRate}, Bitrate={options.Bitrate}");
-
-            using var session = await videoService.StartRecordingAsync(options, cancellationToken).ConfigureAwait(false);
+            bool captureDevice = options.Target.TargetType == VideoCaptureTargetType.CaptureDevice;
+            IVideoCaptureService videoService = captureDevice ? new CaptureDeviceVideoService() : new WindowsGraphicsCaptureVideoService();
+            if (!videoService.IsSupported)
+            {
+                Log.Warn("Windows Graphics Capture is not supported on this operating system.");
+                context.State = CaptureFlowState.Failed;
+                return;
+            }
 
             // Read duration or wait until window closes
             int durationSeconds = Config.GetParameter("DurationSeconds", 0);
+            if (captureDevice && durationSeconds <= 0)
+            {
+                // A device has no window which closes
+                context.Fail("Recording a camera or capture card needs DurationSeconds.");
+                return;
+            }
+
+            // The audio of a camera or capture card with the screen
+            if (!captureDevice && options.AudioSource == AudioCaptureSource.CaptureDevice)
+            {
+                options.AudioDeviceId = await CaptureDeviceAudio.FindEndpointIdAsync(DeviceParameter()).ConfigureAwait(false);
+                if (options.AudioDeviceId == null)
+                {
+                    Log.Info("The camera or capture card has no audio (or isn't connected), the video is recorded without audio.");
+                    options.AudioSource = AudioCaptureSource.None;
+                }
+            }
+
+            Log.Info($"Executing RecordVideoRecipeStep: Target={options.Target}, Format={options.Format}, FPS={options.FrameRate}, Bitrate={options.Bitrate}");
+
+            IVideoRecordingSession started;
+            try
+            {
+                started = await videoService.StartRecordingAsync(options, cancellationToken).ConfigureAwait(false);
+            }
+            catch (CaptureDeviceException ex)
+            {
+                Log.Info($"The capture device can't be recorded: {ex.Message}");
+                context.Fail(CaptureDeviceCaptureSource.DescribeProblem(ex));
+                return;
+            }
+            using var session = started;
 
             bool untilWindowCloses = Config.GetParameter("UntilWindowCloses", options.Target.TargetType == VideoCaptureTargetType.Window && durationSeconds <= 0);
 
@@ -205,6 +241,15 @@ namespace Greenshot.Recipes.Steps
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
         private static extern bool IsWindow(IntPtr hWnd);
 
+        /// <summary>
+        /// The camera or capture card of the Device parameter, else the one chosen last in the preview
+        /// </summary>
+        private string DeviceParameter()
+        {
+            string device = Config.GetParameter<string>("Device", null);
+            return string.IsNullOrWhiteSpace(device) ? CoreConfig?.CaptureDevice : device;
+        }
+
         private VideoCaptureOptions BuildOptions(CaptureFlowContext context)
         {
             var options = new VideoCaptureOptions();
@@ -254,6 +299,16 @@ namespace Greenshot.Recipes.Steps
                 }
 
                 options.Target = VideoCaptureTarget.FromWindow(hWnd);
+            }
+            else if (string.Equals(sourceType, "CaptureDevice", StringComparison.OrdinalIgnoreCase))
+            {
+                string deviceFormat = Config.GetParameter<string>("DeviceFormat", null);
+                if (string.IsNullOrWhiteSpace(deviceFormat) && string.IsNullOrWhiteSpace(Config.GetParameter<string>("Device", null)))
+                {
+                    // The format chosen last goes with the device chosen last
+                    deviceFormat = CoreConfig?.CaptureDeviceFormat;
+                }
+                options.Target = VideoCaptureTarget.FromCaptureDevice(DeviceParameter(), deviceFormat);
             }
             else if (string.Equals(sourceType, "Region", StringComparison.OrdinalIgnoreCase))
             {
@@ -350,6 +405,11 @@ namespace Greenshot.Recipes.Steps
             if (Enum.TryParse<AudioCaptureSource>(audioSourceStr, true, out var audioSource))
             {
                 options.AudioSource = audioSource;
+            }
+            else if (options.Target.TargetType == VideoCaptureTargetType.CaptureDevice)
+            {
+                // A capture card records the sound of its signal
+                options.AudioSource = AudioCaptureSource.CaptureDevice;
             }
 
             // 10. Power & System Sleep
