@@ -93,7 +93,11 @@ internal static class Program
         using var recognizer = new TextRecognizer(new InferenceSession(Path.Combine(models, "rec.onnx"), options));
         Console.WriteLine($"{mode}: models loaded in {load.ElapsedMilliseconds} ms");
         Read(mode, "first read", detector, recognizer, image);
-        Read(mode, "first read of another size", detector, recognizer, other);
+        // Providers that compile per input shape (MIGraphX, AMD GPU) take many minutes for each new size: WINML_SAME_SIZE_ONLY=1 skips this read
+        if (Environment.GetEnvironmentVariable("WINML_SAME_SIZE_ONLY") != "1")
+        {
+            Read(mode, "first read of another size", detector, recognizer, other);
+        }
         for (int run = 1; run <= 3; run++)
         {
             Read(mode, $"run {run}", detector, recognizer, image);
