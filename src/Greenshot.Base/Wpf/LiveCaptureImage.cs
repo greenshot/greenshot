@@ -1,0 +1,207 @@
+/*
+ * Greenshot - a free and open source screenshot tool
+ * Copyright (C) 2007-2026 Thomas Braun, Jens Klingen, Robin Krom
+ * 
+ * For more information see: https://getgreenshot.org/
+ * The Greenshot project is hosted on GitHub https://github.com/greenshot/greenshot
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Dapplo.Windows.User32;
+using Greenshot.Base.Capturing;
+using Greenshot.Base.Native.DirectX;
+using log4net;
+
+namespace Greenshot.Base.Wpf
+{
+    /// <summary>
+    /// Shows a <see cref="LiveCaptureSource"/>: an Image whose source is a D3DImage on the shared texture of the live capture, so a frame
+    /// goes from the capture to the screen without a copy through the CPU. Zoom it like any element (RenderTransform, a Viewbox, a clip),
+    /// WPF scales it on the graphics card. Draw on top of it with other elements, they are in the same window.
+    /// Use it in a window which renders with the graphics card (<see cref="HardwareRendering.Use"/>), otherwise WPF copies every frame
+    /// in software. On the UI thread; dispose it (or set CaptureSource to null) before the source is disposed.
+    /// </summary>
+    public sealed class LiveCaptureImage : Image, IDisposable
+    {
+        private static readonly ILog Log = LogManager.GetLogger(typeof(LiveCaptureImage));
+        private readonly D3DImage _d3dImage = new D3DImage();
+        private LiveCaptureSource _captureSource;
+        private IntPtr _device9Ex;
+        private IntPtr _surface;
+        private int _surfaceVersion = -1;
+        private int _presentPending;
+        private bool _disposed;
+
+        public LiveCaptureImage()
+        {
+            Source = _d3dImage;
+            Stretch = System.Windows.Media.Stretch.Uniform;
+            _d3dImage.IsFrontBufferAvailableChanged += OnFrontBufferAvailableChanged;
+        }
+
+        /// <summary>
+        /// The live capture which is shown, null for none
+        /// </summary>
+        public LiveCaptureSource CaptureSource
+        {
+            get => _captureSource;
+            set
+            {
+                if (ReferenceEquals(_captureSource, value))
+                {
+                    return;
+                }
+                if (_captureSource != null)
+                {
+                    _captureSource.FrameArrived -= OnFrameArrived;
+                }
+                ReleaseSurface();
+                _captureSource = value;
+                if (_captureSource != null)
+                {
+                    _captureSource.FrameArrived += OnFrameArrived;
+                    Present();
+                }
+            }
+        }
+
+        /// <summary>
+        /// A frame arrived on a thread of the pool: show it on the UI thread, at most one waits (frames between are skipped)
+        /// </summary>
+        private void OnFrameArrived(object sender, EventArgs e)
+        {
+            if (Interlocked.Exchange(ref _presentPending, 1) == 1)
+            {
+                return;
+            }
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+            {
+                Interlocked.Exchange(ref _presentPending, 0);
+                Present();
+            }));
+        }
+
+        private void Present()
+        {
+            if (_disposed || _captureSource == null || !_d3dImage.IsFrontBufferAvailable)
+            {
+                return;
+            }
+            var (sharedHandle, size, version) = _captureSource.SharedFrame;
+            if (sharedHandle == IntPtr.Zero || size.Width <= 0 || size.Height <= 0)
+            {
+                return;
+            }
+            try
+            {
+                _d3dImage.Lock();
+                try
+                {
+                    if (version != _surfaceVersion)
+                    {
+                        // A new texture (first frame or new size): open it on WPF's side
+                        ReleaseSurfaceLocked();
+                        if (_device9Ex == IntPtr.Zero)
+                        {
+                            _device9Ex = SharedFrameInterop.CreateDirect3D9ExDevice(User32Api.GetDesktopWindow());
+                        }
+                        _surface = SharedFrameInterop.OpenSharedSurface(_device9Ex, sharedHandle, size.Width, size.Height);
+                        _surfaceVersion = version;
+                        // Software fallback: also shown when WPF renders in software, then copied by WPF
+                        _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, _surface, true);
+                    }
+                    _d3dImage.AddDirtyRect(new Int32Rect(0, 0, _d3dImage.PixelWidth, _d3dImage.PixelHeight));
+                }
+                finally
+                {
+                    _d3dImage.Unlock();
+                }
+            }
+            catch (Exception ex) when (ex is COMException or ArgumentException or InvalidOperationException)
+            {
+                Log.Warn($"Showing the live capture failed: {ex.Message}");
+                ReleaseSurface();
+            }
+        }
+
+        /// <summary>
+        /// The device of WPF was lost (e.g. a remote session, the screen locked): the surface is opened again when it is back
+        /// </summary>
+        private void OnFrontBufferAvailableChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (_d3dImage.IsFrontBufferAvailable)
+            {
+                _surfaceVersion = -1;
+                Present();
+            }
+        }
+
+        private void ReleaseSurface()
+        {
+            if (_surface == IntPtr.Zero)
+            {
+                _surfaceVersion = -1;
+                return;
+            }
+            _d3dImage.Lock();
+            try
+            {
+                ReleaseSurfaceLocked();
+            }
+            finally
+            {
+                _d3dImage.Unlock();
+            }
+        }
+
+        /// <summary>
+        /// Release the surface, while the D3DImage is locked
+        /// </summary>
+        private void ReleaseSurfaceLocked()
+        {
+            _surfaceVersion = -1;
+            if (_surface == IntPtr.Zero)
+            {
+                return;
+            }
+            _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, IntPtr.Zero);
+            Marshal.Release(_surface);
+            _surface = IntPtr.Zero;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            CaptureSource = null;
+            _disposed = true;
+            _d3dImage.IsFrontBufferAvailableChanged -= OnFrontBufferAvailableChanged;
+            if (_device9Ex != IntPtr.Zero)
+            {
+                Marshal.Release(_device9Ex);
+                _device9Ex = IntPtr.Zero;
+            }
+        }
+    }
+}
