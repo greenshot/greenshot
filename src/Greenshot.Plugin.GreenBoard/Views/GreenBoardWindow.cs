@@ -1603,7 +1603,8 @@ public sealed class GreenBoardWindow : Window
         var bounds = element is Shape shape
             ? shape.RenderedGeometry.GetRenderBounds(new Pen(Brushes.Black, shape.StrokeThickness))
             : new Rect(element.RenderSize);
-        bounds = element.TransformToAncestor(_pointerLayer).TransformBounds(bounds);
+        // The drawing is in the zoomed stage, the box over it is not: through their common ancestor
+        bounds = element.TransformToVisual(_pointerLayer).TransformBounds(bounds);
         bounds.Inflate(4, 4);
         Canvas.SetLeft(_selectionBox, bounds.X);
         Canvas.SetTop(_selectionBox, bounds.Y);
