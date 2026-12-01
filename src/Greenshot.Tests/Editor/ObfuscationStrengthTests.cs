@@ -174,6 +174,10 @@ namespace Greenshot.Tests.Editor
 
             public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync((ISurface)null, languageTag);
 
+            public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<Dapplo.Windows.Common.Structs.NativeRect> parts,
+                IProgress<IReadOnlyList<IOcrLineFeature>> partRead, string languageTag = null, System.Threading.CancellationToken cancellationToken = default) =>
+                DoOcrAsync((ISurface)null, languageTag);
+
             public Task<List<IOcrLineFeature>> DoOcrAsync(ISurface surface, string languageTag = null)
             {
                 Calls++;

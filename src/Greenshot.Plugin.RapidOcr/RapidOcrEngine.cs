@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
+using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Kernel32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Http;
@@ -130,10 +131,17 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
     /// <summary>
     /// The pixels are copied before this returns; the models read every language they know, the language tag isn't used
     /// </summary>
-    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null)
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, languageTag);
+
+    /// <summary>
+    /// The parts one after the other with the same models (loaded once for all parts); the pixels are copied before this returns
+    /// </summary>
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
+        string languageTag = null, CancellationToken cancellationToken = default)
     {
         if (image is not Bitmap bitmap) return Task.FromResult(new List<IOcrLineFeature>());
 
+        var areas = OcrParts.Within(parts, bitmap.Width, bitmap.Height);
         var pixels = RapidOcrPipeline.FromBitmap(bitmap);
         // PARALLEL: the models take about a second on a full screen capture, the caller (often the UI) must not wait for it
 #pragma warning disable RS0030 // R10: documented parallel branch
@@ -145,14 +153,22 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
                 if (pipeline == null) return new List<IOcrLineFeature>();
                 try
                 {
-                    return pipeline.Read(pixels);
+                    var lines = new List<IOcrLineFeature>();
+                    foreach (var area in areas)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var partLines = pipeline.Read(pixels, area);
+                        lines.AddRange(partLines);
+                        partRead?.Report(partLines);
+                    }
+                    return lines;
                 }
                 finally
                 {
                     Release();
                 }
             }
-        });
+        }, cancellationToken);
 #pragma warning restore RS0030
     }
 
@@ -198,7 +214,9 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         if (_pipeline != null || _invalid) return _pipeline;
         if (!_filesChecked && !CheckFiles()) return null;
 
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         _pipeline = new RapidOcrPipeline(_files.PathOf(RapidOcrFiles.DetectionFile), _files.PathOf(RapidOcrFiles.RecognitionFile));
+        Log.InfoFormat("RapidOCR models loaded in {0} ms", stopwatch.ElapsedMilliseconds);
         return _pipeline;
     }
 

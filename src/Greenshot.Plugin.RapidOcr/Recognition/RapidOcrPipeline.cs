@@ -28,9 +28,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
+using Dapplo.Windows.Common.Structs;
 using SixLabors.ImageSharp.PixelFormats;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces.Plugin;
@@ -45,6 +47,7 @@ namespace Greenshot.Plugin.RapidOcr.Recognition;
 /// </summary>
 internal sealed class RapidOcrPipeline : IDisposable
 {
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(RapidOcrPipeline));
     private const int MaxSideLength = 2000;
     private const int MinSideLength = 30;
     private const int MinHeight = 30;
@@ -93,10 +96,32 @@ internal sealed class RapidOcrPipeline : IDisposable
         return Read(image);
     }
 
+    /// <summary>
+    /// The lines of text in one part of the image, in pixels of the whole image
+    /// </summary>
+    internal List<IOcrLineFeature> Read(BgrImage original, NativeRect area)
+    {
+        if (area.X == 0 && area.Y == 0 && area.Width == original.Width && area.Height == original.Height) return Read(original);
+
+        using var part = original.Crop(new PointD(area.X, area.Y), new PointD(area.X + area.Width, area.Y), new PointD(area.X, area.Y + area.Height), area.Width, area.Height);
+        var lines = Read(part);
+        foreach (var line in lines)
+        {
+            line.Offset(area.X, area.Y);
+        }
+        return lines;
+    }
+
     internal List<IOcrLineFeature> Read(BgrImage original)
     {
+        var stopwatch = Stopwatch.StartNew();
         var boxes = Math.Max(original.Width, original.Height) > MaxTileSide ? FindBoxesInTiles(original) : FindBoxes(original);
-        if (boxes.Count == 0) return new List<IOcrLineFeature>();
+        long detection = stopwatch.ElapsedMilliseconds;
+        if (boxes.Count == 0)
+        {
+            Log.InfoFormat("RapidOCR {0}x{1}: no text found in {2} ms", original.Width, original.Height, detection);
+            return new List<IOcrLineFeature>();
+        }
 
         var crops = new List<BgrImage>(boxes.Count);
         // The corners in reading direction (top left, top right, bottom left, bottom right) and the length along the text, in pixels of
@@ -156,6 +181,9 @@ internal sealed class RapidOcrPipeline : IDisposable
             lines.Add(new DetectedOcrLine(lineBox, string.Join(" ", words.Select(word => word.Text)), words, line.Score));
         }
 
+        // The time of each step, to see where it goes on other computers
+        Log.InfoFormat("RapidOCR {0}x{1}: {2} boxes found in {3} ms, {4} lines read in {5} ms", original.Width, original.Height, boxes.Count, detection,
+            lines.Count, stopwatch.ElapsedMilliseconds - detection);
         return lines;
     }
 

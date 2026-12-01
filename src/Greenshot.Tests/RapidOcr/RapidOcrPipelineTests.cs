@@ -210,6 +210,33 @@ namespace Greenshot.Tests.RapidOcr
         /// (GREENSHOT_OCR_SAMPLES): writes &lt;name&gt;.rapidocr.txt next to each capture
         /// </summary>
         [Fact]
+        public void Parts_LinesAreInPixelsOfTheWholeImage()
+        {
+            string models = Environment.GetEnvironmentVariable(ModelsVariable);
+            Assert.SkipWhen(string.IsNullOrEmpty(models), $"Set {ModelsVariable}");
+
+            // Two "screens" side by side, the text on the right one
+            using var image = new Bitmap(1200, 300, PixelFormat.Format32bppArgb);
+            using (var graphics = Graphics.FromImage(image))
+            using (var font = new Font("Arial", 28, FontStyle.Bold, GraphicsUnit.Pixel))
+            {
+                graphics.Clear(Color.White);
+                graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                graphics.DrawString("Secret jumps over", font, Brushes.Black, 700, 130);
+            }
+
+            using var pipeline = new RapidOcrPipeline(Path.Combine(models, "det.onnx"), Path.Combine(models, "rec.onnx"));
+            using var pixels = RapidOcrPipeline.FromBitmap(image);
+            Assert.Empty(pipeline.Read(pixels, new Dapplo.Windows.Common.Structs.NativeRect(0, 0, 600, 300)));
+            var line = Assert.Single(pipeline.Read(pixels, new Dapplo.Windows.Common.Structs.NativeRect(600, 0, 600, 300)));
+
+            Assert.Equal("Secret jumps over", line.Text);
+            Assert.InRange(line.Bounds.X, 680, 720);
+            Assert.InRange(line.Bounds.Y, 120, 150);
+            Assert.All(line.Words, word => Assert.InRange(word.Box.Center.X, 700, 1000));
+        }
+
+        [Fact]
         public void Samples_AreRead()
         {
             string models = Environment.GetEnvironmentVariable(ModelsVariable);

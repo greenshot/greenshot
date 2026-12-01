@@ -81,6 +81,8 @@ the recipe `Ocr` step, and for the text obfuscation of the editor. It runs at mo
 
 Press `T` in the capture screen (or choose *Capture text (OCR)*). Greenshot reads the text on the screen, which can take a moment
 when the mode starts (a hint next to the mouse shows it is reading). Then every line of text it found gets a thin frame.
+With several screens Greenshot reads the screen under the mouse first and shows its lines right away, then the other screens one
+by one (the hint shows which one, e.g. 2/3).
 
 - **Click a line** to capture just that line. The line under the mouse is highlighted. On rotated text a click keeps only that line.
 - **Drag over the text** to select several words or lines: the words inside the rectangle are highlighted while you drag.
@@ -228,7 +230,9 @@ Greenshot runs the steps of RapidOCR 3.10 itself (ported to C#, Apache 2.0); Rap
 1. The image is kept between 30 and 2000 pixels per side for the detection; low or very wide images get black rows above and below.
    The lines are cut out of the capture itself (RapidOCR cuts them from the shrunk image: on captures over 2000 pixels, e.g. two
    screens, that read `https:/github.com`, `gmall.com`, `Telemedla` where the capture itself is read right).
-   Captures over 4000 pixels per side (several screens) are searched in overlapping tiles of at most 4000 pixels, so the detection
+   A capture of the whole screen in the text mode is read screen by screen, the one under the mouse first, and each screen's lines
+   are shown as soon as it is read (`IOcrProvider.DoOcrAsync` with parts, Windows OCR the same way). Other captures over 4000
+   pixels per side are searched in overlapping tiles of at most 4000 pixels, so the detection
    never sees text at less than half its size; parts of one line from two tiles become one line. At a quarter of the size the
    detection found 22 of about 580 lines on three screens of text, in tiles all of them.
 2. The detection model gives a probability map of text pixels (at the size of the capture: RapidOCR enlarges the shorter side to 736 pixels for photos, which found the same lines on captures but took up to 40 times longer). Areas above 0.3 become the
@@ -249,6 +253,9 @@ models themselves take about 80 MB while they are loaded. By default they are lo
 other OCR is running), which adds about 0.1-0.2 s per OCR. The plug-in setting *Keep the models loaded between recognitions*
 (`[RapidOcr] KeepModelsLoaded`) keeps them in memory, for people who recognize a lot of text. The files are checked against their
 SHA-256 only before the first load in a Greenshot session.
+
+Timing: the log has one line per OCR (per screen in the text mode) with the size, the boxes found and the time of the detection,
+the lines read and the time of the recognition, and one line with the time it took to load the models.
 
 ### What both engines give
 

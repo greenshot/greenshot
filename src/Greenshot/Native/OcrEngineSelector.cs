@@ -26,6 +26,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Ini;
+using Dapplo.Windows.Common.Structs;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Ocr;
@@ -115,6 +116,11 @@ namespace Greenshot.Plugin.Win10
         /// <inheritdoc />
         public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) =>
             RecognizeAsync(engine => engine.DoOcrAsync(image, languageTag));
+
+        /// <inheritdoc />
+        public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
+            string languageTag = null, CancellationToken cancellationToken = default) =>
+            RecognizeAsync(engine => engine.DoOcrAsync(image, parts, partRead, languageTag, cancellationToken));
 
         /// <inheritdoc />
         public Task<List<IOcrLineFeature>> DoOcrAsync(ISurface surface, string languageTag = null) =>
