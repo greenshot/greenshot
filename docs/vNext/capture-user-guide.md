@@ -523,6 +523,13 @@ All of these are in the `[Core]` section, unless said otherwise.
   `Caps Lock` keys, and the keys pressed with them, stay with the screen reader.
   Greenshot knows a screen reader runs from the screen reader flag of Windows, see
   [the screen reader flag stays on](#the-screen-reader-flag-stays-on) when it starts like this without one.
+- **Into an open editor:** a capture sent to an editor which already shows a capture of the screen (in the destination picker, or
+  *Capture window* in the editor) lands where it was on the screen. Capture the whole screen first, then a window: the window covers
+  itself in the editor. This needs the new capture to fit inside the one of the editor; else, and for files or the clipboard, it is
+  placed next to the last image as before. Cropping or enlarging the canvas in the editor keeps the place, scaling or rotating it ends
+  it. When both captures are of the same monitor, its place in the monitor counts, so it also works after another monitor was
+  turned off or on in between (Greenshot recognizes a monitor by its device path, which stays the same until it is plugged into
+  another port).
 - **Destination picker:** every destination has a fixed letter, underlined in the menu (for example `C` for the clipboard, `S` to
   save). The letter stays the same whatever other destinations are there, so you can learn it.
 - **Animations:** with *Animation effects* off in Windows (Settings, Accessibility, Visual effects) the selection, the zoomer and the

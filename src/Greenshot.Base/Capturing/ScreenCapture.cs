@@ -232,6 +232,11 @@ namespace Greenshot.Base.Capturing
         public NativePoint Location { get; }
 
         /// <summary>
+        /// Where the image was on the screen, with the display which showed most of it, for ICaptureDetails.ScreenPosition
+        /// </summary>
+        public ScreenPosition ScreenPosition => ScreenPosition.FromArea(new NativeRect(Location, new NativeSize(Image.Width, Image.Height)));
+
+        /// <summary>
         /// The backend which took the capture
         /// </summary>
         public IScreenCaptureBackend Backend { get; }
