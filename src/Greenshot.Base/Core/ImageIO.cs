@@ -31,6 +31,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 using Greenshot.Base.Core.FileFormatHandlers;
 using Dapplo.Ini;
 using Greenshot.Base.Core.FileFormat;
@@ -680,6 +681,50 @@ namespace Greenshot.Base.Core
             finally
             {
                 stream?.Dispose();
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Read an image from a stream as a WPF image, e.g. for a plugin with a WPF window: the file format handlers of Greenshot
+        /// in their usual order, WIC decodes straight into the BitmapSource
+        /// </summary>
+        /// <param name="stream">the stream with the image, disposed when done</param>
+        /// <param name="extension">the extension of the file, e.g. ".png", more formats are supported with it</param>
+        /// <returns>the image, frozen, or null when no handler can read it</returns>
+        public static BitmapSource BitmapSourceFromStream(Stream stream, string extension = null)
+        {
+            if (stream == null)
+            {
+                return null;
+            }
+
+            var fileFormatHandlers = SimpleServiceProvider.Current.GetAllInstances<IFileFormatHandler>();
+            // Make sure we can try multiple times
+            if (!stream.CanSeek)
+            {
+                var memoryStream = RecyclableMemoryStreamFactory.GetStream("ImageIO.BitmapSourceFromStream");
+                stream.CopyTo(memoryStream);
+                stream.Dispose();
+                memoryStream.Position = 0;
+                stream = memoryStream;
+            }
+
+            try
+            {
+                if (fileFormatHandlers.TryLoadBitmapSource(stream, extension, out var bitmapSource))
+                {
+                    return bitmapSource;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Couldn't read file contents", ex);
+            }
+            finally
+            {
+                stream.Dispose();
             }
 
             return null;
