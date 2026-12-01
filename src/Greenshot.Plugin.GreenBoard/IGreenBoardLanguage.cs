@@ -201,6 +201,11 @@ namespace Greenshot.Plugin.GreenBoard
         string HelpCursor { get; }
 
         /// <summary>
+        /// Emoji (I)
+        /// </summary>
+        string Emoji { get; }
+
+        /// <summary>
         /// Camera or capture card as the background (V), right click picks the device
         /// </summary>
         string CaptureCard { get; }

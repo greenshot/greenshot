@@ -25,6 +25,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -40,6 +41,9 @@ using Greenshot.Base.Capturing;
 using Greenshot.Base.Core;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
+using Greenshot.Editor.Configuration;
+using Greenshot.Editor.Controls.Emoji;
+using Greenshot.Editor.Drawing.Emoji;
 using Greenshot.Plugin.GreenBoard.Recipes;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
@@ -60,6 +64,7 @@ public sealed class GreenBoardWindow : Window
         Rectangle,
         Ellipse,
         Text,
+        Emoji,
         Select
     }
 
@@ -99,6 +104,13 @@ public sealed class GreenBoardWindow : Window
     private readonly TranslateTransform _toolbarOffset = new TranslateTransform();
     private Button _cursorButton;
     private Button _cardButton;
+
+    // The emoji tool: the emoji which a click places, picked in the emoji picker of the editor (colour emoji with Twemoji)
+    private const int EmojiRenderSize = 256;
+    private static readonly Dictionary<string, ImageSource> EmojiImages = new Dictionary<string, ImageSource>();
+    private string _emoji = EmojiRenderer.EmojiButtonEmoji;
+    private Button _emojiButton;
+    private Popup _emojiPopup;
 
     // The board: a camera or capture card as the background instead of the desktop
     private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
@@ -410,6 +422,10 @@ public sealed class GreenBoardWindow : Window
                 StartText(_start);
                 e.Handled = true;
                 return;
+            case Tool.Emoji:
+                PlaceEmoji(_start);
+                e.Handled = true;
+                return;
         }
         _ink.Children.Add(_drawing);
         UpdateDrawing(_start);
@@ -581,6 +597,16 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (_emojiPopup?.IsOpen == true)
+        {
+            // The keys belong to the search of the picker, Esc closes it
+            if (key == Key.Escape)
+            {
+                _emojiPopup.IsOpen = false;
+                e.Handled = true;
+            }
+            return;
+        }
         if (_editing != null)
         {
             // Enter (without Shift) or Esc finish the text, everything else is typed
@@ -646,6 +672,9 @@ public sealed class GreenBoardWindow : Window
             case Key.T:
                 SelectTool(Tool.Text);
                 break;
+            case Key.I:
+                OpenEmojiPicker();
+                break;
             case Key.M:
                 MoveToNextMonitor();
                 break;
@@ -697,6 +726,14 @@ public sealed class GreenBoardWindow : Window
         {
             _editing.FontSize = NextFontSize(_editing.FontSize, step);
             ShowHint(string.Format(_texts.TextSizeHint, Math.Round(_editing.FontSize)));
+            return;
+        }
+        if (_selected is Image picture)
+        {
+            double size = Math.Max(16, Math.Min(EmojiRenderSize * 2, picture.Width + step * Math.Max(4, Math.Round(picture.Width / 8))));
+            picture.Width = size;
+            picture.Height = size;
+            UpdateSelectionBox();
             return;
         }
         if (_selected is TextBlock text)
@@ -899,6 +936,58 @@ public sealed class GreenBoardWindow : Window
         }
     }
 
+    /// <summary>
+    /// The emoji picker of the editor above its button, a pick selects the emoji tool
+    /// </summary>
+    private void OpenEmojiPicker()
+    {
+        CommitText();
+        if (_emojiPopup == null)
+        {
+            var viewModel = new EmojiPickerViewModel(IniConfigRegistry.GetSection<IEditorConfiguration>());
+            viewModel.Picked += (_, args) =>
+            {
+                _emoji = args.Emoji;
+                _emojiPopup.IsOpen = false;
+                SelectTool(Tool.Emoji);
+                Activate();
+            };
+            _emojiPopup = new Popup
+            {
+                PlacementTarget = _emojiButton,
+                Placement = PlacementMode.Top,
+                StaysOpen = false,
+                AllowsTransparency = true,
+                Child = new Border
+                {
+                    Width = 380,
+                    Height = 360,
+                    CornerRadius = new CornerRadius(6),
+                    Background = new SolidColorBrush(Color.FromArgb(0xF0, 0xF8, 0xF8, 0xF8)),
+                    Padding = new Thickness(4),
+                    Child = new EmojiPicker { DataContext = viewModel }
+                }
+            };
+        }
+        _emojiPopup.IsOpen = true;
+    }
+
+    private void PlaceEmoji(Point at)
+    {
+        if (!EmojiImages.TryGetValue(_emoji, out var source))
+        {
+            source = EmojiRenderer.GetBitmapSource(_emoji, EmojiRenderSize);
+            EmojiImages[_emoji] = source;
+        }
+        double size = 32 + _thickness * 6;
+        var picture = new Image { Source = source, Width = size, Height = size, Stretch = Stretch.Uniform };
+        AutomationProperties.SetName(picture, _emoji);
+        Canvas.SetLeft(picture, at.X - size / 2);
+        Canvas.SetTop(picture, at.Y - size / 2);
+        _ink.Children.Add(picture);
+        _drawn.Add(picture);
+    }
+
     private void ToggleCursor()
     {
         _hideCursor = !_hideCursor;
@@ -1015,6 +1104,9 @@ public sealed class GreenBoardWindow : Window
         AddTool(Tool.Rectangle, "▭", _texts.Rectangle);
         AddTool(Tool.Ellipse, "◯", _texts.Ellipse);
         AddTool(Tool.Text, "T", _texts.Text);
+        _emojiButton = ToolbarButton("☺", _texts.Emoji, OpenEmojiPicker);
+        _toolButtons[Tool.Emoji] = _emojiButton;
+        panel.Children.Add(_emojiButton);
         AddTool(Tool.Select, "✥", _texts.Select);
         panel.Children.Add(Separator());
 
