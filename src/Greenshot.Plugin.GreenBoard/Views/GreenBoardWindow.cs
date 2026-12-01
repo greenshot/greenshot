@@ -30,6 +30,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Dapplo.Ini;
@@ -39,6 +40,7 @@ using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Capturing;
 using Greenshot.Base.Core;
+using Greenshot.Base.Interfaces;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
 using Greenshot.Editor.Configuration;
@@ -65,6 +67,7 @@ public sealed class GreenBoardWindow : Window
         Ellipse,
         Text,
         Emoji,
+        Stamp,
         Select
     }
 
@@ -111,6 +114,14 @@ public sealed class GreenBoardWindow : Window
     private string _emoji = EmojiRenderer.EmojiButtonEmoji;
     private Button _emojiButton;
     private Popup _emojiPopup;
+
+    // The stamp tool: the stamps of the Stamps plugin, when it is there
+    private const int StampImageSize = 512;
+    private readonly IStampProvider _stamps = SimpleServiceProvider.Current.GetAllInstances<IStampProvider>().FirstOrDefault();
+    private readonly Dictionary<string, ImageSource> _stampImages = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+    private string _stampKey;
+    private Button _stampButton;
+    private Popup _stampPopup;
 
     // The board: a camera or capture card as the background instead of the desktop
     private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
@@ -426,6 +437,10 @@ public sealed class GreenBoardWindow : Window
                 PlaceEmoji(_start);
                 e.Handled = true;
                 return;
+            case Tool.Stamp:
+                PlaceStamp(_start);
+                e.Handled = true;
+                return;
         }
         _ink.Children.Add(_drawing);
         UpdateDrawing(_start);
@@ -597,12 +612,13 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (_emojiPopup?.IsOpen == true)
+        var openPopup = _emojiPopup?.IsOpen == true ? _emojiPopup : _stampPopup?.IsOpen == true ? _stampPopup : null;
+        if (openPopup != null)
         {
-            // The keys belong to the search of the picker, Esc closes it
+            // The keys belong to the picker, Esc closes it
             if (key == Key.Escape)
             {
-                _emojiPopup.IsOpen = false;
+                openPopup.IsOpen = false;
                 e.Handled = true;
             }
             return;
@@ -675,6 +691,9 @@ public sealed class GreenBoardWindow : Window
             case Key.I:
                 OpenEmojiPicker();
                 break;
+            case Key.K:
+                OpenStampPicker();
+                break;
             case Key.M:
                 MoveToNextMonitor();
                 break;
@@ -730,9 +749,11 @@ public sealed class GreenBoardWindow : Window
         }
         if (_selected is Image picture)
         {
-            double size = Math.Max(16, Math.Min(EmojiRenderSize * 2, picture.Width + step * Math.Max(4, Math.Round(picture.Width / 8))));
-            picture.Width = size;
-            picture.Height = size;
+            // The longer side grows or shrinks, the shape stays
+            double longer = Math.Max(picture.Width, picture.Height);
+            double size = Math.Max(16, Math.Min(1024, longer + step * Math.Max(4, Math.Round(longer / 8))));
+            picture.Width *= size / longer;
+            picture.Height *= size / longer;
             UpdateSelectionBox();
             return;
         }
@@ -986,6 +1007,103 @@ public sealed class GreenBoardWindow : Window
         Canvas.SetTop(picture, at.Y - size / 2);
         _ink.Children.Add(picture);
         _drawn.Add(picture);
+        // Like the editor: the placed emoji or stamp is selected, to move or size it right away
+        SelectTool(Tool.Select);
+        Select(picture);
+    }
+
+    /// <summary>
+    /// The stamps of the stamps library above their button, by category, a pick selects the stamp tool
+    /// </summary>
+    private void OpenStampPicker()
+    {
+        CommitText();
+        var stamps = _stamps?.GetStamps() ?? Array.Empty<StampInfo>();
+        if (stamps.Count == 0)
+        {
+            ShowHint(_texts.StampsNone);
+            return;
+        }
+        var groups = new StackPanel();
+        foreach (var category in stamps.GroupBy(stamp => stamp.Category).OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (!string.IsNullOrEmpty(category.Key))
+            {
+                groups.Children.Add(new TextBlock { Text = category.Key, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(4, 6, 4, 2) });
+            }
+            var wrap = new WrapPanel();
+            foreach (var stamp in category)
+            {
+                var button = new Button
+                {
+                    Width = 56,
+                    Height = 56,
+                    Margin = new Thickness(2),
+                    Padding = new Thickness(4),
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    ToolTip = stamp.Name,
+                    Content = new Image { Source = StampImage(stamp.Key), Stretch = Stretch.Uniform }
+                };
+                AutomationProperties.SetName(button, stamp.Name);
+                string key = stamp.Key;
+                button.Click += (_, _) =>
+                {
+                    _stampKey = key;
+                    _stampPopup.IsOpen = false;
+                    SelectTool(Tool.Stamp);
+                    Activate();
+                };
+                wrap.Children.Add(button);
+            }
+            groups.Children.Add(wrap);
+        }
+        _stampPopup ??= new Popup
+        {
+            PlacementTarget = _stampButton ?? (UIElement)_toolbar,
+            Placement = PlacementMode.Top,
+            StaysOpen = false,
+            AllowsTransparency = true
+        };
+        _stampPopup.Child = new Border
+        {
+            Width = 380,
+            MaxHeight = 400,
+            CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x20, 0x20, 0x20)),
+            Padding = new Thickness(4),
+            Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = groups }
+        };
+        _stampPopup.IsOpen = true;
+    }
+
+    private ImageSource StampImage(string key)
+    {
+        if (!_stampImages.TryGetValue(key, out var image))
+        {
+            image = _stamps?.CreateImage(key, StampImageSize);
+            _stampImages[key] = image;
+        }
+        return image;
+    }
+
+    private void PlaceStamp(Point at)
+    {
+        if (_stampKey == null || StampImage(_stampKey) is not BitmapSource image || image.PixelWidth == 0 || image.PixelHeight == 0)
+        {
+            return;
+        }
+        // The longer side follows the thickness, the shape stays
+        double longer = 64 + _thickness * 12;
+        double factor = longer / Math.Max(image.PixelWidth, image.PixelHeight);
+        var picture = new Image { Source = image, Width = image.PixelWidth * factor, Height = image.PixelHeight * factor, Stretch = Stretch.Uniform };
+        Canvas.SetLeft(picture, at.X - picture.Width / 2);
+        Canvas.SetTop(picture, at.Y - picture.Height / 2);
+        _ink.Children.Add(picture);
+        _drawn.Add(picture);
+        // Like the editor: the placed emoji or stamp is selected, to move or size it right away
+        SelectTool(Tool.Select);
+        Select(picture);
     }
 
     private void ToggleCursor()
@@ -1107,6 +1225,12 @@ public sealed class GreenBoardWindow : Window
         _emojiButton = ToolbarButton("☺", _texts.Emoji, OpenEmojiPicker);
         _toolButtons[Tool.Emoji] = _emojiButton;
         panel.Children.Add(_emojiButton);
+        if (_stamps != null)
+        {
+            _stampButton = ToolbarButton("❖", _texts.Stamp, OpenStampPicker);
+            _toolButtons[Tool.Stamp] = _stampButton;
+            panel.Children.Add(_stampButton);
+        }
         AddTool(Tool.Select, "✥", _texts.Select);
         panel.Children.Add(Separator());
 

@@ -206,6 +206,16 @@ namespace Greenshot.Plugin.GreenBoard
         string Emoji { get; }
 
         /// <summary>
+        /// Stamp (K)
+        /// </summary>
+        string Stamp { get; }
+
+        /// <summary>
+        /// No stamps: the Stamps plugin isn't there or its folder is empty
+        /// </summary>
+        string StampsNone { get; }
+
+        /// <summary>
         /// Camera or capture card as the background (V), right click picks the device
         /// </summary>
         string CaptureCard { get; }
