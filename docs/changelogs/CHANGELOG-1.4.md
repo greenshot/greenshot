@@ -108,6 +108,7 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Take a picture from a webcam, an HDMI capture card or a document camera: a window shows the live picture, press Space at the right moment, or use a countdown; keep the window open to take several pictures
 - Pick the device and its format; when another program uses the camera, Greenshot shows the same picture
 - Recipes can capture from a camera too, also without the window
+- Recipes can record a camera or capture card as video with its sound, and a screen recording can take the sound of a capture card
 
 **Capture a fixed size** (#152, #1525)
 - Press F while selecting a region to capture an area of a fixed size, e.g. 1280 × 720 or 32 × 32

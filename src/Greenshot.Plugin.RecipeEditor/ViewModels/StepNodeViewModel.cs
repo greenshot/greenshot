@@ -3773,6 +3773,8 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
                 OnPropertyChanged(nameof(IsVideoWindowSource));
                 OnPropertyChanged(nameof(IsVideoRegionSource));
                 OnPropertyChanged(nameof(IsVideoMonitorSource));
+                OnPropertyChanged(nameof(IsVideoCaptureDeviceSource));
+                OnPropertyChanged(nameof(VideoAudioSource));
                 OnPropertyChanged(nameof(Summary));
             }
         }
@@ -3780,6 +3782,7 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
         public bool IsVideoWindowSource => string.Equals(VideoSourceType, "Window", StringComparison.OrdinalIgnoreCase) || string.Equals(VideoSourceType, "ActiveWindow", StringComparison.OrdinalIgnoreCase);
         public bool IsVideoRegionSource => string.Equals(VideoSourceType, "Region", StringComparison.OrdinalIgnoreCase);
         public bool IsVideoMonitorSource => string.Equals(VideoSourceType, "Monitor", StringComparison.OrdinalIgnoreCase);
+        public bool IsVideoCaptureDeviceSource => string.Equals(VideoSourceType, "CaptureDevice", StringComparison.OrdinalIgnoreCase);
 
         public bool VideoUntilWindowCloses
         {
@@ -3877,7 +3880,8 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
 
         public string VideoAudioSource
         {
-            get => GetParam("AudioSource", "None");
+            // A camera or capture card records its own audio when nothing is chosen
+            get => GetParam("AudioSource", IsVideoCaptureDeviceSource ? "CaptureDevice" : "None");
             set { SetParam("AudioSource", value); OnPropertyChanged(nameof(VideoAudioSource)); }
         }
 
@@ -4228,6 +4232,7 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
             OnPropertyChanged(nameof(VideoSourceType));
             OnPropertyChanged(nameof(IsVideoWindowSource));
             OnPropertyChanged(nameof(IsVideoRegionSource));
+            OnPropertyChanged(nameof(IsVideoCaptureDeviceSource));
             OnPropertyChanged(nameof(IsVideoMonitorSource));
             OnPropertyChanged(nameof(VideoUntilWindowCloses));
             OnPropertyChanged(nameof(VideoDurationSeconds));

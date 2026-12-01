@@ -50,7 +50,7 @@ Greenshot gets only what the capture card sends to the PC:
 - **Copy protection (HDCP)**: whether protected content (streaming apps, Blu-ray) comes through depends on the card. Most
   cards send black for it. Some sources (game consoles) can switch HDCP off in their settings.
 - **HDR**: the card converts HDR input to a normal (SDR) picture, or sends a 10-bit format which Greenshot doesn't use.
-- **Sound** isn't part of a screenshot.
+- **Sound** isn't part of a screenshot. A recording takes it, see [Recording a video](#recording-a-video).
 
 ## When it doesn't work
 
@@ -73,6 +73,29 @@ editor and record a key: it captures the device chosen last in the preview and s
 ```json
 { "id": "acquire", "stepType": "Source", "parameters": { "SourceType": "CaptureDevice", "Device": "UGREEN 25173", "Preview": true } }
 ```
+
+## Recording a video
+
+The `RecordVideo` recipe step records a camera or capture card with `SourceType` `CaptureDevice`. It records the picture
+straight from the device, in its size and frame rate, with the sound of the device (e.g. the HDMI audio of a capture card),
+into an MP4 file. Windows encodes it, with the graphics card when it can. The parameters:
+
+- `Device` and `DeviceFormat`, like the `Source` step. Without them, the device and format chosen last in the preview.
+- `DurationSeconds`: how long to record. It is needed, a device has no window which closes.
+- `AudioSource`: `CaptureDevice` (the default here) records the sound of the device, `Microphone` the microphone, `None`
+  no sound. What the speakers play (`SystemAudio`) can't be recorded with a device.
+- `Format` (`Mp4_H264` or `Mp4_HEVC`), `Bitrate`, `OutputDirectory` and `FilenamePattern` as for a screen recording.
+  The size, frame rate and color settings of a screen recording don't apply: the video has those of the device.
+
+```json
+{ "id": "record", "stepType": "RecordVideo", "parameters": { "SourceType": "CaptureDevice", "Device": "UGREEN 25173", "DurationSeconds": 60 } }
+```
+
+A screen recording can take the sound of a capture card too: `AudioSource` `CaptureDevice` records the audio input of
+the device named in `Device` (or chosen last), e.g. for a recording of a game window with the sound from the console.
+
+When another program uses the device, Windows may not allow a second program to record it; the step then fails with
+*... is used by another program*.
 
 For developers: the live picture comes from `CaptureDeviceSource`, an `ILiveFrameSource` which
 `LiveCaptureImage` shows, see [live-capture-for-plugins.md](live-capture-for-plugins.md).

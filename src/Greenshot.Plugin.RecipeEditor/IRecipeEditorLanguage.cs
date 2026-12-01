@@ -857,6 +857,11 @@ namespace Greenshot.Plugin.RecipeEditor
         string AudioSystem { get; }
 
         /// <summary>
+        /// Audio of the camera or capture card
+        /// </summary>
+        string AudioCaptureDevice { get; }
+
+        /// <summary>
         /// Window Resize Behavior
         /// </summary>
         string WindowResizeBehavior { get; }
