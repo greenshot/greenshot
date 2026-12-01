@@ -32,6 +32,8 @@ using Dapplo.Ini;
 using Dapplo.Windows.Common.Structs;
 using Greenshot.Base;
 using Greenshot.Base.Core;
+using Greenshot.Plugin.Win10;
+using Greenshot.Base.Interfaces.Ocr;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Wpf;
 using Greenshot.Capturing.Tools;
@@ -591,6 +593,8 @@ namespace Greenshot.Settings.Views
                 Log.Warn("The settings couldn't be applied, a setting was locked meanwhile", ex);
             }
             _applied = true;
+            // E.g. another RapidOCR model was chosen: its file is downloaded now (after asking), not during the next capture
+            (SimpleServiceProvider.Current.GetInstance<IOcrProvider>(isOptional: true) as OcrEngineSelector)?.AskWhenNotReady();
 
             // The recipe options, the theme and the language are written live: saved now, but only when one of them changed
             var config = IniConfigRegistry.Get();

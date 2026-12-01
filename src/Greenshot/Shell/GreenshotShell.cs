@@ -87,6 +87,7 @@ namespace Greenshot.Shell
 
         private readonly NamedPipeServer _namedPipeServer;
         private readonly UiStallWatchdog _uiStallWatchdog;
+        private OcrEngineSelector _ocrEngineSelector;
         private readonly CaptureFlowRunner _flowRunner;
         private readonly UpdateService _updateService;
         // The background work which isn't urgent (temp files and the like), it starts once Greenshot has started
@@ -200,7 +201,8 @@ namespace Greenshot.Shell
             // Windows specific services
             // Windows OCR is one OCR engine, plugins may add more; the OCR of Greenshot is the one of the setting OcrEngine
             SimpleServiceProvider.Current.AddService<IOcrEngine>(new Win10OcrProvider());
-            SimpleServiceProvider.Current.AddService<IOcrProvider>(new OcrEngineSelector());
+            _ocrEngineSelector = new OcrEngineSelector();
+            SimpleServiceProvider.Current.AddService<IOcrProvider>(_ocrEngineSelector);
 
             // Factory for surface objects
             ISurface SurfaceFactory() => new Surface();
@@ -301,6 +303,9 @@ namespace Greenshot.Shell
                 UserQuestions.Enqueue("the recipe files which need the user", () => RecipeManager.Instance.LoadRecipeFilesInteractively(recipeFilesForTheUser));
             }
 #endif
+
+            // The chosen OCR engine needs a file (e.g. after an update): asked after the start, not during the first capture
+            _ocrEngineSelector.AskWhenNotReady();
 
             if (startupCommand != null)
             {
