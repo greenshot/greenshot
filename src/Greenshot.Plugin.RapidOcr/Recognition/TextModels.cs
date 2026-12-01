@@ -86,10 +86,13 @@ internal static class TextModels
     /// The model on one input. The memory arena gives its memory back at the end of the run ("memory.enable_memory_arena_shrinkage"),
     /// else it keeps the largest working memory of every run until Greenshot exits; within the run it still reuses its memory
     /// </summary>
+    /// <summary>EXPERIMENT: off for GPU/NPU providers, where the CPU allocator isn't an arena (the run fails)</summary>
+    internal static bool ShrinkCpuArena { get; set; } = true;
+
     public static IDisposableReadOnlyCollection<OrtValue> Run(InferenceSession session, string inputName, OrtValue input)
     {
         using var runOptions = new RunOptions();
-        runOptions.AddRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
+        if (ShrinkCpuArena) runOptions.AddRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
         return session.Run(runOptions, new[] { inputName }, new[] { input }, session.OutputNames);
     }
 }
