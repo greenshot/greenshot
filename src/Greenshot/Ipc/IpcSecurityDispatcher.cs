@@ -1258,7 +1258,7 @@ namespace Greenshot.Ipc
                 }
 
                 string ext = Path.GetExtension(fullPath);
-                if (string.IsNullOrEmpty(ext) || !IsAllowedImageExtension(ext))
+                if (string.IsNullOrEmpty(ext) || (!IsAllowedImageExtension(ext) && FileOpeners.For(ext) == null))
                 {
                     Log.Warn($"[SECURITY] OPEN_FILE rejected: File extension '{ext}' is not permitted.");
                     string clientErr = IsUntrustedSource(context.Envelope.Source)
@@ -1289,6 +1289,29 @@ namespace Greenshot.Ipc
                 }
 
                 validFiles.Add(fullPath);
+            }
+
+            // The files of a plugin (e.g. a collage) go to the plugin, not to the recipes
+            int openedByPlugins = 0;
+            foreach (var file in validFiles.ToList())
+            {
+                if (FileOpeners.For(Path.GetExtension(file)) is { } opener)
+                {
+                    validFiles.Remove(file);
+                    InvokeOnUi(shell, () => opener.Open(file));
+                    openedByPlugins++;
+                }
+            }
+
+            if (validFiles.Count == 0)
+            {
+                await context.ReplyAsync(new
+                {
+                    status = "ok",
+                    exit_code = 0,
+                    stdout = $"Opened {openedByPlugins} file(s)."
+                }).ConfigureAwait(false);
+                return;
             }
 
             var recipeManager = SimpleServiceProvider.Current?.GetInstance<IRecipeManager>(isOptional: true) ?? RecipeManager.Instance;
