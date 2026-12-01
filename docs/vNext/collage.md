@@ -89,6 +89,9 @@ placeholders are swapped; an image placed into a placeholder takes over the bord
 
 ### Layout, size and look
 
+The sections on the right (*Layout*, *Size*, *Look*, *Selected placeholder*) fold up with a click on their heading (or **Space** on it),
+while the window is open.
+
 - **Layout**: *Smart* (the first one, in the accent color with sparkles) and *A placeholder for every image* grow with the images.
   *Smart* has a placeholder for every image,
   each in the shape of its image, so no image is cut and no placeholder has bars: the collage is cut again and again, side by side or
