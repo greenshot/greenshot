@@ -83,10 +83,10 @@ namespace Greenshot.Base.Core
         }
 
         /// <inheritdoc />
-        public async Task SetImageAsync(Image image, IEnumerable<ClipboardFormat> formats = null, string text = null, CancellationToken cancellationToken = default)
+        public async Task SetImageAsync(Image image, IEnumerable<ClipboardFormat> formats = null, string text = null, int? pngCompressionLevel = null, CancellationToken cancellationToken = default)
         {
             // Encoding the formats is CPU work: done here, before the clipboard is opened
-            using var content = ClipboardHelper.CreateContent(image, formats, text);
+            using var content = ClipboardHelper.CreateContent(image, formats, text, pngCompressionLevel);
             if (!content.HasData)
             {
                 return;

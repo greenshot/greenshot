@@ -41,8 +41,9 @@ namespace Greenshot.Base.Interfaces
 
         /// <summary>
         /// Place the image (borrowed, not disposed) in the requested formats (default: configured formats), and optional text, on the clipboard.
+        /// The PNG is written at the given zlib level 1-9 (default: ClipboardPngCompressionLevel), e.g. lower for very large images.
         /// </summary>
-        Task SetImageAsync(Image image, IEnumerable<ClipboardFormat> formats = null, string text = null, CancellationToken cancellationToken = default);
+        Task SetImageAsync(Image image, IEnumerable<ClipboardFormat> formats = null, string text = null, int? pngCompressionLevel = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Get the image from the clipboard, the caller owns (disposes) it; null when there is none.
