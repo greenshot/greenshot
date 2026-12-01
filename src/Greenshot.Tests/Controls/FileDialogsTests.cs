@@ -65,7 +65,7 @@ namespace Greenshot.Tests.Controls
         public void OpenImageFilter_ListsTheFileTypesOfPluginsBeforeAllFiles()
         {
             var formats = new[] { new FileFormatDefinition("png", new[] { "png" }, new[] { "png" }, "png", "image/png", null, "PNG image") };
-            var pluginTypes = new[] { new Greenshot.Base.Interfaces.PluginFileType("gscz", "Greenshot collage") };
+            var pluginTypes = new[] { new FileFormatDefinition("collage", new[] { "gscz" }, new[] { "gscz" }, "gscz", "application/x-greenshot-collage", null, "Greenshot collage") };
 
             string filter = InteractiveUserInteraction.OpenImageFilter(formats, pluginTypes);
 

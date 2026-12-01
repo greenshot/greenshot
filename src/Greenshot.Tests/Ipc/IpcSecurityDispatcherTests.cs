@@ -291,7 +291,10 @@ namespace Greenshot.Tests.Ipc
 
         private sealed class TestFileOpener : Greenshot.Base.Interfaces.IFileOpener
         {
-            public IReadOnlyCollection<Greenshot.Base.Interfaces.PluginFileType> FileTypes { get; } = new[] { new Greenshot.Base.Interfaces.PluginFileType("gstestdoc", "Test document") };
+            public IReadOnlyCollection<Greenshot.Base.Core.FileFormat.FileFormatDefinition> FileFormats { get; } = new[]
+            {
+                new Greenshot.Base.Core.FileFormat.FileFormatDefinition("gstestdoc", new[] { "gstestdoc" }, new[] { "gstestdoc" }, "gstestdoc", "application/x-greenshot-test", null, "Test document")
+            };
 
             public void Open(string path)
             {
