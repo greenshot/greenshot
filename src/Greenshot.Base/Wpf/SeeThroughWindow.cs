@@ -37,7 +37,8 @@ namespace Greenshot.Base.Wpf
     /// layered window (no AllowsTransparency, which makes WPF render in software and copy every frame), DWM composes its alpha instead
     /// ("blur behind" on an empty region: Windows 8 and newer don't blur, they only blend). Used by the capture window on the live screen,
     /// and by plugins which draw over the screen (e.g. annotations or a pointer).
-    /// The window gets every click, also where it is transparent, until <see cref="IsClickThrough"/> lets them through to the windows below,
+    /// The window gets every click, also where it is transparent. A window which has to let the clicks through to the windows below
+    /// (<see cref="IsClickThrough"/>) needs AllowsTransparency, it is then a layered window which WPF renders and copies through the CPU,
     /// see docs/vNext/live-capture-for-plugins.md.
     /// On the UI thread, after the window has its handle (SourceInitialized).
     /// </summary>
@@ -45,13 +46,15 @@ namespace Greenshot.Base.Wpf
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(SeeThroughWindow));
         private readonly IntPtr _handle;
+        private readonly bool _isLayered;
         private SafeRegionHandle _transparentRegion;
         private bool _takesNoFocus;
         private bool _isClickThrough;
 
-        private SeeThroughWindow(IntPtr handle)
+        private SeeThroughWindow(IntPtr handle, bool isLayered)
         {
             _handle = handle;
+            _isLayered = isLayered;
         }
 
         /// <summary>
@@ -73,10 +76,16 @@ namespace Greenshot.Base.Wpf
             {
                 throw new InvalidOperationException("The window has no handle yet, apply it in or after SourceInitialized.");
             }
-            var seeThrough = new SeeThroughWindow(handle);
+            var seeThrough = new SeeThroughWindow(handle, window.AllowsTransparency);
             if (excludeFromCapture && !User32Api.SetWindowDisplayAffinity(handle, WindowDisplayAffinity.ExcludeFromCapture))
             {
                 Log.Warn("Couldn't leave the see-through window out of the capture of the screen, it may show in a capture.");
+            }
+
+            if (window.AllowsTransparency)
+            {
+                // WPF already renders it into a layered window with alpha
+                return seeThrough;
             }
 
             // WPF renders with alpha, DWM uses it for a window with "blur behind" on an empty region
@@ -116,10 +125,13 @@ namespace Greenshot.Base.Wpf
         }
 
         /// <summary>
-        /// True: the clicks go through the window to the windows below it, also of other applications (WS_EX_LAYERED | WS_EX_TRANSPARENT,
-        /// with the layered alpha at 255 so the window stays as it is), e.g. a pointer or drawings which stay while the user works in the
-        /// application below. False: the window gets the clicks again, e.g. to draw.
+        /// True: the clicks go through the window to the windows below it, also of other applications (WS_EX_TRANSPARENT on the layered
+        /// window), e.g. a pointer or drawings which stay while the user works in the application below. False: the window gets the clicks
+        /// again, e.g. to draw.
+        /// Only for a window with AllowsTransparency: Windows lets clicks through a layered window only, and WPF doesn't let a window be
+        /// layered which it renders with the graphics card.
         /// </summary>
+        /// <exception cref="InvalidOperationException">The window doesn't have AllowsTransparency</exception>
         public bool IsClickThrough
         {
             get => _isClickThrough;
@@ -128,6 +140,10 @@ namespace Greenshot.Base.Wpf
                 if (_isClickThrough == value)
                 {
                     return;
+                }
+                if (!_isLayered)
+                {
+                    throw new InvalidOperationException("Click-through needs a window with AllowsTransparency, WPF doesn't let a window which it renders with the graphics card be layered.");
                 }
                 if (!WindowStyleExtensions.SetClickThrough(_handle, value))
                 {

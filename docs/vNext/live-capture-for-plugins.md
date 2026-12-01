@@ -96,9 +96,12 @@ protected override void OnSourceInitialized(EventArgs e)
 - `TakesNoFocus` (WS_EX_NOACTIVATE): the window doesn't take the focus when it is clicked, its keys then come from a keyboard hook
   (`KeyboardHook` of Dapplo.Windows.Input).
 - The window gets every click, also where it is transparent. `IsClickThrough = true` lets the clicks through to the windows below
-  it, also of other applications (WS_EX_LAYERED | WS_EX_TRANSPARENT, with the layered alpha at 255). Switch it on for a pointer or
-  drawings which stay while the user works in the application below, off to draw. Whether the DWM alpha of the window survives
-  WS_EX_LAYERED has to be checked on each Windows version; when it doesn't, keep the click-through part in a window of its own.
+  it, also of other applications (WS_EX_TRANSPARENT). Switch it on for a pointer or drawings which stay while the user works in the
+  application below, off to draw. Windows lets clicks through a layered window only, and WPF doesn't let a window be layered which it
+  renders with the graphics card (it removes WS_EX_LAYERED again). So click-through needs a window with `AllowsTransparency = true`:
+  WPF then renders it into a layered window and copies every frame through the CPU, which is fine for drawings or a pointer, but slow
+  for a large picture which changes all the time. `IsClickThrough` throws an `InvalidOperationException` on a window without it.
+  Keep a live picture in a window of its own without `AllowsTransparency`.
 
 ## What plugins can use already
 
