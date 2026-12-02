@@ -21,7 +21,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -31,13 +30,15 @@ using Greenshot.Base.Wpf;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
+using Greenshot.Base.Recipes;
+using Greenshot.Base.Recipes.Pipeline;
 using Greenshot.Base.Threading;
 using Greenshot.Plugin.Collage.Destinations;
 using Greenshot.Plugin.Collage.Files;
+using Greenshot.Plugin.Collage.Recipes;
 using Greenshot.Plugin.Collage.Rendering;
 using Greenshot.Plugin.Collage.ViewModels;
 using Greenshot.Plugin.Collage.Views;
-using log4net;
 
 namespace Greenshot.Plugin.Collage;
 
@@ -46,13 +47,10 @@ namespace Greenshot.Plugin.Collage;
 /// Opened from the tray menu, captures come with the destination "Add to collage". A beta feature: without "beta tester" nothing is shown.
 /// See docs/vNext/collage.md.
 /// </summary>
-public sealed class CollagePlugin : IGreenshotPlugin, IConfigurablePlugin
+public sealed class CollagePlugin : IGreenshotPlugin, IConfigurablePlugin, IRecipeStepProvider
 {
-    private static readonly ILog Log = LogManager.GetLogger(typeof(CollagePlugin));
     private ICollageConfiguration _configuration;
     private CollageWindow _window;
-    private TrayMenuEntry _trayMenuEntry;
-    private INotifyPropertyChanged _coreConfiguration;
 
     public string Name => "Collage";
 
@@ -72,8 +70,17 @@ public sealed class CollagePlugin : IGreenshotPlugin, IConfigurablePlugin
         services.AddService<IIconProvider>(new CollageIconProvider());
         services.AddSettingsView<ICollageConfiguration>(configuration => new CollageSettingsView(configuration));
         services.AddServices<IDestination>(() => IsEnabled ? new IDestination[] { new CollageDestination(this) } : Array.Empty<IDestination>());
-        // A double click on a .gscz or .gsct file opens it in the collage window
-        services.AddServices<IFileOpener>(() => IsEnabled ? new IFileOpener[] { new CollageFileOpener(this) } : Array.Empty<IFileOpener>());
+        // A double click on a .gscz or .gsct file opens it in the collage window. Also without beta: the installer registers the files
+        // for everyone, and such a file only exists when someone made a collage; the window shows that it is a beta feature.
+        services.AddService<IFileOpener>(new CollageFileOpener(this));
+        services.AddRecipeStepProvider(this);
+        // The tray menu entry and a hotkey are a built-in recipe (only for beta testers), listed and changed in Settings > Recipes
+        services.AddService<IBuiltInRecipeProvider>(new CollageRecipes());
+    }
+
+    public void RegisterSteps(IStepRegistry registry)
+    {
+        registry?.Register<CollageStep>(config => new CollageStep(config, this));
     }
 
     /// <summary>
@@ -81,55 +88,11 @@ public sealed class CollagePlugin : IGreenshotPlugin, IConfigurablePlugin
     /// </summary>
     public object CreateSettingsViewModel(IServiceProvider services) => _configuration;
 
-    public Task StartAsync(IServiceProvider services, CancellationToken cancellationToken)
-    {
-        _trayMenuEntry = new TrayMenuEntry(Texts.Get<ICollageLanguage>().Menu) { Visible = IsEnabled, Image = CollageIconProvider.Draw(32) };
-        _trayMenuEntry.Click += (s, e) => ShowWindow();
-        PluginUtils.AddToContextMenu(_trayMenuEntry);
-        Texts.Get<ICollageLanguage>().PropertyChanged += OnLanguageChanged;
-        // Switching "beta tester" on or off shows or hides the menu entry at once
-        _coreConfiguration = IniConfigRegistry.GetSection<ICoreConfiguration>() as INotifyPropertyChanged;
-        if (_coreConfiguration != null)
-        {
-            _coreConfiguration.PropertyChanged += OnCoreConfigurationChanged;
-        }
+    public Task StartAsync(IServiceProvider services, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        return Task.CompletedTask;
-    }
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        Texts.Get<ICollageLanguage>().PropertyChanged -= OnLanguageChanged;
-        if (_coreConfiguration != null)
-        {
-            _coreConfiguration.PropertyChanged -= OnCoreConfigurationChanged;
-        }
-
-        _trayMenuEntry?.Dispose();
-        _trayMenuEntry = null;
-        return Task.CompletedTask;
-    }
-
-    private void OnLanguageChanged(object sender, PropertyChangedEventArgs e)
-    {
-        if (_trayMenuEntry != null)
-        {
-            _trayMenuEntry.Text = Texts.Get<ICollageLanguage>().Menu;
-        }
-    }
-
-    private void OnCoreConfigurationChanged(object sender, PropertyChangedEventArgs e)
-    {
-        if (_trayMenuEntry != null && (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(ICoreConfiguration.IsBetaTester)))
-        {
-            _trayMenuEntry.Visible = IsEnabled;
-        }
-    }
-
-    /// <summary>
-    /// Show the collage window, there is only one
-    /// </summary>
-    internal void ShowWindow() => UiDispatcher.Current.RunOnUiAsync(() => EnsureWindow()).FireAndLog("Show the collage window", Log);
+    internal Task ShowWindowAsync(CancellationToken cancellationToken = default) => UiDispatcher.Current.RunOnUiAsync(() => EnsureWindow(), cancellationToken);
 
     /// <summary>
     /// Add images to the collage, the window opens when it isn't shown

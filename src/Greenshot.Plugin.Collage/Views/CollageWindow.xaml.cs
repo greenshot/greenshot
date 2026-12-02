@@ -83,6 +83,8 @@ public partial class CollageWindow : Window
     private Point _moveLast;
     // The user answered the question about the images which are only in the window, or saved them
     private bool _closeConfirmed;
+    // Closed: files which are still being read are left
+    private bool _closed;
 
     internal CollageWindow(CollageViewModel viewModel)
     {
@@ -108,6 +110,7 @@ public partial class CollageWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Closed += (s, e) =>
         {
+            _closed = true;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.Detach();
         };
@@ -1317,10 +1320,14 @@ public partial class CollageWindow : Window
 
         try
         {
-            for (int i = 0; i < paths.Count; i++)
+            for (int i = 0; i < paths.Count && !_closed; i++)
             {
                 _viewModel.SetLoading(i, paths.Count);
                 var (image, problem) = await LoadFileAsync(paths[i], i, paths.Count);
+                if (_closed)
+                {
+                    break;
+                }
                 _viewModel.PendingImages.Remove(pending[i]);
                 if (problem != null)
                 {

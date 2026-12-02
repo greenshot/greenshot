@@ -38,6 +38,11 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string Menu { get; }
 
     /// <summary>
+    /// Label of the hotkey in Settings > Recipes
+    /// </summary>
+    string Hotkey { get; }
+
+    /// <summary>
     /// Collage
     /// </summary>
     string Title { get; }
