@@ -123,6 +123,8 @@ public sealed class GreenBoardWindow : Window
     private readonly Rectangle _snapFrame = new Rectangle { IsHitTestVisible = false, Visibility = Visibility.Collapsed, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 } };
     // 0 the smallest part under the mouse, every level up the part around it (PageUp, PageDown)
     private int _snapLevel;
+    private bool _snapOn = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.Snapping ?? true;
+    private Button _snapButton;
     private Rect? _snapRect;
     private Rect? _snapAtDown;
     // The element spotlight (Shift+F): a rectangle around the part under the mouse instead of the circle
@@ -1111,7 +1113,7 @@ public sealed class GreenBoardWindow : Window
         }
         var brush = new SolidColorBrush(CurrentColor);
         _drawingTool = ShapeOfPen();
-        _snapAtDown = SnapsToElements(_drawingTool) ? _snapRect : null;
+        _snapAtDown = SnapsToElements(_drawingTool) && SnapAllowed ? _snapRect : null;
         switch (_drawingTool)
         {
             case Tool.Step:
@@ -1564,6 +1566,7 @@ public sealed class GreenBoardWindow : Window
         Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
         Add(Key.F, ModifierKeys.Shift, () => _texts.KeySpotlightElement, ToggleElementSpotlight);
         Add(Key.N, ModifierKeys.None, () => _texts.KeyStep, () => SelectTool(Tool.Step));
+        Add(Key.S, ModifierKeys.Shift, () => _texts.KeySnapping, ToggleSnapping);
         Add(Key.PageUp, ModifierKeys.None, () => _texts.KeySnapLarger, () => ChangeSnapLevel(1));
         Add(Key.PageDown, ModifierKeys.None, () => _texts.KeySnapSmaller, () => ChangeSnapLevel(-1));
         Add(Key.L, ModifierKeys.None, () => _texts.KeyFreeze, () => _ = ToggleFreezeAsync());
@@ -2113,7 +2116,7 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void UpdateSnap(Point point, bool snaps)
     {
-        _snapRect = snaps && !_pointer && !_onBreak ? ElementAt(point, _snapLevel) : null;
+        _snapRect = snaps && SnapAllowed && !_pointer && !_onBreak ? ElementAt(point, _snapLevel) : null;
         if (_snapRect is not { } rect)
         {
             HideSnap();
@@ -2126,6 +2129,27 @@ public sealed class GreenBoardWindow : Window
         // Thin also while zoomed
         _snapFrame.StrokeThickness = 1.5 / _zoom;
         _snapFrame.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Snapping is on, and Alt isn't held to draw without it this once
+    /// </summary>
+    private bool SnapAllowed => _snapOn && (Keyboard.Modifiers & ModifierKeys.Alt) == 0;
+
+    private void ToggleSnapping()
+    {
+        _snapOn = !_snapOn;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.Snapping = _snapOn;
+        }
+        if (!_snapOn)
+        {
+            HideSnap();
+        }
+        UpdateToolbar();
+        ShowHint(_snapOn ? _texts.SnappingOnHint : _texts.SnappingOffHint);
     }
 
     private void HideSnap()
@@ -2154,6 +2178,12 @@ public sealed class GreenBoardWindow : Window
         {
             rect = Rect.Inflate(rect, rect.Width * (Math.Sqrt(2) - 1) / 2, rect.Height * (Math.Sqrt(2) - 1) / 2);
         }
+        // Nothing outside the monitor: at its edge the shape loses the padding on that side (the stroke is drawn inside)
+        rect.Intersect(StageBounds());
+        if (rect.IsEmpty)
+        {
+            rect = part;
+        }
         Canvas.SetLeft(shape, rect.X);
         Canvas.SetTop(shape, rect.Y);
         shape.Width = rect.Width;
@@ -2169,19 +2199,36 @@ public sealed class GreenBoardWindow : Window
         {
             return end;
         }
+        // The tip goes to the side of the part nearest to the mouse, where the mouse is along that side
         var target = Rect.Inflate(part, 2, 2);
-        var center = new Point(target.X + target.Width / 2, target.Y + target.Height / 2);
-        var direction = start - center;
-        double t = Math.Min(
-            direction.X == 0 ? double.MaxValue : target.Width / 2 / Math.Abs(direction.X),
-            direction.Y == 0 ? double.MaxValue : target.Height / 2 / Math.Abs(direction.Y));
-        return t >= 1 ? end : center + direction * t;
+        double x = Math.Min(Math.Max(end.X, target.Left), target.Right);
+        double y = Math.Min(Math.Max(end.Y, target.Top), target.Bottom);
+        double left = end.X - target.Left, right = target.Right - end.X, top = end.Y - target.Top, bottom = target.Bottom - end.Y;
+        double nearest = Math.Min(Math.Min(left, right), Math.Min(top, bottom));
+        if (nearest == left)
+        {
+            x = target.Left;
+        }
+        else if (nearest == right)
+        {
+            x = target.Right;
+        }
+        else if (nearest == top)
+        {
+            y = target.Top;
+        }
+        else
+        {
+            y = target.Bottom;
+        }
+        return new Point(x, y);
     }
 
     /// <summary>
-    /// Numbered steps for a tutorial: the next number, at the top left corner of the part under the mouse or where it was clicked.
-    /// Undo takes the last number away again.
+    /// The monitor in ink coordinates
     /// </summary>
+    private Rect StageBounds() => new Rect(0, 0, _stage.ActualWidth, _stage.ActualHeight);
+
     private void PlaceStep(Rect? part, Point point)
     {
         int number = _drawn.Count(element => element is FrameworkElement { Tag: StepTag }) + 1;
@@ -2199,6 +2246,10 @@ public sealed class GreenBoardWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         });
         var center = part is { } found ? found.TopLeft : point;
+        // The whole step on the monitor, also at the corner of a part at its edge
+        var bounds = StageBounds();
+        center.X = Math.Max(bounds.Left + size / 2, Math.Min(center.X, bounds.Right - size / 2));
+        center.Y = Math.Max(bounds.Top + size / 2, Math.Min(center.Y, bounds.Bottom - size / 2));
         Canvas.SetLeft(step, center.X - size / 2);
         Canvas.SetTop(step, center.Y - size / 2);
         _ink.Children.Add(step);
@@ -2810,6 +2861,8 @@ public sealed class GreenBoardWindow : Window
         AddTool(Tool.Blur, "░", _texts.Blur);
         AddTool(Tool.Redact, "■", _texts.Redact);
         AddTool(Tool.Step, "①", _texts.Step);
+        _snapButton = ToolbarButton("⌖", _texts.Snapping, ToggleSnapping, drawsFirst: false);
+        panel.Children.Add(_snapButton);
         AddTool(Tool.Text, "T", _texts.Text);
         _emojiButton = ToolbarButton("☺", _texts.Emoji, OpenEmojiPicker);
         _toolButtons[Tool.Emoji] = _emojiButton;
@@ -2957,6 +3010,10 @@ public sealed class GreenBoardWindow : Window
         if (_spotlightButton != null)
         {
             _spotlightButton.Background = _spotlightOn || _spotElementOn ? selected : Brushes.Transparent;
+        }
+        if (_snapButton != null)
+        {
+            _snapButton.Background = _snapOn ? selected : Brushes.Transparent;
         }
         if (_clockButton != null)
         {

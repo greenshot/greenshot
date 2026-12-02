@@ -59,6 +59,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | Shift+F | element spotlight: everything darker except the button, field or text under the mouse, the circle where there is none |
 | N | numbered step: each click places the next number (1, 2, 3, ...), on a button or field at its corner |
 | Page up, Page down | snap to the larger or smaller part under the mouse (the window, a group, a button) |
+| Shift+S | snapping on or off (GreenBoard remembers it); hold Alt while drawing to draw without it once |
 | L | freeze: the monitor stands still, the drawings stay on it; L again for the live monitor (L as in the capture window) |
 | Ctrl+C, Ctrl+S | copy, save the monitor with the drawings (ZoomIt); Ctrl+S saves like Greenshot's file settings, without a dialog |
 | Ctrl+D | export: the monitor with the drawings in the destination window, to pick the editor, a file, an upload, ... The editor gets the drawings as elements |
@@ -98,8 +99,12 @@ GreenBoard knows the buttons, fields, lists and texts of the application under i
 Automation). The rectangle, ellipse, redact box and numbered step show a dashed green frame around the part under the mouse:
 
 - **A click without dragging** puts the rectangle, ellipse or redact box exactly around that part. Dragging draws as before.
+- **Shift+S (⌖ button)** turns snapping off and on again, GreenBoard remembers it. Hold **Alt** to draw one shape or arrow
+  without snapping.
+- Shapes and steps stay on the monitor: next to its edge a shape loses its margin on that side, a step moves inside.
 - **Page up / Page down** pick the larger part around it (a group, the window) or a smaller one again.
-- **Arrow:** when you end an arrow on a part, its tip stops at the edge of that part, so it doesn't cover it.
+- **Arrow:** when you end an arrow on a part, its tip goes to the side of that part nearest to the mouse, so it doesn't cover
+  it.
 - **Numbered step (N, ① button):** each click places the next number, on a part at its top left corner. Undo and clear remove
   them, the next one counts on from the ones still there.
 - **Element spotlight (Shift+F):** like the spotlight, but the clear part is the button, field or text under the mouse. Where

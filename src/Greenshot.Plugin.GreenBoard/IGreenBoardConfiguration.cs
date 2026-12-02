@@ -35,4 +35,8 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("True when the note that GreenBoard is a beta feature was shown, it shows only the first time")]
     [DefaultValue(false)]
     bool BetaNoticeShown { get; set; }
+
+    [Description("True when shapes, arrows and steps snap to the buttons and fields under the mouse (Shift+S)")]
+    [DefaultValue(true)]
+    bool Snapping { get; set; }
 }

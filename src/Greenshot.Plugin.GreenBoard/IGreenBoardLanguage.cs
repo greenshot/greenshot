@@ -204,6 +204,21 @@ namespace Greenshot.Plugin.GreenBoard
         string SpotlightElementHint { get; }
 
         /// <summary>
+        /// Snapping on or off (Shift+S), hold Alt to draw without it
+        /// </summary>
+        string Snapping { get; }
+
+        /// <summary>
+        /// Shown when snapping turns on
+        /// </summary>
+        string SnappingOnHint { get; }
+
+        /// <summary>
+        /// Shown when snapping turns off
+        /// </summary>
+        string SnappingOffHint { get; }
+
+        /// <summary>
         /// Spotlight on: Ctrl+mouse wheel sizes it, F turns it off
         /// </summary>
         string SpotlightHint { get; }
@@ -482,6 +497,11 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help: snap to the smaller element
         /// </summary>
         string KeySnapSmaller { get; }
+
+        /// <summary>
+        /// Key help: snapping on or off
+        /// </summary>
+        string KeySnapping { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
