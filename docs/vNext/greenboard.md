@@ -38,6 +38,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | R, G, B, Y, O, P | pen in red, green, blue, yellow, orange, pink (ZoomIt) |
 | Shift+R, G, B, Y, O, P | highlighter in that colour (ZoomIt) |
 | 1 to 8 | the colours, 7 black, 8 white |
+| 9 | your own colour, picked with the + after the colours |
 | Ctrl+P, Ctrl+I | pen, highlighter (PowerPoint) |
 | Hold Shift, Ctrl, Tab, Ctrl+Shift while drawing with the pen | line, rectangle, ellipse, arrow (ZoomIt); the shapes have their own buttons too |
 | T | text (ZoomIt) |
@@ -56,6 +57,10 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
 | Ctrl+L | laser pointer (PowerPoint): a red dot instead of the mouse cursor, also in the pointer mode |
 | F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
+| Shift+F | element spotlight: everything darker except the button, field or text under the mouse, the circle where there is none |
+| N | numbered step: each click places the next number (1, 2, 3, ...), on a button or field at its corner |
+| Page up, Page down | snap to the larger or smaller part under the mouse (the window, a group, a button) |
+| Shift+S | snapping on or off (GreenBoard remembers it); hold Alt while drawing to draw without it once |
 | L | freeze: the monitor stands still, the drawings stay on it; L again for the live monitor (L as in the capture window) |
 | Ctrl+C, Ctrl+S | copy, save the monitor with the drawings (ZoomIt); Ctrl+S saves like Greenshot's file settings, without a dialog |
 | Ctrl+D | export: the monitor with the drawings in the destination window, to pick the editor, a file, an upload, ... The editor gets the drawings as elements |
@@ -81,6 +86,29 @@ look at the real monitor, so put it on your own screen for that.
 When the bar is on another monitor, it stays visible in the pointer mode, and a click on a tool brings you back to drawing. On
 the same monitor it hides in the pointer mode, so it doesn't cover the application.
 
+A right click on the bar picks its layout, and GreenBoard remembers it:
+
+- **Row:** one long row, at the bottom of the monitor (it wraps on a narrow monitor).
+- **Column:** one column, for the side of a monitor.
+- **Block:** a compact block, e.g. on your own screen next to the presentation.
+
+The buttons are in groups, and a group stays together when the bar wraps:
+
+| Group | Buttons |
+|---|---|
+| Mode | pointer, select |
+| Draw | pen, highlighter, line, arrow, rectangle, ellipse, text, numbered step |
+| Cover | blur pen, redact box |
+| Insert | emoji, stamp, and what plugins offer (QR code) |
+| Colours | the eight colours, your own colour, + to pick it |
+| Options | snapping, hide the cursor, undo, clear |
+| Present | laser, spotlight, zoom, freeze, clock |
+| Background | whiteboard, blackboard, camera |
+| Out | export, next monitor, keys, close |
+
+**Your own colour:** the + after the colours opens the colour picker of the editor, with its pipette. The colour gets a dot
+of its own (key 9), and GreenBoard remembers it.
+
 ## Laser pointer and spotlight
 
 - **Laser pointer** (Ctrl+L, ● button): a glowing red dot replaces the mouse cursor, in drawing and in the pointer mode. In the
@@ -89,17 +117,52 @@ the same monitor it hides in the pointer mode, so it doesn't cover the applicati
 - **Spotlight** (F, ◎ button): everything gets darker except a circle around the mouse. It also works in the pointer mode.
   Ctrl+mouse wheel sizes the circle.
 
+## Snapping to buttons and fields
+
+GreenBoard knows the buttons, fields, lists and texts of the application under it, the same way a screen reader does (UI
+Automation). The rectangle, ellipse, redact box and numbered step show a dashed green frame around the part under the mouse:
+
+- **A click without dragging** puts the rectangle, ellipse or redact box exactly around that part. Dragging draws as before.
+- **Shift+S (⌖ button)** turns snapping off and on again, GreenBoard remembers it. Hold **Alt** to draw one shape or arrow
+  without snapping.
+- Shapes and steps stay on the monitor: next to its edge a shape loses its margin on that side, a step moves inside.
+- **Page up / Page down** pick the larger part around it (a group, the window) or a smaller one again.
+- **Arrow:** when you end an arrow on a part, its tip goes to the side of that part nearest to the mouse, so it doesn't cover
+  it.
+- **Numbered step (N, ① button):** each click places the next number, on a part at its top left corner. Undo and clear remove
+  them, the next one counts on from the ones still there.
+- **Element spotlight (Shift+F):** like the spotlight, but the clear part is the button, field or text under the mouse. Where
+  GreenBoard finds none, and while zoomed, it is the circle.
+
+**Drawings go along with their part:** a shape fitted around a part with a click, a numbered step on a part, and an arrow whose
+tip snapped to a part move with it when the content of the window scrolls or the window moves, also in the pointer mode while
+you scroll. While the part is scrolled out of view the drawing is hidden, and it comes back with the part. On the frozen
+monitor they stand still and catch up when it is live again. When the part is gone (the window closed or minimized) the drawing
+stays where it was last. Drawings you dragged yourself stay where you drew them.
+
+Following is for pointing, not for hiding. GreenBoard only learns where a part is from what the application reports (UI
+Automation), and that comes a moment after it moved: in browsers up to about a second, and some applications report nothing
+at all. A **redact box** goes along too, but while the page scrolls it lags behind and shows what it covers, also in a screen
+share. To keep something hidden, don't scroll, or use the frozen monitor (L).
+
+Applications which don't tell Windows about their parts (some games, remote desktops, pictures of a screen) only have the
+window to snap to. On the frozen monitor the parts are those of the live applications, so they fit as long as nothing moved.
+
 ## Whiteboard, blackboard, camera
 
 - **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
 - **V (▣ button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
   and format you used last for a capture from a camera or capture card. Right-click the button to pick another device.
 
-## Emoji and stamps
+## Emoji, stamps and QR codes
 
 - **. (☺ button):** pick an emoji in the editor's emoji picker. Each click places it, and its size follows the thickness.
 - **Ctrl+Shift+K (❖ button):** pick a stamp of the Stamps plugin (beta). *Edit stamps...* opens the stamps window to add, name
   and delete stamps, without the editor.
+- **▦ (QR / Barcode):** a QR code or barcode, from the Zxing plugin. Its window asks what to encode: a link or text (filled in
+  from the clipboard), Wi-Fi, a business card, an e-mail, an event and more. The code goes in the middle of the monitor, large
+  enough to scan from a screen share; the wheel sizes it, and it stays sharp at every size. Other plugins can offer more here
+  (see [insert-providers.md](insert-providers.md)).
 - After you place one, the select tool is on, so you can move it right away.
 
 ## Zoom
@@ -167,6 +230,10 @@ so Chromium based browsers keep playing video under it.
 
 The bar is a window of its own, made with `SeeThroughWindow.Apply(excludeFromCapture: true)`. In the pointer mode, the laser hides
 the cursor with the Magnification API (`MagShowSystemCursor`), and the cursor comes back when Greenshot exits.
+
+Snapping reads the UI Automation tree of the window under GreenBoard with Dapplo.Windows.Automation
+(`UiAutomationAreas.FindAreasAsync`) in the background and keeps it for 3 seconds (`ElementSnapper`). Snapped drawings follow
+their part with Dapplo's `UiAutomationTracker` (UIA events, polling and window move events on its own thread).
 
 The keys are registered in a `CaptureKeyRegistry` of Greenshot.Base, like the keys of the capture window, and F1 shows them
 with the same panel (`KeyHelpView`), so the help always says what the keys do.

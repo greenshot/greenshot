@@ -35,4 +35,37 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("True when the note that GreenBoard is a beta feature was shown, it shows only the first time")]
     [DefaultValue(false)]
     bool BetaNoticeShown { get; set; }
+
+    [Description("True when shapes, arrows and steps snap to the buttons and fields under the mouse (Shift+S)")]
+    [DefaultValue(true)]
+    bool Snapping { get; set; }
+
+    [Description("How the bar shows its buttons: Row, Column or Block (right click on the bar)")]
+    [DefaultValue(GreenBoardBarLayout.Row)]
+    GreenBoardBarLayout BarLayout { get; set; }
+
+    [Description("Your own colour of the bar (the + after the colours), e.g. #FF8800, empty for none")]
+    [DefaultValue("")]
+    string CustomColor { get; set; }
+}
+
+/// <summary>
+/// How the bar of GreenBoard shows its buttons
+/// </summary>
+public enum GreenBoardBarLayout
+{
+    /// <summary>
+    /// One long row, at the bottom of the monitor
+    /// </summary>
+    Row,
+
+    /// <summary>
+    /// One column, at the side of a monitor
+    /// </summary>
+    Column,
+
+    /// <summary>
+    /// A compact block, e.g. on your own monitor
+    /// </summary>
+    Block
 }

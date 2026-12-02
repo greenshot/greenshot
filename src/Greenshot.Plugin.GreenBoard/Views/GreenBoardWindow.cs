@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -36,6 +37,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Dapplo.Ini;
+using Dapplo.Windows.Automation;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
@@ -76,6 +78,7 @@ public sealed class GreenBoardWindow : Window
         Stamp,
         Blur,
         Redact,
+        Step,
         Select
     }
 
@@ -115,6 +118,33 @@ public sealed class GreenBoardWindow : Window
     private double _zoom = 1;
     private bool _zoomed;
     private bool _freezing;
+    // Snapping to the buttons, fields and parts of the applications below (UI Automation)
+    private readonly ElementSnapper _snapper;
+    private readonly Canvas _snapLayer = new Canvas { IsHitTestVisible = false };
+    private readonly Rectangle _snapFrame = new Rectangle { IsHitTestVisible = false, Visibility = Visibility.Collapsed, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 } };
+    // 0 the smallest part under the mouse, every level up the part around it (PageUp, PageDown)
+    private int _snapLevel;
+    private bool _snapOn = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.Snapping ?? true;
+    private Button _snapButton;
+    // The bar: its groups of buttons, laid out as a row, a column or a block
+    private readonly List<List<UIElement>> _barGroups = new List<List<UIElement>>();
+    private UIElement _grip;
+    private GreenBoardBarLayout _barLayout = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.BarLayout ?? GreenBoardBarLayout.Row;
+    private Button _whiteButton;
+    private Button _blackButton;
+    // Your own colour: after the palette (9), picked with the colour picker of the editor
+    private Color? _customColor = ParseColor(IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.CustomColor);
+    private Button _customColorButton;
+    private readonly IReadOnlyList<IInsertProvider> _insertProviders = SimpleServiceProvider.Current.GetAllInstances<IInsertProvider>().ToList();
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(GreenBoardWindow));
+    private Rect? _snapRect;
+    private Rect? _snapAtDown;
+    // Drawings snapped to a part follow it while it moves (the content scrolls, the window moves)
+    private readonly Dictionary<UIElement, Following> _followers = new Dictionary<UIElement, Following>();
+    // The element spotlight (Shift+F): a rectangle around the part under the mouse instead of the circle
+    private readonly Path _spotElement = new Path { Fill = new SolidColorBrush(Color.FromArgb(0xB4, 0, 0, 0)), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private bool _spotElementOn;
+    private DateTime _spotElementChecked;
     // The frozen picture blurred, for the blur pen; made once for each frozen picture
     private ImageSource _blurredFor;
     private ImageBrush _blurred;
@@ -325,6 +355,7 @@ public sealed class GreenBoardWindow : Window
             }
         };
         _spotlight = new Rectangle { Fill = _spotBrush, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        _snapper = new ElementSnapper(() => new WindowInteropHelper(this).Handle);
         _clock.HorizontalAlignment = HorizontalAlignment.Right;
         _clock.VerticalAlignment = VerticalAlignment.Top;
         _clock.Margin = new Thickness(0, 24, 24, 0);
@@ -363,9 +394,13 @@ public sealed class GreenBoardWindow : Window
         };
         _stage.Children.Add(_frozen);
         _stage.Children.Add(_ink);
+        _snapFrame.Stroke = new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43));
+        _snapLayer.Children.Add(_snapFrame);
+        _stage.Children.Add(_snapLayer);
         _stage.RenderTransform = _zoomTransform;
         _surface.Children.Add(_stage);
         _surface.Children.Add(_spotlight);
+        _surface.Children.Add(_spotElement);
         _surface.Children.Add(_pointerLayer);
         _clock.LayoutTransform = _clockScale;
         _breakCover.Child = _breakTitle;
@@ -380,7 +415,11 @@ public sealed class GreenBoardWindow : Window
         _surface.MouseMove += OnMouseMove;
         _surface.MouseLeftButtonUp += OnMouseUp;
         _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
-        _surface.MouseLeave += (_, _) => _tip.Visibility = Visibility.Collapsed;
+        _surface.MouseLeave += (_, _) =>
+        {
+            _tip.Visibility = Visibility.Collapsed;
+            HideSnap();
+        };
         PreviewKeyDown += OnKey;
         PreviewKeyUp += OnKeyUp;
         Loaded += (_, _) => ShowBar();
@@ -440,6 +479,11 @@ public sealed class GreenBoardWindow : Window
         base.OnClosed(e);
         CompositionTarget.Rendering -= FollowMouse;
         SystemCursor.Show();
+        foreach (var element in _followers.Keys.ToList())
+        {
+            StopFollowing(element);
+        }
+        _snapper.Dispose();
         _hintTimer.Stop();
         _clock.Stop();
         StopCard();
@@ -626,6 +670,27 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
+    /// After a change of the layout the bar has another size: all of it stays on the monitor it is on
+    /// </summary>
+    private void KeepBarOnItsMonitor()
+    {
+        var bar = BarBounds();
+        if (bar.IsEmpty)
+        {
+            return;
+        }
+        var corner = new NativePoint(bar.X, bar.Y);
+        var monitor = DisplayInfo.AllDisplayInfos.Select(display => display.Bounds).FirstOrDefault(bounds => Contains(bounds, corner));
+        if (monitor.IsEmpty)
+        {
+            return;
+        }
+        int x = Math.Max(monitor.X, Math.Min(bar.X, monitor.X + monitor.Width - bar.Width));
+        int y = Math.Max(monitor.Y, Math.Min(bar.Y, monitor.Y + monitor.Height - bar.Height));
+        MoveBarTo(new NativePoint(x, y));
+    }
+
+    /// <summary>
     /// The bar to the next monitor, e.g. the presenter's screen where the audience doesn't see it
     /// </summary>
     private void MoveBarToNextMonitor()
@@ -678,6 +743,8 @@ public sealed class GreenBoardWindow : Window
         Select(null);
         _pointer = pointer;
         _tip.Visibility = Visibility.Collapsed;
+        // The frame shows what a click would snap to, the clicks go to the application now
+        HideSnap();
         UpdateCursor();
         _seeThrough.TakesNoFocus = pointer;
         _seeThrough.IsClickThrough = pointer;
@@ -701,7 +768,7 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void UpdateFollowing()
     {
-        bool follow = _spotlightOn || _laserOn;
+        bool follow = _spotlightOn || _spotElementOn || _laserOn;
         if (follow == _following)
         {
             return;
@@ -747,6 +814,66 @@ public sealed class GreenBoardWindow : Window
             _spotBrush.Center = position;
             _spotBrush.GradientOrigin = position;
         }
+        if (_spotElementOn)
+        {
+            FollowElement(cursor);
+        }
+    }
+
+    /// <summary>
+    /// The element spotlight darkens everything but the button, field or text under the mouse, without it the circle
+    /// </summary>
+    private void FollowElement(NativePoint cursor)
+    {
+        // The UIA tree is read in the background, the hole is moved at most every 80 ms
+        var now = DateTime.UtcNow;
+        if (now - _spotElementChecked < TimeSpan.FromMilliseconds(80))
+        {
+            return;
+        }
+        _spotElementChecked = now;
+        // While zoomed the elements aren't where the applications are: the circle
+        var bounds = _zoom > 1 ? null : _snapper.BoundsAt(cursor, 0);
+        if (bounds is not { } element)
+        {
+            _spotElement.Visibility = Visibility.Collapsed;
+            _spotlight.Visibility = Visibility.Visible;
+            var position = PointFromScreen(new Point(cursor.X, cursor.Y));
+            _spotBrush.Center = position;
+            _spotBrush.GradientOrigin = position;
+            return;
+        }
+        var topLeft = _surface.PointFromScreen(new Point(element.Left, element.Top));
+        var bottomRight = _surface.PointFromScreen(new Point(element.Right, element.Bottom));
+        var hole = new Rect(topLeft, bottomRight);
+        hole.Inflate(8, 8);
+        var all = new Rect(0, 0, _surface.ActualWidth, _surface.ActualHeight);
+        _spotElement.Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(all), new RectangleGeometry(hole, 6, 6));
+        _spotElement.Visibility = Visibility.Visible;
+        _spotlight.Visibility = Visibility.Collapsed;
+    }
+
+    private void ToggleElementSpotlight()
+    {
+        _spotElementOn = !_spotElementOn;
+        if (_spotElementOn)
+        {
+            // One spotlight at a time: the element spotlight falls back to the circle where there is no element
+            _spotlightOn = false;
+            UpdateSpotlightSize();
+            _spotElementChecked = DateTime.MinValue;
+        }
+        else
+        {
+            _spotElement.Visibility = Visibility.Collapsed;
+            _spotlight.Visibility = Visibility.Collapsed;
+        }
+        UpdateFollowing();
+        UpdateToolbar();
+        if (_spotElementOn)
+        {
+            ShowHint(_texts.SpotlightElementHint);
+        }
     }
 
     private void ToggleLaser()
@@ -766,6 +893,11 @@ public sealed class GreenBoardWindow : Window
     private void ToggleSpotlight()
     {
         _spotlightOn = !_spotlightOn;
+        if (_spotElementOn)
+        {
+            _spotElementOn = false;
+            _spotElement.Visibility = Visibility.Collapsed;
+        }
         UpdateSpotlightSize();
         _spotlight.Visibility = _spotlightOn ? Visibility.Visible : Visibility.Collapsed;
         UpdateFollowing();
@@ -994,7 +1126,7 @@ public sealed class GreenBoardWindow : Window
         _hintTimer.Start();
     }
 
-    private Color CurrentColor => Palette[_colorIndex].Color;
+    private Color CurrentColor => _colorIndex < Palette.Length ? Palette[_colorIndex].Color : _customColor ?? Palette[0].Color;
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -1026,8 +1158,13 @@ public sealed class GreenBoardWindow : Window
         }
         var brush = new SolidColorBrush(CurrentColor);
         _drawingTool = ShapeOfPen();
+        _snapAtDown = SnapsToElements(_drawingTool) && SnapAllowed ? _snapRect : null;
         switch (_drawingTool)
         {
+            case Tool.Step:
+                PlaceStep(_snapAtDown, _start);
+                e.Handled = true;
+                return;
             case Tool.Blur:
                 var blurred = BlurredFrozen();
                 if (blurred == null)
@@ -1191,10 +1328,13 @@ public sealed class GreenBoardWindow : Window
         {
             // While drawing or moving the view stays, the strokes don't swim
             FollowZoom(e.GetPosition(_surface));
+            UpdateSnap(position, SnapsToElements(_tool));
             return;
         }
         if (_drawing != null)
         {
+            // The tip of an arrow snaps to the part it points at
+            UpdateSnap(position, _drawingTool == Tool.Arrow);
             UpdateDrawing(position);
         }
         else if (_moving && _selected != null)
@@ -1223,13 +1363,25 @@ public sealed class GreenBoardWindow : Window
         var end = e.GetPosition(_ink);
         UpdateDrawing(end);
         bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && _drawingTool != Tool.Blur && (end - _start).Length < 3;
-        if (tooSmall)
+        if (tooSmall && _snapAtDown is { } snapped && _drawing is Rectangle or Ellipse)
+        {
+            // A click without dragging: the shape around the part under the mouse
+            FitAround(_drawing, snapped);
+            _drawn.Add(_drawing);
+            Follow(_drawing, _start);
+        }
+        else if (tooSmall)
         {
             _ink.Children.Remove(_drawing);
         }
         else
         {
             _drawn.Add(_drawing);
+            // An arrow whose tip snapped to a part goes along with it
+            if (_drawingTool == Tool.Arrow && _snapRect is { } part && part.Contains(end) && !part.Contains(_start))
+            {
+                Follow(_drawing, end);
+            }
         }
         _drawing = null;
     }
@@ -1246,7 +1398,7 @@ public sealed class GreenBoardWindow : Window
                 line.Y2 = point.Y;
                 break;
             case Path path:
-                path.Data = ArrowGeometry(_start, point, _thickness);
+                path.Data = ArrowGeometry(_start, SnapArrowTip(_start, point), _thickness);
                 break;
             case Rectangle or Ellipse:
                 Canvas.SetLeft(_drawing, Math.Min(_start.X, point.X));
@@ -1433,6 +1585,7 @@ public sealed class GreenBoardWindow : Window
             // The number pad works the same (CaptureKeyRegistry)
             Add(Key.D1 + i, ModifierKeys.None, () => _texts.KeyColorNumber, () => SelectColor(index));
         }
+        Add(Key.D9, ModifierKeys.None, () => _texts.KeyCustomColor, () => SelectColor(Palette.Length));
         Add(Key.T, ModifierKeys.None, () => _texts.KeyText, () => SelectTool(Tool.Text));
         // X is ZoomIt's blur pen; Shift+X a solid box, which also covers the live monitor
         Add(Key.X, ModifierKeys.None, () => _texts.KeyBlur, () => SelectTool(Tool.Blur));
@@ -1463,6 +1616,11 @@ public sealed class GreenBoardWindow : Window
         Add(Key.H, ModifierKeys.Control, () => _texts.KeyCursor, ToggleCursor);
         Add(Key.L, ModifierKeys.Control, () => _texts.KeyLaser, ToggleLaser);
         Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
+        Add(Key.F, ModifierKeys.Shift, () => _texts.KeySpotlightElement, ToggleElementSpotlight);
+        Add(Key.N, ModifierKeys.None, () => _texts.KeyStep, () => SelectTool(Tool.Step));
+        Add(Key.S, ModifierKeys.Shift, () => _texts.KeySnapping, ToggleSnapping);
+        Add(Key.PageUp, ModifierKeys.None, () => _texts.KeySnapLarger, () => ChangeSnapLevel(1));
+        Add(Key.PageDown, ModifierKeys.None, () => _texts.KeySnapSmaller, () => ChangeSnapLevel(-1));
         Add(Key.L, ModifierKeys.None, () => _texts.KeyFreeze, () => _ = ToggleFreezeAsync());
         Add(Key.D1, ModifierKeys.Control, () => _texts.KeyZoom, () => _ = ToggleZoomAsync());
         Add(Key.C, ModifierKeys.Control, () => _texts.KeyCopy, () => _ = ExportAsync(nameof(WellKnownDestinations.Clipboard), false));
@@ -1622,6 +1780,11 @@ public sealed class GreenBoardWindow : Window
         EndZoom();
         _frozenOn = false;
         _frozenByKey = false;
+        // Back on the live monitor: the drawings go to where their parts are now
+        foreach (var following in _followers.Values)
+        {
+            following.Apply();
+        }
         _frozen.Visibility = Visibility.Collapsed;
         _frozen.Source = null;
         // The blur strokes keep their brush, the next freeze gets a new one
@@ -1812,6 +1975,7 @@ public sealed class GreenBoardWindow : Window
             // Never in the picture: the selection, the dot of the hidden cursor
             Hide(_selectionBox);
             Hide(_tip);
+            Hide(_snapLayer);
             // The background comes as a picture of its own (the camera is a picture of the graphics card, which isn't rendered here)
             Hide(_cardBackground);
             Hide(_board);
@@ -1937,6 +2101,7 @@ public sealed class GreenBoardWindow : Window
         }
         _board.Background = brush;
         _board.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        UpdateToolbar();
     }
 
     /// <summary>
@@ -1971,6 +2136,285 @@ public sealed class GreenBoardWindow : Window
         action?.Invoke();
     }
 
+    /// <summary>
+    /// The tools which snap to the parts of the applications below: a click without dragging fits them around the part
+    /// </summary>
+    /// <summary>
+    /// The drawing follows the part it was snapped to, at the point in ink coordinates, with the snap level of now
+    /// </summary>
+    private void Follow(UIElement element, Point point)
+    {
+        if (!_snapOn)
+        {
+            return;
+        }
+        IObservable<UiAutomationTrackedBounds> bounds;
+        NativeRect snapped;
+        try
+        {
+            bounds = _snapper.Follow(InkToScreen(point), _snapLevel, out snapped);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug("Can't follow the part", ex);
+            return;
+        }
+        if (bounds == null)
+        {
+            return;
+        }
+        var following = new Following(this, element, snapped);
+        _followers[element] = following;
+        // The values come on the tracker's thread
+        following.Subscription = bounds.Subscribe(
+            value => { _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() => following.Update(value))); },
+            ex => Log.Debug("Following a part ended", ex),
+            () => { _ = Dispatcher.BeginInvoke(new Action(() => StopFollowing(element))); });
+    }
+
+    private void StopFollowing(UIElement element)
+    {
+        if (element == null || !_followers.TryGetValue(element, out var following))
+        {
+            return;
+        }
+        _followers.Remove(element);
+        following.Subscription?.Dispose();
+        // It stays where it was last, visible
+        element.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// A drawing which follows a part: it moves by as much as the part moved since it was snapped to, and hides while the part is out of view
+    /// </summary>
+    private sealed class Following
+    {
+        private readonly GreenBoardWindow _window;
+        private readonly UIElement _element;
+        private readonly double _left;
+        private readonly double _top;
+        private readonly NativeRect _first;
+        private UiAutomationTrackedBounds? _latest;
+
+        public Following(GreenBoardWindow window, UIElement element, NativeRect snapped)
+        {
+            _window = window;
+            _first = snapped;
+            _element = element;
+            // A path (arrow) has its points in the geometry and no position of its own
+            _left = double.IsNaN(Canvas.GetLeft(element)) ? 0 : Canvas.GetLeft(element);
+            _top = double.IsNaN(Canvas.GetTop(element)) ? 0 : Canvas.GetTop(element);
+        }
+
+        public IDisposable Subscription { get; set; }
+
+        public void Update(UiAutomationTrackedBounds value)
+        {
+            if (!_window._followers.ContainsKey(_element))
+            {
+                return;
+            }
+            _latest = value;
+            Apply();
+        }
+
+        /// <summary>
+        /// The frozen picture stands still, the drawings with it: they move when the monitor is live again
+        /// </summary>
+        public void Apply()
+        {
+            if (_window._frozenOn || _latest is not { } latest)
+            {
+                return;
+            }
+            var dpi = VisualTreeHelper.GetDpi(_window);
+            Canvas.SetLeft(_element, _left + (latest.Bounds.X - _first.X) / dpi.DpiScaleX);
+            Canvas.SetTop(_element, _top + (latest.Bounds.Y - _first.Y) / dpi.DpiScaleY);
+            _element.Visibility = latest.IsVisible ? Visibility.Visible : Visibility.Hidden;
+        }
+    }
+
+    private static bool SnapsToElements(Tool tool) => tool is Tool.Rectangle or Tool.Ellipse or Tool.Redact or Tool.Step;
+
+    /// <summary>
+    /// A point of the drawings in the pixels of the screen (the drawings are in the units of the monitor, also while zoomed)
+    /// </summary>
+    private NativePoint InkToScreen(Point point)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new NativePoint((int)Math.Round(_monitorBounds.X + point.X * dpi.DpiScaleX), (int)Math.Round(_monitorBounds.Y + point.Y * dpi.DpiScaleY));
+    }
+
+    /// <summary>
+    /// A rectangle of the screen in the units of the drawings
+    /// </summary>
+    private Rect ScreenToInk(NativeRect bounds)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new Rect((bounds.X - _monitorBounds.X) / dpi.DpiScaleX, (bounds.Y - _monitorBounds.Y) / dpi.DpiScaleY,
+            bounds.Width / dpi.DpiScaleX, bounds.Height / dpi.DpiScaleY);
+    }
+
+    /// <summary>
+    /// The part of the application under the point, in the units of the drawings, null when UI Automation knows none (yet)
+    /// </summary>
+    private Rect? ElementAt(Point point, int level)
+    {
+        var bounds = _snapper.BoundsAt(InkToScreen(point), level);
+        return bounds is { } found ? ScreenToInk(found) : null;
+    }
+
+    /// <summary>
+    /// The faint frame around the part under the mouse, which a click takes
+    /// </summary>
+    private void UpdateSnap(Point point, bool snaps)
+    {
+        _snapRect = snaps && SnapAllowed && !_pointer && !_onBreak ? ElementAt(point, _snapLevel) : null;
+        if (_snapRect is not { } rect)
+        {
+            HideSnap();
+            return;
+        }
+        Canvas.SetLeft(_snapFrame, rect.X);
+        Canvas.SetTop(_snapFrame, rect.Y);
+        _snapFrame.Width = rect.Width;
+        _snapFrame.Height = rect.Height;
+        // Thin also while zoomed
+        _snapFrame.StrokeThickness = 1.5 / _zoom;
+        _snapFrame.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Snapping is on, and Alt isn't held to draw without it this once
+    /// </summary>
+    private bool SnapAllowed => _snapOn && (Keyboard.Modifiers & ModifierKeys.Alt) == 0;
+
+    private void ToggleSnapping()
+    {
+        _snapOn = !_snapOn;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.Snapping = _snapOn;
+        }
+        if (!_snapOn)
+        {
+            HideSnap();
+        }
+        UpdateToolbar();
+        ShowHint(_snapOn ? _texts.SnappingOnHint : _texts.SnappingOffHint);
+    }
+
+    private void HideSnap()
+    {
+        _snapRect = null;
+        _snapFrame.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// PageUp: the part around the one under the mouse, PageDown: back to the smaller one (like the capture window)
+    /// </summary>
+    private void ChangeSnapLevel(int change)
+    {
+        _snapLevel = Math.Max(0, _snapLevel + change);
+        UpdateSnap(Mouse.GetPosition(_ink), SnapsToElements(_tool));
+    }
+
+    /// <summary>
+    /// A rectangle a bit outside the part, an ellipse through the corners of that rectangle, so it encloses the part
+    /// </summary>
+    private void FitAround(Shape shape, Rect part)
+    {
+        double padding = shape.Fill != null ? 0 : Math.Max(3, _thickness);
+        var rect = Rect.Inflate(part, padding, padding);
+        if (shape is Ellipse)
+        {
+            rect = Rect.Inflate(rect, rect.Width * (Math.Sqrt(2) - 1) / 2, rect.Height * (Math.Sqrt(2) - 1) / 2);
+        }
+        // Nothing outside the monitor: at its edge the shape loses the padding on that side (the stroke is drawn inside)
+        rect.Intersect(StageBounds());
+        if (rect.IsEmpty)
+        {
+            rect = part;
+        }
+        Canvas.SetLeft(shape, rect.X);
+        Canvas.SetTop(shape, rect.Y);
+        shape.Width = rect.Width;
+        shape.Height = rect.Height;
+    }
+
+    /// <summary>
+    /// An arrow which ends on a part of an application: the tip stops at the edge of the part, on the line to its middle
+    /// </summary>
+    private Point SnapArrowTip(Point start, Point end)
+    {
+        if (_snapRect is not { } part || !part.Contains(end) || part.Contains(start))
+        {
+            return end;
+        }
+        // The tip goes to the side of the part nearest to the mouse, where the mouse is along that side
+        var target = Rect.Inflate(part, 2, 2);
+        double x = Math.Min(Math.Max(end.X, target.Left), target.Right);
+        double y = Math.Min(Math.Max(end.Y, target.Top), target.Bottom);
+        double left = end.X - target.Left, right = target.Right - end.X, top = end.Y - target.Top, bottom = target.Bottom - end.Y;
+        double nearest = Math.Min(Math.Min(left, right), Math.Min(top, bottom));
+        if (nearest == left)
+        {
+            x = target.Left;
+        }
+        else if (nearest == right)
+        {
+            x = target.Right;
+        }
+        else if (nearest == top)
+        {
+            y = target.Top;
+        }
+        else
+        {
+            y = target.Bottom;
+        }
+        return new Point(x, y);
+    }
+
+    /// <summary>
+    /// The monitor in ink coordinates
+    /// </summary>
+    private Rect StageBounds() => new Rect(0, 0, _stage.ActualWidth, _stage.ActualHeight);
+
+    private void PlaceStep(Rect? part, Point point)
+    {
+        int number = _drawn.Count(element => element is FrameworkElement { Tag: StepTag }) + 1;
+        double size = Math.Max(22, _thickness * 5);
+        var color = CurrentColor;
+        var step = new Grid { Width = size, Height = size, Tag = StepTag };
+        step.Children.Add(new Ellipse { Fill = new SolidColorBrush(color), Stroke = Brushes.White, StrokeThickness = Math.Max(1.5, size / 14) });
+        step.Children.Add(new TextBlock
+        {
+            Text = number.ToString(CultureInfo.CurrentCulture),
+            Foreground = color.R * 0.299 + color.G * 0.587 + color.B * 0.114 > 160 ? Brushes.Black : Brushes.White,
+            FontWeight = FontWeights.Bold,
+            FontSize = size * 0.55,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var center = part is { } found ? found.TopLeft : point;
+        // The whole step on the monitor, also at the corner of a part at its edge
+        var bounds = StageBounds();
+        center.X = Math.Max(bounds.Left + size / 2, Math.Min(center.X, bounds.Right - size / 2));
+        center.Y = Math.Max(bounds.Top + size / 2, Math.Min(center.Y, bounds.Bottom - size / 2));
+        Canvas.SetLeft(step, center.X - size / 2);
+        Canvas.SetTop(step, center.Y - size / 2);
+        _ink.Children.Add(step);
+        _drawn.Add(step);
+        if (part != null)
+        {
+            Follow(step, point);
+        }
+    }
+
+    private const string StepTag = "step";
+
     private void SelectTool(Tool tool)
     {
         CommitText();
@@ -1979,6 +2423,11 @@ public sealed class GreenBoardWindow : Window
             Select(null);
         }
         _tool = tool;
+        _snapLevel = 0;
+        if (!SnapsToElements(tool))
+        {
+            HideSnap();
+        }
         UpdateToolbar();
         if (tool == Tool.Blur && !_frozenOn)
         {
@@ -1995,7 +2444,7 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
-        if (_spotlightOn && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        if ((_spotlightOn || _spotElementOn) && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
         {
             _spotRadius = Math.Max(MinSpotRadius, Math.Min(MaxSpotRadius, _spotRadius * (step > 0 ? 1.15 : 1 / 1.15)));
             UpdateSpotlightSize();
@@ -2113,6 +2562,7 @@ public sealed class GreenBoardWindow : Window
         }
         _drawn.Remove(_selected);
         _ink.Children.Remove(_selected);
+        StopFollowing(_selected);
         Select(null);
     }
 
@@ -2484,7 +2934,7 @@ public sealed class GreenBoardWindow : Window
 
     private void SelectColor(int index)
     {
-        if (index < 0 || index >= Palette.Length)
+        if (index < 0 || index > Palette.Length || (index == Palette.Length && _customColor == null))
         {
             return;
         }
@@ -2512,6 +2962,7 @@ public sealed class GreenBoardWindow : Window
         var last = _drawn[_drawn.Count - 1];
         _drawn.RemoveAt(_drawn.Count - 1);
         _ink.Children.Remove(last);
+        StopFollowing(last);
         if (last == _selected)
         {
             Select(null);
@@ -2524,6 +2975,10 @@ public sealed class GreenBoardWindow : Window
         Select(null);
         _drawn.Clear();
         _ink.Children.Clear();
+        foreach (var element in _followers.Keys.ToList())
+        {
+            StopFollowing(element);
+        }
     }
 
     private void ToggleHelp()
@@ -2538,49 +2993,74 @@ public sealed class GreenBoardWindow : Window
 
     private Border CreateToolbar()
     {
-        // On a narrow monitor (or a high scaling) the buttons go on into a second row instead of being cut off
-        var panel = new WrapPanel { Orientation = Orientation.Horizontal };
-        _surface.SizeChanged += (_, _) => panel.MaxWidth = Math.Max(100, _surface.ActualWidth - 32);
-        // The grip: the bar is moved by dragging it anywhere outside its buttons
+        // The grip: the bar is moved by dragging it anywhere outside its buttons, a right click picks the layout
         var grip = new TextBlock
         {
             Text = "⠿",
-            ToolTip = _texts.MoveBar,
+            ToolTip = _texts.MoveBarLayout,
             FontSize = 18,
             Foreground = Brushes.Gray,
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
             Margin = new Thickness(4, 0, 4, 0),
             Cursor = Cursors.SizeAll
         };
-        AutomationProperties.SetName(grip, _texts.MoveBar);
-        panel.Children.Add(grip);
+        AutomationProperties.SetName(grip, _texts.MoveBarLayout);
+        _grip = grip;
+        List<UIElement> group = null;
+        void Group()
+        {
+            group = new List<UIElement>();
+            _barGroups.Add(group);
+        }
+        void AddButton(UIElement element) => group.Add(element);
         void AddTool(Tool tool, string symbol, string name)
         {
             var button = ToolbarButton(symbol, name, () => SelectTool(tool));
             _toolButtons[tool] = button;
-            panel.Children.Add(button);
+            AddButton(button);
         }
+
+        // Mode: the applications below or GreenBoard, and moving what is drawn
+        Group();
+        AddButton(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(!_pointer), drawsFirst: false));
+        AddTool(Tool.Select, "✥", _texts.Select);
+
+        // Draw
+        Group();
         AddTool(Tool.Pen, "✎", _texts.Pen);
         AddTool(Tool.Highlighter, "▒", _texts.Highlighter);
         AddTool(Tool.Line, "╱", _texts.Line);
         AddTool(Tool.Arrow, "➔", _texts.Arrow);
         AddTool(Tool.Rectangle, "▭", _texts.Rectangle);
         AddTool(Tool.Ellipse, "◯", _texts.Ellipse);
+        AddTool(Tool.Text, "T", _texts.Text);
+        AddTool(Tool.Step, "①", _texts.Step);
+
+        // Cover
+        Group();
         AddTool(Tool.Blur, "░", _texts.Blur);
         AddTool(Tool.Redact, "■", _texts.Redact);
-        AddTool(Tool.Text, "T", _texts.Text);
+
+        // Insert: emoji, stamps and what the plugins offer (e.g. a QR code)
+        Group();
         _emojiButton = ToolbarButton("☺", _texts.Emoji, OpenEmojiPicker);
         _toolButtons[Tool.Emoji] = _emojiButton;
-        panel.Children.Add(_emojiButton);
+        AddButton(_emojiButton);
         if (_stamps != null)
         {
             _stampButton = ToolbarButton("❖", _texts.Stamp, OpenStampPicker);
             _toolButtons[Tool.Stamp] = _stampButton;
-            panel.Children.Add(_stampButton);
+            AddButton(_stampButton);
         }
-        AddTool(Tool.Select, "✥", _texts.Select);
-        panel.Children.Add(Separator());
+        foreach (var provider in _insertProviders)
+        {
+            AddButton(ToolbarButton(provider.Symbol, provider.Name, () => _ = InsertAsync(provider)));
+        }
 
+        // Colours
+        Group();
         for (int i = 0; i < Palette.Length; i++)
         {
             int index = i;
@@ -2588,39 +3068,60 @@ public sealed class GreenBoardWindow : Window
             swatch.Width = 28;
             swatch.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
             _colorButtons.Add(swatch);
-            panel.Children.Add(swatch);
+            AddButton(swatch);
         }
-        panel.Children.Add(Separator());
+        _customColorButton = ToolbarButton(string.Empty, _texts.CustomColor, () => SelectColor(Palette.Length));
+        _customColorButton.Width = 28;
+        _colorButtons.Add(_customColorButton);
+        AddButton(_customColorButton);
+        UpdateCustomColorButton();
+        var pick = ToolbarButton("+", _texts.PickColor, PickCustomColor);
+        pick.Width = 28;
+        AddButton(pick);
 
-        panel.Children.Add(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(!_pointer), drawsFirst: false));
+        // Options and corrections
+        Group();
+        _snapButton = ToolbarButton("⊹", _texts.Snapping, ToggleSnapping, drawsFirst: false);
+        AddButton(_snapButton);
+        _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
+        AddButton(_cursorButton);
+        AddButton(ToolbarButton("↶", _texts.Undo, Undo));
+        AddButton(ToolbarButton("⌧", _texts.Clear, ClearAll));
+
+        // Present
+        Group();
+        _laserButton = ToolbarButton("●", _texts.Laser, ToggleLaser, drawsFirst: false);
+        AddButton(_laserButton);
+        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight, drawsFirst: false);
+        AddButton(_spotlightButton);
+        _zoomButton = ToolbarButton("⊕", _texts.Zoom, () => _ = ToggleZoomAsync());
+        AddButton(_zoomButton);
+        _freezeButton = ToolbarButton("❄", _texts.Freeze, () => _ = ToggleFreezeAsync());
+        AddButton(_freezeButton);
+        _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
+        AddButton(_clockButton);
+
+        // Background
+        Group();
+        _whiteButton = ToolbarButton("◻", _texts.Whiteboard, () => ToggleBoard(Brushes.White));
+        AddButton(_whiteButton);
+        _blackButton = ToolbarButton("◼", _texts.Blackboard, () => ToggleBoard(Brushes.Black));
+        AddButton(_blackButton);
         _cardButton = ToolbarButton("▣", _texts.CaptureCard, () => _ = ToggleCardAsync(null));
         // Right click: pick the camera or capture card
         _cardButton.ContextMenuOpening += OnCardMenuOpening;
         _cardButton.ContextMenu = new ContextMenu();
-        panel.Children.Add(_cardButton);
-        _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
-        panel.Children.Add(_cursorButton);
-        _laserButton = ToolbarButton("●", _texts.Laser, ToggleLaser, drawsFirst: false);
-        _laserButton.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x40, 0x40));
-        panel.Children.Add(_laserButton);
-        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight, drawsFirst: false);
-        panel.Children.Add(_spotlightButton);
-        _freezeButton = ToolbarButton("❄", _texts.Freeze, () => _ = ToggleFreezeAsync());
-        panel.Children.Add(_freezeButton);
-        _zoomButton = ToolbarButton("⊕", _texts.Zoom, () => _ = ToggleZoomAsync());
-        panel.Children.Add(_zoomButton);
-        panel.Children.Add(ToolbarButton("⇪", _texts.ExportDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
-        _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
-        panel.Children.Add(_clockButton);
-        panel.Children.Add(ToolbarButton("↶", _texts.Undo, Undo));
-        panel.Children.Add(ToolbarButton("⌧", _texts.Clear, ClearAll));
-        panel.Children.Add(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor, drawsFirst: false));
-        panel.Children.Add(ToolbarButton("?", _texts.Help, ToggleHelp));
-        panel.Children.Add(ToolbarButton("✕", _texts.Close, Close, drawsFirst: false));
+        AddButton(_cardButton);
+
+        // Out and away
+        Group();
+        AddButton(ToolbarButton("⇪", _texts.ExportDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
+        AddButton(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor, drawsFirst: false));
+        AddButton(ToolbarButton("?", _texts.Help, ToggleHelp));
+        AddButton(ToolbarButton("✕", _texts.Close, Close, drawsFirst: false));
 
         var toolbar = new Border
         {
-            Child = panel,
             Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x20, 0x20, 0x20)),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(4),
@@ -2640,7 +3141,215 @@ public sealed class GreenBoardWindow : Window
             }
             UpdateBarVisibility();
         };
+        toolbar.ContextMenu = CreateLayoutMenu();
+        _surface.SizeChanged += (_, _) => LimitBar(toolbar.Child as WrapPanel);
+        toolbar.Child = LayOutBar();
         return toolbar;
+    }
+
+    /// <summary>
+    /// The right click menu of the bar: its layouts
+    /// </summary>
+    private ContextMenu CreateLayoutMenu()
+    {
+        var menu = new ContextMenu();
+        foreach (var (layout, text) in new[] { (GreenBoardBarLayout.Row, _texts.BarRow), (GreenBoardBarLayout.Column, _texts.BarColumn), (GreenBoardBarLayout.Block, _texts.BarBlock) })
+        {
+            var item = new MenuItem { Header = text, IsCheckable = true };
+            item.Click += (_, _) => SetBarLayout(layout);
+            menu.Items.Add(item);
+        }
+        menu.Opened += (_, _) =>
+        {
+            foreach (var item in menu.Items.OfType<MenuItem>())
+            {
+                item.IsChecked = Equals(item.Header, _barLayout switch
+                {
+                    GreenBoardBarLayout.Column => _texts.BarColumn,
+                    GreenBoardBarLayout.Block => _texts.BarBlock,
+                    _ => _texts.BarRow
+                });
+            }
+        };
+        return menu;
+    }
+
+    private void SetBarLayout(GreenBoardBarLayout layout)
+    {
+        _barLayout = layout;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.BarLayout = layout;
+        }
+        _toolbar.Child = LayOutBar();
+        // The bar window sizes to its content, it stays where it is, on its monitor
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(KeepBarOnItsMonitor));
+    }
+
+    /// <summary>
+    /// The groups of buttons in the layout of the bar: a group isn't split when the bar wraps
+    /// </summary>
+    private WrapPanel LayOutBar()
+    {
+        bool column = _barLayout == GreenBoardBarLayout.Column;
+        bool block = _barLayout == GreenBoardBarLayout.Block;
+        var panel = new WrapPanel { Orientation = column ? Orientation.Vertical : Orientation.Horizontal };
+        Detach(_grip);
+        panel.Children.Add(_grip);
+        for (int i = 0; i < _barGroups.Count; i++)
+        {
+            var group = new StackPanel { Orientation = column ? Orientation.Vertical : Orientation.Horizontal };
+            if (block)
+            {
+                group.Margin = new Thickness(0, 1, 8, 1);
+            }
+            else
+            {
+                group.Children.Add(column
+                    ? new Border { Height = 1, Width = 26, Margin = new Thickness(5, 4, 5, 4), Background = Brushes.Gray }
+                    : Separator());
+            }
+            foreach (var element in _barGroups[i])
+            {
+                Detach(element);
+                group.Children.Add(element);
+            }
+            panel.Children.Add(group);
+        }
+        LimitBar(panel);
+        return panel;
+    }
+
+    /// <summary>
+    /// A row wraps at the width of the monitor, a column at its height, a block is about as wide as the drawing tools
+    /// </summary>
+    private void LimitBar(WrapPanel panel)
+    {
+        if (panel == null)
+        {
+            return;
+        }
+        double width = _surface.ActualWidth > 0 ? Math.Max(100, _surface.ActualWidth - 32) : double.PositiveInfinity;
+        double height = _surface.ActualHeight > 0 ? Math.Max(100, _surface.ActualHeight - 32) : double.PositiveInfinity;
+        panel.MaxWidth = _barLayout switch
+        {
+            GreenBoardBarLayout.Column => double.PositiveInfinity,
+            GreenBoardBarLayout.Block => Math.Min(width, 360),
+            _ => width
+        };
+        panel.MaxHeight = _barLayout == GreenBoardBarLayout.Column ? height : double.PositiveInfinity;
+    }
+
+    private static void Detach(UIElement element)
+    {
+        if (VisualTreeHelper.GetParent(element) is Panel parent)
+        {
+            parent.Children.Remove(element);
+        }
+    }
+
+    private static Color? ParseColor(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+        try
+        {
+            return ColorConverter.ConvertFromString(text) is Color color ? color : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    private void UpdateCustomColorButton()
+    {
+        if (_customColorButton == null)
+        {
+            return;
+        }
+        _customColorButton.Visibility = _customColor == null ? Visibility.Collapsed : Visibility.Visible;
+        if (_customColor is { } color)
+        {
+            _customColorButton.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
+        }
+    }
+
+    /// <summary>
+    /// Your own colour with the colour picker of the editor (with its pipette), remembered for the next time
+    /// </summary>
+    private void PickCustomColor()
+    {
+        var current = CurrentColor;
+        var picker = new Greenshot.Editor.Views.ColorPickerWindow
+        {
+            SelectedColor = System.Drawing.Color.FromArgb(current.A, current.R, current.G, current.B),
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        if (picker.ShowDialog() != true)
+        {
+            return;
+        }
+        var picked = picker.SelectedColor;
+        // A see-through colour would draw nothing
+        _customColor = Color.FromArgb(picked.A == 0 ? (byte)255 : picked.A, picked.R, picked.G, picked.B);
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.CustomColor = _customColor.Value.ToString(CultureInfo.InvariantCulture);
+        }
+        UpdateCustomColorButton();
+        SelectColor(Palette.Length);
+        Activate();
+    }
+
+    /// <summary>
+    /// What a plugin offers (e.g. a QR code): it asks in its own window, the result goes in the middle of the monitor, selected to move it
+    /// </summary>
+    private async Task InsertAsync(IInsertProvider provider)
+    {
+        CommitText();
+        InsertContent content;
+        try
+        {
+            content = await provider.CreateAsync(this);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Insert of {provider.Name} failed", ex);
+            return;
+        }
+        Activate();
+        if (content == null)
+        {
+            return;
+        }
+        // Large enough to scan a code from a screen share, the longer side follows the thickness
+        double longer = 160 + _thickness * 16;
+        double width = content.AspectRatio >= 1 ? longer : longer * content.AspectRatio;
+        double height = width / content.AspectRatio;
+        var picture = new Image
+        {
+            Width = width,
+            Height = height,
+            Stretch = Stretch.Uniform,
+            // The resolution follows the longer side in pixels
+            Tag = new Func<int, ImageSource>(pixels => content.Render(content.AspectRatio >= 1 ? pixels : Math.Max(1, (int)Math.Round(pixels * content.AspectRatio))))
+        };
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        UpdateResolution(picture);
+        AutomationProperties.SetName(picture, content.Name);
+        var bounds = StageBounds();
+        Canvas.SetLeft(picture, bounds.Width / 2 - width / 2);
+        Canvas.SetTop(picture, bounds.Height / 2 - height / 2);
+        _ink.Children.Add(picture);
+        _drawn.Add(picture);
+        SelectTool(Tool.Select);
+        Select(picture);
     }
 
     private static UIElement Separator() => new Border { Width = 1, Height = 26, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
@@ -2714,7 +3423,17 @@ public sealed class GreenBoardWindow : Window
         }
         if (_spotlightButton != null)
         {
-            _spotlightButton.Background = _spotlightOn ? selected : Brushes.Transparent;
+            _spotlightButton.Background = _spotlightOn || _spotElementOn ? selected : Brushes.Transparent;
+        }
+        if (_whiteButton != null)
+        {
+            bool board = _board.Visibility == Visibility.Visible;
+            _whiteButton.Background = board && ReferenceEquals(_board.Background, Brushes.White) ? selected : Brushes.Transparent;
+            _blackButton.Background = board && ReferenceEquals(_board.Background, Brushes.Black) ? selected : Brushes.Transparent;
+        }
+        if (_snapButton != null)
+        {
+            _snapButton.Background = _snapOn ? selected : Brushes.Transparent;
         }
         if (_clockButton != null)
         {
