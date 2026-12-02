@@ -72,6 +72,7 @@ public class ZxingPlugin : IGreenshotPlugin, IConfigurablePlugin, IRecipeStepPro
         services.AddServices<IEditorSection>(() => new IEditorSection[] { new BarcodeSection() });
         services.AddService<IFeatureHotspotTransformer>(_hotspotTransformer);
         services.AddService<IDestination>(new ZxingQrDestination());
+        services.AddService<IInsertProvider>(new ZxingInsertProvider());
         services.AddRecipeStepProvider(this);
         services.AddRecipeDrawableProvider(this);
         services.AddSettingsView<IZxingConfiguration>(config => new ZxingConfigurationView(config));
