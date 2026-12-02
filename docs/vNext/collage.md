@@ -325,7 +325,7 @@ closing.
 
 Opening a `.gscz` or `.gsct` from Explorer: the installer registers both types (component *Collage plug-in*) with
 `greenshot-proxy.exe --file`, like the other file types. The plugin registers an `IFileOpener` (Greenshot.Base.Interfaces) for the
-two file types (with their names in the language of Greenshot), only for beta testers; the `OPEN_FILE` command gives such a file to
+two file types (with their names in the language of Greenshot), for everyone (the window shows that the collage is experimental); the `OPEN_FILE` command gives such a file to
 it before the recipes of the "Open file" trigger see it, and *Open image from file* lists both types and gives a chosen one to it. The *Plugins* page of the settings shows `Views/CollageSettingsView` for the `[Collage]` section (`IConfigurablePlugin`).
 
 ### Next steps (not built yet)
