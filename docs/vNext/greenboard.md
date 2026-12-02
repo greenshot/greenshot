@@ -140,9 +140,10 @@ you scroll. While the part is scrolled out of view the drawing is hidden, and it
 monitor they stand still and catch up when it is live again. When the part is gone (the window closed or minimized) the drawing
 stays where it was last. Drawings you dragged yourself stay where you drew them.
 
-The position of a part comes a moment after it moved (in browsers up to about a second). A **redact box** goes along too, but
-while the page scrolls it lags behind and shows what it covers. To keep something hidden, don't scroll, or use the frozen
-monitor (L).
+Following is for pointing, not for hiding. GreenBoard only learns where a part is from what the application reports (UI
+Automation), and that comes a moment after it moved: in browsers up to about a second, and some applications report nothing
+at all. A **redact box** goes along too, but while the page scrolls it lags behind and shows what it covers, also in a screen
+share. To keep something hidden, don't scroll, or use the frozen monitor (L).
 
 Applications which don't tell Windows about their parts (some games, remote desktops, pictures of a screen) only have the
 window to snap to. On the frozen monitor the parts are those of the live applications, so they fit as long as nothing moved.
