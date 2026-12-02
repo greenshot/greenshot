@@ -172,13 +172,16 @@ public sealed class GreenBoardWindow : Window
 
     // The emoji tool: the emoji which a click places, picked in the emoji picker of the editor (colour emoji with Twemoji)
     private const int EmojiRenderSize = 256;
-    private static readonly Dictionary<string, ImageSource> EmojiImages = new Dictionary<string, ImageSource>();
+    // For this window only: the sizes grow with the zoom, up to 4096 pixels (64 MB) each
+    private readonly Dictionary<string, ImageSource> _emojiImages = new Dictionary<string, ImageSource>();
     private string _emoji = EmojiRenderer.EmojiButtonEmoji;
     private Button _emojiButton;
     private Popup _emojiPopup;
 
     // The stamp tool: the stamps of the Stamps plugin, when it is there
     private const int StampImageSize = 512;
+    // The buttons of the stamp picker are 56 pixels, sharp up to 200 percent DPI
+    private const int StampPickerImageSize = 128;
     private readonly IStampProvider _stamps = SimpleServiceProvider.Current.GetAllInstances<IStampProvider>().FirstOrDefault();
     private readonly Dictionary<string, ImageSource> _stampImages = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
     private string _stampKey;
@@ -249,6 +252,8 @@ public sealed class GreenBoardWindow : Window
 
     // The bar is a window of its own: it can be on another monitor (the presenter's screen) and it is in no capture or screen share
     private Window _barWindow;
+    // Where the bar is now (pixels), kept when it moves or changes its size: the mouse is checked against it every frame
+    private NativeRect _barRect = NativeRect.Empty;
     private SeeThroughWindow _barSeeThrough;
     // Where the bar was (top left in pixels), also for the next time GreenBoard opens
     private static NativePoint? _barLocation;
@@ -618,6 +623,8 @@ public sealed class GreenBoardWindow : Window
         // A click on the bar makes it the active window, the keys still do the same
         _barWindow.PreviewKeyDown += OnKey;
         _barWindow.PreviewKeyUp += OnKeyUp;
+        _barWindow.LocationChanged += (_, _) => _barRect = BarBounds();
+        _barWindow.SizeChanged += (_, _) => _barRect = BarBounds();
         _barWindow.Closed += (_, _) => _barSeeThrough?.Dispose();
         _barWindow.Show();
     }
@@ -758,6 +765,8 @@ public sealed class GreenBoardWindow : Window
         }
         else
         {
+            // The applications got clicks meanwhile: their elements are read again
+            _snapper.Forget();
             Activate();
             ShowHint(_texts.DrawHint);
         }
@@ -789,7 +798,7 @@ public sealed class GreenBoardWindow : Window
         var cursor = User32Api.GetCursorLocation();
         bool onMonitor = _monitorBounds.Contains(cursor) && PresentationSource.FromVisual(this) != null;
         // The laser replaces the cursor: over the applications below (pointer mode) only Windows can hide it, on the bar it shows
-        bool overBar = _barWindow?.IsVisible == true && Contains(BarBounds(), cursor);
+        bool overBar = _barWindow?.IsVisible == true && Contains(_barRect, cursor);
         if (_laserOn && _pointer && onMonitor && !overBar)
         {
             SystemCursor.Hide();
@@ -1956,9 +1965,9 @@ public sealed class GreenBoardWindow : Window
 
     /// <summary>
     /// GreenBoard as it is shown, in the pixels of the monitor; <paramref name="without"/> is left out, <paramref name="only"/> alone
-    /// (with nothing else) when it is set
+    /// (with nothing else) when it is set. <paramref name="area"/>: only that part (pixels of the monitor), e.g. one drawing.
     /// </summary>
-    private RenderTargetBitmap RenderSurface(int width, int height, DpiScale dpi, UIElement without, UIElement only)
+    private RenderTargetBitmap RenderSurface(int width, int height, DpiScale dpi, UIElement without, UIElement only, Int32Rect? area = null)
     {
         var hidden = new List<(UIElement Element, Visibility Visibility)>();
         void Hide(UIElement element)
@@ -1998,10 +2007,30 @@ public sealed class GreenBoardWindow : Window
                 }
             }
             _surface.UpdateLayout();
-            var bitmap = new RenderTargetBitmap(width, height, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
-            bitmap.Render(_surface);
-            bitmap.Freeze();
-            return bitmap;
+            if (area is not { } part)
+            {
+                var bitmap = new RenderTargetBitmap(width, height, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+                bitmap.Render(_surface);
+                bitmap.Freeze();
+                return bitmap;
+            }
+            // Only the part: the surface through a brush whose view box is that part, not the whole monitor for every drawing
+            var size = new Size(part.Width / dpi.DpiScaleX, part.Height / dpi.DpiScaleY);
+            var brush = new VisualBrush(_surface)
+            {
+                Stretch = Stretch.Fill,
+                ViewboxUnits = BrushMappingMode.Absolute,
+                Viewbox = new Rect(part.X / dpi.DpiScaleX, part.Y / dpi.DpiScaleY, size.Width, size.Height)
+            };
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen())
+            {
+                context.DrawRectangle(brush, null, new Rect(size));
+            }
+            var partBitmap = new RenderTargetBitmap(part.Width, part.Height, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+            partBitmap.Render(visual);
+            partBitmap.Freeze();
+            return partBitmap;
         }
         finally
         {
@@ -2035,12 +2064,10 @@ public sealed class GreenBoardWindow : Window
         {
             return null;
         }
-        var all = RenderSurface(width, height, dpi, null, element);
-        var cropped = new CroppedBitmap(all, pixels);
-        cropped.Freeze();
+        var rendered = RenderSurface(width, height, dpi, null, element, pixels);
         x = pixels.X;
         y = pixels.Y;
-        return ToGdiBitmap(cropped);
+        return ToGdiBitmap(rendered);
     }
 
     /// <summary>
@@ -2779,7 +2806,7 @@ public sealed class GreenBoardWindow : Window
                     Background = Brushes.Transparent,
                     BorderThickness = new Thickness(0),
                     ToolTip = stamp.Name,
-                    Content = new Image { Source = StampImage(stamp.Key), Stretch = Stretch.Uniform }
+                    Content = new Image { Source = StampImage(stamp.Key, StampPickerImageSize), Stretch = Stretch.Uniform }
                 };
                 AutomationProperties.SetName(button, stamp.Name);
                 string key = stamp.Key;
@@ -2824,13 +2851,13 @@ public sealed class GreenBoardWindow : Window
         return image;
     }
 
-    private static ImageSource EmojiImage(string emoji, int size = EmojiRenderSize)
+    private ImageSource EmojiImage(string emoji, int size = EmojiRenderSize)
     {
         string cacheKey = emoji + "|" + size;
-        if (!EmojiImages.TryGetValue(cacheKey, out var source))
+        if (!_emojiImages.TryGetValue(cacheKey, out var source))
         {
             source = EmojiRenderer.GetBitmapSource(emoji, size);
-            EmojiImages[cacheKey] = source;
+            _emojiImages[cacheKey] = source;
         }
         return source;
     }

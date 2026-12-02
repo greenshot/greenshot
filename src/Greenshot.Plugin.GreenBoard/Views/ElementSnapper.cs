@@ -23,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Windows.Automation;
@@ -48,6 +49,8 @@ internal sealed class ElementSnapper : IDisposable
     // Deeper than the capture window, the snapping wants the small parts
     private const int MaximumAreaDepth = 12;
     private static readonly TimeSpan MaximumAge = TimeSpan.FromSeconds(3);
+    // The windows below GreenBoard are listed again after this: a lookup on every mouse move only checks their bounds
+    private static readonly TimeSpan WindowsMaximumAge = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(16);
     private static readonly TimeSpan FollowIdleInterval = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan FollowIdleDelay = TimeSpan.FromSeconds(10);
@@ -56,6 +59,8 @@ internal sealed class ElementSnapper : IDisposable
     private readonly Dictionary<IntPtr, (UiAutomationArea Root, Stopwatch Age)> _trees = new();
     private readonly CancellationTokenSource _cancellation = new();
     private IntPtr _reading;
+    private List<(IntPtr Handle, NativeRect Bounds)> _windowsBelow;
+    private readonly Stopwatch _windowsBelowAge = new();
     // Follows the parts drawings were snapped to, made with the first one
     private UiAutomationTracker _tracker;
 
@@ -69,9 +74,10 @@ internal sealed class ElementSnapper : IDisposable
     /// The areas at the point, the deepest first, the window itself last; empty while nothing is read yet
     /// </summary>
     /// <param name="screenPoint">in pixels of the screen</param>
-    public IReadOnlyList<UiAutomationArea> AreasAt(NativePoint screenPoint)
+    public IReadOnlyList<UiAutomationArea> AreasAt(NativePoint screenPoint) => AreasAt(WindowBelowAt(screenPoint), screenPoint);
+
+    private IReadOnlyList<UiAutomationArea> AreasAt(IntPtr window, NativePoint screenPoint)
     {
-        var window = WindowBelowAt(screenPoint);
         if (window == IntPtr.Zero)
         {
             return Array.Empty<UiAutomationArea>();
@@ -113,7 +119,7 @@ internal sealed class ElementSnapper : IDisposable
     private UiAutomationArea AreaAt(NativePoint screenPoint, int level, out IntPtr window)
     {
         window = WindowBelowAt(screenPoint);
-        var areas = AreasAt(screenPoint);
+        var areas = AreasAt(window, screenPoint);
         // The last one is the window, a shape around the whole window isn't what snapping is for
         var candidates = new List<UiAutomationArea>();
         for (int i = 0; i < areas.Count - 1; i++)
@@ -134,7 +140,11 @@ internal sealed class ElementSnapper : IDisposable
     /// <summary>
     /// Read again from now on, e.g. after the mode changed and the applications got clicks
     /// </summary>
-    public void Forget() => _trees.Clear();
+    public void Forget()
+    {
+        _trees.Clear();
+        _windowsBelow = null;
+    }
 
     private async Task ReadAsync(IntPtr window)
     {
@@ -146,6 +156,7 @@ internal sealed class ElementSnapper : IDisposable
         try
         {
             var root = await UiAutomationAreas.FindAreasAsync(window, MaximumAreaDepth, MinimumAreaSize, cancellationToken: _cancellation.Token);
+            RemoveOldTrees();
             _trees[window] = (root, Stopwatch.StartNew());
         }
         catch (OperationCanceledException)
@@ -165,14 +176,46 @@ internal sealed class ElementSnapper : IDisposable
     }
 
     /// <summary>
+    /// The trees which would be read again anyway go, also those of windows which are closed now
+    /// </summary>
+    private void RemoveOldTrees()
+    {
+        foreach (var old in _trees.Where(tree => tree.Value.Age.Elapsed > MaximumAge).Select(tree => tree.Key).ToList())
+        {
+            _trees.Remove(old);
+        }
+    }
+
+    /// <summary>
     /// The first visible top level window below GreenBoard which covers the point: the application the user sees there
     /// </summary>
     private IntPtr WindowBelowAt(NativePoint screenPoint)
     {
+        if (_windowsBelow == null || _windowsBelowAge.Elapsed > WindowsMaximumAge)
+        {
+            _windowsBelow = ReadWindowsBelow();
+            _windowsBelowAge.Restart();
+        }
+        foreach (var (handle, bounds) in _windowsBelow)
+        {
+            if (bounds.Contains(screenPoint))
+            {
+                return handle;
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// The visible top level windows below GreenBoard, from the top down
+    /// </summary>
+    private List<(IntPtr Handle, NativeRect Bounds)> ReadWindowsBelow()
+    {
+        var windows = new List<(IntPtr Handle, NativeRect Bounds)>();
         var own = _ownWindow();
         if (own == IntPtr.Zero)
         {
-            return IntPtr.Zero;
+            return windows;
         }
         for (var handle = User32Api.GetWindow(own, GetWindowCommands.GW_HWNDNEXT); handle != IntPtr.Zero;
              handle = User32Api.GetWindow(handle, GetWindowCommands.GW_HWNDNEXT))
@@ -192,12 +235,9 @@ internal sealed class ElementSnapper : IDisposable
             {
                 continue;
             }
-            if (info.Bounds.Contains(screenPoint))
-            {
-                return handle;
-            }
+            windows.Add((handle, info.Bounds));
         }
-        return IntPtr.Zero;
+        return windows;
     }
 
     public void Dispose()
