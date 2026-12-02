@@ -86,6 +86,46 @@ namespace Greenshot.Plugin.GreenBoard
         string Color { get; }
 
         /// <summary>
+        /// red, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorRed { get; }
+
+        /// <summary>
+        /// green, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorGreen { get; }
+
+        /// <summary>
+        /// blue, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorBlue { get; }
+
+        /// <summary>
+        /// yellow, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorYellow { get; }
+
+        /// <summary>
+        /// orange, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorOrange { get; }
+
+        /// <summary>
+        /// pink, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorPink { get; }
+
+        /// <summary>
+        /// black, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorBlack { get; }
+
+        /// <summary>
+        /// white, the name of a colour of the bar (in the place of {0} of Color)
+        /// </summary>
+        string ColorWhite { get; }
+
+        /// <summary>
         /// Pointer: the clicks go to the applications below (Space)
         /// </summary>
         string Pointer { get; }

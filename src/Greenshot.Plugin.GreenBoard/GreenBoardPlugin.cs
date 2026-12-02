@@ -22,8 +22,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Dapplo.Ini;
-using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Recipes;
@@ -41,11 +39,6 @@ namespace Greenshot.Plugin.GreenBoard;
 public sealed class GreenBoardPlugin : IGreenshotPlugin, IRecipeStepProvider
 {
     public string Name => "GreenBoard";
-
-    /// <summary>
-    /// The feature is for beta testers only
-    /// </summary>
-    internal static bool IsEnabled => IniConfigRegistry.GetSection<ICoreConfiguration>()?.IsBetaTester == true;
 
     public ValueTask DisposeAsync() => default;
 
