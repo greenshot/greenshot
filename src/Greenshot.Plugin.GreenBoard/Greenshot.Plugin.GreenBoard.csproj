@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Only Greenshot.Base: the overlay uses its live capture parts, see docs/vNext/greenboard.md -->
+    <!-- Greenshot.Base for the live capture parts (see docs/vNext/greenboard.md), Greenshot.Editor for its colour picker, emoji picker and emoji pictures -->
     <ProjectReference Include="..\Greenshot.Base\Greenshot.Base.csproj" />
     <ProjectReference Include="..\Greenshot.Editor\Greenshot.Editor.csproj" />
   </ItemGroup>

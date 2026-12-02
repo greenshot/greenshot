@@ -110,6 +110,12 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Recipes can capture from a camera too, also without the window
 - Recipes can record a camera or capture card as video with its sound, and a screen recording can take the sound of a capture card
 
+**GreenBoard** (beta, experimental)
+- Draw on the live screen and point at things while you present: pen, highlighter, shapes, arrows, text, numbered steps, emoji and stamps, with the keys of ZoomIt and PowerPoint
+- Laser pointer, spotlight, zoom, freeze, whiteboard or blackboard, a clock and break timer, a camera as the background
+- Shapes and arrows snap to the buttons and fields below and follow them when they move
+- The bar can go to another screen and is never in a screen share; copy, save or send what the audience sees
+
 **Collage** (beta, experimental)
 - Put several captures, photos or camera pictures together into one image: pick a layout or let Greenshot arrange them, drag the images into place, zoom and move each one
 - Captions, a title, step numbers, shadows, rounded corners, a free layout with tilted images, or images arranged in a shape like a heart

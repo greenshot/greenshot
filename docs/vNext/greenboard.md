@@ -123,7 +123,7 @@ GreenBoard knows the buttons, fields, lists and texts of the application under i
 Automation). The rectangle, ellipse, redact box and numbered step show a dashed green frame around the part under the mouse:
 
 - **A click without dragging** puts the rectangle, ellipse or redact box exactly around that part. Dragging draws as before.
-- **Shift+S (⌖ button)** turns snapping off and on again, GreenBoard remembers it. Hold **Alt** to draw one shape or arrow
+- **Shift+S (⊹ button)** turns snapping off and on again, GreenBoard remembers it. Hold **Alt** to draw one shape or arrow
   without snapping.
 - Shapes and steps stay on the monitor: next to its edge a shape loses its margin on that side, a step moves inside.
 - **Page up / Page down** pick the larger part around it (a group, the window) or a smaller one again.
@@ -192,7 +192,8 @@ video can be black in it, as in a screenshot.
   With the camera or capture card as the background, its picture stands still; zoom, blur pen and export use it too. L, Esc
   (after the selection and the zoom) or the pointer mode bring the live monitor back.
 - **Ctrl+C / Ctrl+S:** copy or save what the audience sees, the monitor (frozen or live) with the drawings, as in ZoomIt. Ctrl+S
-  uses Greenshot's file settings (folder, file name, format) and asks nothing.
+  uses Greenshot's file settings (folder, file name, format) and asks nothing. The laser pointer and the spotlight are left out:
+  they are for pointing while you present.
 - **Ctrl+D (⇪ button):** the same picture in the destination window, where you pick where it goes, as for every capture. The
   drawings come along as elements of their own, so in the editor you can still move, change or delete them. GreenBoard switches
   to the pointer, so the window and the editor get the clicks, and the drawings stay.

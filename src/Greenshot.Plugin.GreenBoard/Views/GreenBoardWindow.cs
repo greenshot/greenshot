@@ -83,16 +83,16 @@ public sealed class GreenBoardWindow : Window
     }
 
     // The letters are the pen colours of ZoomIt, Shift with a letter is the highlighter in that colour (like ZoomIt)
-    private static readonly (string Name, Color Color, Key Letter)[] Palette =
+    private static readonly (Func<IGreenBoardLanguage, string> Name, Color Color, Key Letter)[] Palette =
     {
-        ("red", Color.FromRgb(0xE5, 0x1C, 0x23), Key.R),
-        ("green", Color.FromRgb(0x2E, 0xB8, 0x4B), Key.G),
-        ("blue", Color.FromRgb(0x1E, 0x6F, 0xE6), Key.B),
-        ("yellow", Color.FromRgb(0xFF, 0xD6, 0x00), Key.Y),
-        ("orange", Color.FromRgb(0xFF, 0x8A, 0x00), Key.O),
-        ("pink", Color.FromRgb(0xFF, 0x4F, 0xB4), Key.P),
-        ("black", Colors.Black, Key.None),
-        ("white", Colors.White, Key.None)
+        (texts => texts.ColorRed, Color.FromRgb(0xE5, 0x1C, 0x23), Key.R),
+        (texts => texts.ColorGreen, Color.FromRgb(0x2E, 0xB8, 0x4B), Key.G),
+        (texts => texts.ColorBlue, Color.FromRgb(0x1E, 0x6F, 0xE6), Key.B),
+        (texts => texts.ColorYellow, Color.FromRgb(0xFF, 0xD6, 0x00), Key.Y),
+        (texts => texts.ColorOrange, Color.FromRgb(0xFF, 0x8A, 0x00), Key.O),
+        (texts => texts.ColorPink, Color.FromRgb(0xFF, 0x4F, 0xB4), Key.P),
+        (texts => texts.ColorBlack, Colors.Black, Key.None),
+        (texts => texts.ColorWhite, Colors.White, Key.None)
     };
 
     private const double MinThickness = 1;
@@ -111,7 +111,6 @@ public sealed class GreenBoardWindow : Window
     // The frozen zoom (Ctrl+1, like ZoomIt): a capture of the monitor under the drawings, both enlarged together, so the drawings
     // stay on what they mark. The view follows the mouse, the point under the mouse is where it is on the monitor.
     private const double MaxZoom = 8;
-    // The designation of the editor destination (as the collage uses it)
     private readonly Grid _stage = new Grid();
     private readonly Image _frozen = new Image { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly MatrixTransform _zoomTransform = new MatrixTransform();
@@ -940,9 +939,6 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// The clock and timer settings above their button
-    /// </summary>
-    /// <summary>
     /// The break: the monitor covered and the clock three times as large in the middle, Esc ends it. Without: the clock in its corner.
     /// </summary>
     private void SetBreak(bool onBreak)
@@ -980,6 +976,9 @@ public sealed class GreenBoardWindow : Window
         UpdateToolbar();
     }
 
+    /// <summary>
+    /// The clock and timer settings above their button
+    /// </summary>
     private void OpenClockSettings()
     {
         CommitText();
@@ -1981,10 +1980,14 @@ public sealed class GreenBoardWindow : Window
         try
         {
             Hide(without);
-            // Never in the picture: the selection, the dot of the hidden cursor
+            // Never in the picture: the selection, the dot of the hidden cursor, the laser pointer
             Hide(_selectionBox);
             Hide(_tip);
+            Hide(_laser);
             Hide(_snapLayer);
+            // The spotlight is for the audience while presenting, not for the picture
+            Hide(_spotlight);
+            Hide(_spotElement);
             // The background comes as a picture of its own (the camera is a picture of the graphics card, which isn't rendered here)
             Hide(_cardBackground);
             Hide(_board);
@@ -2164,9 +2167,6 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// The tools which snap to the parts of the applications below: a click without dragging fits them around the part
-    /// </summary>
-    /// <summary>
     /// The drawing follows the part it was snapped to, at the point in ink coordinates, with the snap level of now
     /// </summary>
     private void Follow(UIElement element, Point point)
@@ -2261,6 +2261,9 @@ public sealed class GreenBoardWindow : Window
         }
     }
 
+    /// <summary>
+    /// The tools which snap to the parts of the applications below: a click without dragging fits them around the part
+    /// </summary>
     private static bool SnapsToElements(Tool tool) => tool is Tool.Rectangle or Tool.Ellipse or Tool.Redact or Tool.Step;
 
     /// <summary>
@@ -2411,7 +2414,9 @@ public sealed class GreenBoardWindow : Window
 
     private void PlaceStep(Rect? part, Point point)
     {
-        int number = _drawn.Count(element => element is FrameworkElement { Tag: StepTag }) + 1;
+        // After the highest step: deleting a step in the middle doesn't make two steps with the same number
+        int number = _drawn.OfType<Grid>().Where(grid => StepTag.Equals(grid.Tag)).Select(grid => grid.Children.OfType<TextBlock>().FirstOrDefault())
+            .Select(text => int.TryParse(text?.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max() + 1;
         double size = Math.Max(22, _thickness * 5);
         var color = CurrentColor;
         var step = new Grid { Width = size, Height = size, Tag = StepTag };
@@ -2792,7 +2797,7 @@ public sealed class GreenBoardWindow : Window
         {
             if (!string.IsNullOrEmpty(category.Key))
             {
-                groups.Children.Add(new TextBlock { Text = category.Key, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(4, 6, 4, 2) });
+                groups.Children.Add(new TextBlock { Text = category.Key, FontWeight = FontWeights.SemiBold, Foreground = ThemeManager.Instance.ForegroundBrush, Margin = new Thickness(4, 6, 4, 2) });
             }
             var wrap = new WrapPanel();
             foreach (var stamp in category)
@@ -2833,7 +2838,10 @@ public sealed class GreenBoardWindow : Window
             Width = 380,
             MaxHeight = 400,
             CornerRadius = new CornerRadius(6),
-            Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x20, 0x20, 0x20)),
+            // Like the emoji and clock popups: in the colours of Greenshot's theme
+            Background = ThemeManager.Instance.BackgroundBrush,
+            BorderBrush = ThemeManager.Instance.BorderBrush,
+            BorderThickness = new Thickness(1),
             Padding = new Thickness(4),
             Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = groups }
         };
@@ -3091,7 +3099,7 @@ public sealed class GreenBoardWindow : Window
         for (int i = 0; i < Palette.Length; i++)
         {
             int index = i;
-            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name, Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), () => SelectColor(index));
+            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name(_texts), Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), () => SelectColor(index));
             swatch.Width = 28;
             swatch.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
             _colorButtons.Add(swatch);
@@ -3152,7 +3160,6 @@ public sealed class GreenBoardWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x20, 0x20, 0x20)),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(4),
-            // The tooltips (shared style) open above the buttons, at the top of a monitor WPF flips them under the mouse pointer
             // The normal cursor over the bar, also when it is hidden while drawing
             Cursor = Cursors.Arrow
         };
