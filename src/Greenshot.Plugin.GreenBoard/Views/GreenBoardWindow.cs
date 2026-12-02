@@ -2167,7 +2167,7 @@ public sealed class GreenBoardWindow : Window
         _followers[element] = following;
         // The values come on the tracker's thread
         following.Subscription = bounds.Subscribe(
-            value => { _ = Dispatcher.BeginInvoke(new Action(() => following.Update(value))); },
+            value => { _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() => following.Update(value))); },
             ex => Log.Debug("Following a part ended", ex),
             () => { _ = Dispatcher.BeginInvoke(new Action(() => StopFollowing(element))); });
     }

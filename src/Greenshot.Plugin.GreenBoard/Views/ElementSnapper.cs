@@ -48,6 +48,9 @@ internal sealed class ElementSnapper : IDisposable
     // Deeper than the capture window, the snapping wants the small parts
     private const int MaximumAreaDepth = 12;
     private static readonly TimeSpan MaximumAge = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(16);
+    private static readonly TimeSpan FollowIdleInterval = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan FollowIdleDelay = TimeSpan.FromSeconds(10);
 
     private readonly Func<IntPtr> _ownWindow;
     private readonly Dictionary<IntPtr, (UiAutomationArea Root, Stopwatch Age)> _trees = new();
@@ -101,7 +104,9 @@ internal sealed class ElementSnapper : IDisposable
         {
             return null;
         }
-        _tracker ??= new UiAutomationTracker();
+        // Faster than the defaults (33 ms, 250 ms after 3 s without a change): the drawing should stay on the part while it scrolls,
+        // also on the first scroll after a pause. A few drawings cost one request per tick each.
+        _tracker ??= new UiAutomationTracker(FollowInterval, FollowIdleInterval, FollowIdleDelay);
         return _tracker.Track(window, area);
     }
 
