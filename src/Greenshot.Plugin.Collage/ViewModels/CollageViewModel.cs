@@ -985,9 +985,9 @@ public sealed class CollageViewModel : ObservableObject
             Images.Add(image);
         }
 
+        // The layout tiles follow with the change of Images
         if (_selectedLayout.GrowsWithImages)
         {
-            UpdateLayoutTiles();
             RebuildCells();
         }
 
@@ -1146,7 +1146,6 @@ public sealed class CollageViewModel : ObservableObject
             }
         }
 
-        UpdateLayoutTiles();
         RebuildCells();
         SelectedImage = Images.Count == 0 ? null : Images[Math.Min(Math.Max(0, index), Images.Count - 1)];
     }

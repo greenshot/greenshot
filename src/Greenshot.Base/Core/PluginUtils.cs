@@ -253,57 +253,5 @@ namespace Greenshot.Base.Core
 
             return null;
         }
-
-        private static readonly object TrayMenuEntriesLock = new object();
-        private static readonly List<TrayMenuEntry> TrayMenuEntries = new List<TrayMenuEntry>();
-
-        /// <summary>
-        /// Add a plugin entry to the Greenshot tray menu, it is shown between the "Open last capture location" and the quick preferences.
-        /// The tray menu is built every time it opens, changes of the entry (text, image, visibility) show the next time.
-        /// </summary>
-        /// <param name="entry">TrayMenuEntry</param>
-        public static void AddToContextMenu(TrayMenuEntry entry)
-        {
-            if (entry == null)
-            {
-                return;
-            }
-
-            lock (TrayMenuEntriesLock)
-            {
-                if (!TrayMenuEntries.Contains(entry))
-                {
-                    TrayMenuEntries.Add(entry);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Remove a plugin entry from the Greenshot tray menu (disposing the entry does the same)
-        /// </summary>
-        /// <param name="entry">TrayMenuEntry</param>
-        public static void RemoveFromContextMenu(TrayMenuEntry entry)
-        {
-            if (entry == null)
-            {
-                return;
-            }
-
-            lock (TrayMenuEntriesLock)
-            {
-                TrayMenuEntries.Remove(entry);
-            }
-        }
-
-        /// <summary>
-        /// The plugin entries of the tray menu which are visible, in the order they were added
-        /// </summary>
-        public static IReadOnlyList<TrayMenuEntry> GetVisibleContextMenuEntries()
-        {
-            lock (TrayMenuEntriesLock)
-            {
-                return TrayMenuEntries.FindAll(entry => entry.Visible);
-            }
-        }
     }
 }

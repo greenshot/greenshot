@@ -20,11 +20,12 @@ The window says so at the top: the collage is experimental, and it isn't decided
 
 ### Open the collage window
 
-- *Collage...* in the menu of the tray icon.
+- *Collage...* in the menu of the tray icon. It comes from the built-in recipe *Collage*, which can also have a hotkey: in the settings,
+  *Recipes*, *Collage* (none by default).
 - Send a capture to the destination **Add to collage**: from the destination picker, from the export menu of the editor, or
   as one of the destinations in the settings. The window opens when it isn't shown and the capture is added to it.
 - Open a saved collage (`.gscz`) or collage template (`.gsct`) with a double click: the installer registers both file types, the file
-  opens in the collage window.
+  opens in the collage window. This works also without the beta-test features, the window then says that the collage is experimental.
 
 There is one collage window. Closing it discards the collage: save it (see *Save as...*) or open it in the editor first. When it has
 images which are only in the window (captures, pasted or dropped images), closing it asks first: *Save images...* into a folder,
@@ -294,7 +295,7 @@ format and quality of *Save as* and the PNG of *Copy* on the *Plugins* page of t
 
 | Part | What it does |
 |---|---|
-| `CollagePlugin` | Registers the texts, the `[Collage]` section, the destination (only for beta testers) and the tray menu entry; owns the one window. |
+| `CollagePlugin` | Registers the texts, the `[Collage]` section, the destination (only for beta testers), the file opener for `.gscz`/`.gsct` (for everyone, the installer registers them), the `Collage` recipe step and the built-in recipe *Collage* (tray menu entry and hotkey, for beta testers); owns the one window. |
 | `Layouts/CollageLayout`, `CollageCell` | A layout is a grid of equal columns and rows, a placeholder covers one or more cells (like a WPF `Grid` with spans). |
 | `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
 | `Layouts/CollageSmartLayout` | The smart layout: a slicing tree over the images in their order (as in "Blocked Recursive Image Composition", HP Labs). For every part height = width × P + Q (spacing included), so a tree gives exact placeholders in the shape of the images. Dynamic programming over runs of images keeps 12 trees of different shapes per run; the best whole tree fills the most area with images of similar size. |
@@ -324,7 +325,7 @@ closing.
 
 Opening a `.gscz` or `.gsct` from Explorer: the installer registers both types (component *Collage plug-in*) with
 `greenshot-proxy.exe --file`, like the other file types. The plugin registers an `IFileOpener` (Greenshot.Base.Interfaces) for the
-two file types (with their names in the language of Greenshot), only for beta testers; the `OPEN_FILE` command gives such a file to
+two file types (with their names in the language of Greenshot), for everyone (the window shows that the collage is experimental); the `OPEN_FILE` command gives such a file to
 it before the recipes of the "Open file" trigger see it, and *Open image from file* lists both types and gives a chosen one to it. The *Plugins* page of the settings shows `Views/CollageSettingsView` for the `[Collage]` section (`IConfigurablePlugin`).
 
 ### Next steps (not built yet)

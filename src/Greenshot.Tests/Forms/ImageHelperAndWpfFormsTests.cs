@@ -347,33 +347,6 @@ namespace Greenshot.Tests.Forms
         }
 
         [Fact]
-        public void PluginUtils_TrayMenuEntriesTests()
-        {
-            // Only visible tray menu entries are in the menu, disposing removes the entry
-            var entry1 = new TrayMenuEntry("Item 1") { Visible = false };
-            var entry2 = new TrayMenuEntry("Item 2") { Visible = false };
-            try
-            {
-                PluginUtils.AddToContextMenu(entry1);
-                PluginUtils.AddToContextMenu(entry2);
-                Assert.DoesNotContain(entry1, PluginUtils.GetVisibleContextMenuEntries());
-                Assert.DoesNotContain(entry2, PluginUtils.GetVisibleContextMenuEntries());
-
-                entry1.Visible = true;
-                Assert.Contains(entry1, PluginUtils.GetVisibleContextMenuEntries());
-                Assert.DoesNotContain(entry2, PluginUtils.GetVisibleContextMenuEntries());
-
-                entry1.Dispose();
-                Assert.DoesNotContain(entry1, PluginUtils.GetVisibleContextMenuEntries());
-            }
-            finally
-            {
-                entry1.Dispose();
-                entry2.Dispose();
-            }
-        }
-
-        [Fact]
         public void ZxingEditorWindow_ShowsAndChangesTheModel()
         {
             Assert.Equal(ZXing.BarcodeFormat.QR_CODE, Greenshot.Plugin.Zxing.Processing.ZxingBarcodeGenerator.MapFormatIndex(0));

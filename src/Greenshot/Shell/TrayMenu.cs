@@ -155,19 +155,6 @@ namespace Greenshot.Shell
             // The captures, the Recipes menu and the other items of recipes
             AddRecipeItems(menu, conf);
 
-            // The entries of the plugins, with their own separator
-            var pluginEntries = PluginUtils.GetVisibleContextMenuEntries();
-            if (pluginEntries.Count > 0)
-            {
-                foreach (var entry in pluginEntries)
-                {
-                    var pluginEntry = entry;
-                    menu.Items.Add(ThemedMenu.CreateItem(pluginEntry.Text, ThemedMenu.ToImageSource(pluginEntry.Image), () => RunLater(pluginEntry.PerformClick)));
-                }
-
-                menu.Items.Add(ThemedMenu.CreateSeparator());
-            }
-
             bool hasSettingsBlock = false;
             if (!conf.DisableQuickSettings)
             {
