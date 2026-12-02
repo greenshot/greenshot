@@ -1368,7 +1368,11 @@ public sealed class GreenBoardWindow : Window
             // A click without dragging: the shape around the part under the mouse
             FitAround(_drawing, snapped);
             _drawn.Add(_drawing);
-            Follow(_drawing, _start);
+            // A redact box doesn't follow: it would lag behind a scroll and show what it covers for a moment
+            if (_drawingTool != Tool.Redact)
+            {
+                Follow(_drawing, _start);
+            }
         }
         else if (tooSmall)
         {
