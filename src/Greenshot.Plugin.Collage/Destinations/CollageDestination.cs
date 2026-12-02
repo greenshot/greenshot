@@ -50,6 +50,11 @@ internal sealed class CollageDestination : DestinationBase
 
     public override DestinationDescriptor Descriptor => new DestinationDescriptor(Texts.Get<ICollageLanguage>().Destination, 20, CollageIconProvider.IconKey);
 
+    /// <summary>
+    /// Only for beta testers, checked each time: the destination picker and the export menu of the editor follow the setting without a restart
+    /// </summary>
+    public override bool IsAvailableFor(ICaptureDetails metadata) => base.IsAvailableFor(metadata) && CollagePlugin.IsEnabled;
+
     public override async Task<ExportResult> ExportAsync(ExportRequest request, CancellationToken cancellationToken)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));

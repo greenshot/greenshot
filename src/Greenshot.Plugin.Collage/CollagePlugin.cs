@@ -69,7 +69,8 @@ public sealed class CollagePlugin : IGreenshotPlugin, IConfigurablePlugin, IReci
         _configuration = section;
         services.AddService<IIconProvider>(new CollageIconProvider());
         services.AddSettingsView<ICollageConfiguration>(configuration => new CollageSettingsView(configuration));
-        services.AddServices<IDestination>(() => IsEnabled ? new IDestination[] { new CollageDestination(this) } : Array.Empty<IDestination>());
+        // Always registered, it is only offered for beta testers (IsAvailableFor): checking the beta setting works without a restart
+        services.AddService<IDestination>(new CollageDestination(this));
         // A double click on a .gscz or .gsct file opens it in the collage window. Also without beta: the installer registers the files
         // for everyone, and such a file only exists when someone made a collage; the window shows that it is a beta feature.
         services.AddService<IFileOpener>(new CollageFileOpener(this));
