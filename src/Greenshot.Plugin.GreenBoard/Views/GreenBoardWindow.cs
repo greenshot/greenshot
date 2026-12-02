@@ -415,7 +415,11 @@ public sealed class GreenBoardWindow : Window
         _surface.MouseMove += OnMouseMove;
         _surface.MouseLeftButtonUp += OnMouseUp;
         _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
-        _surface.MouseLeave += (_, _) => _tip.Visibility = Visibility.Collapsed;
+        _surface.MouseLeave += (_, _) =>
+        {
+            _tip.Visibility = Visibility.Collapsed;
+            HideSnap();
+        };
         PreviewKeyDown += OnKey;
         PreviewKeyUp += OnKeyUp;
         Loaded += (_, _) => ShowBar();
@@ -739,6 +743,8 @@ public sealed class GreenBoardWindow : Window
         Select(null);
         _pointer = pointer;
         _tip.Visibility = Visibility.Collapsed;
+        // The frame shows what a click would snap to, the clicks go to the application now
+        HideSnap();
         UpdateCursor();
         _seeThrough.TakesNoFocus = pointer;
         _seeThrough.IsClickThrough = pointer;
