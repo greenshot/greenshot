@@ -140,9 +140,9 @@ you scroll. While the part is scrolled out of view the drawing is hidden, and it
 monitor they stand still and catch up when it is live again. When the part is gone (the window closed or minimized) the drawing
 stays where it was last. Drawings you dragged yourself stay where you drew them.
 
-A **redact box** doesn't go along: the position of a part comes a moment after it moved (in browsers up to about a second),
-so a moving cover would show what it covers while the page scrolls. Covering only works on content that stands still, or on
-the frozen monitor (L).
+The position of a part comes a moment after it moved (in browsers up to about a second). A **redact box** goes along too, but
+while the page scrolls it lags behind and shows what it covers. To keep something hidden, don't scroll, or use the frozen
+monitor (L).
 
 Applications which don't tell Windows about their parts (some games, remote desktops, pictures of a screen) only have the
 window to snap to. On the frozen monitor the parts are those of the live applications, so they fit as long as nothing moved.
