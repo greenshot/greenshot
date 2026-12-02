@@ -275,7 +275,8 @@ internal static class CollageRenderer
     private static void DrawImageCore(DrawingContext context, PlacedImage placed, CollageDefinition collage, Rect destination, Rect visible, bool withTexts)
     {
         var image = placed.Image;
-        var shape = CollageShapes.Create(placed.Shape, visible, CollageGeometry.ClampRadius(collage.CornerRadius, visible));
+        double radius = CollageGeometry.ClampRadius(collage.CornerRadius, visible);
+        var shape = CollageShapes.Create(placed.Shape, visible, radius);
         context.PushClip(shape);
         if (placed.BlurredFill is { } fill)
         {
@@ -301,17 +302,22 @@ internal static class CollageRenderer
             context.DrawImage(image, destination);
         }
 
-        // The border lies inside the outline: a pen twice as wide on the outline, the outer half is cut by the clip
-        double width = BorderWidth(placed.BorderWidth, visible);
-        if (width > 0)
+        // The border lies inside the outline: a pen twice as wide on the outline, the outer half is cut by the clip.
+        // Where the image touches another one and their borders don't add up, the sides have different widths: the ring is filled.
+        var borders = placed.BorderWidths;
+        if (!CollageBorders.IsUniform(borders))
         {
-            context.DrawGeometry(null, new Pen(new SolidColorBrush(placed.BorderColor), 2 * width), shape);
+            context.DrawGeometry(new SolidColorBrush(placed.BorderColor), null, CollageBorders.Ring(shape, visible, borders, radius));
+        }
+        else if (borders.Left > 0)
+        {
+            context.DrawGeometry(null, new Pen(new SolidColorBrush(placed.BorderColor), 2 * borders.Left), shape);
         }
 
-        // The caption is cut to the shape like the image
+        // The caption is cut to the shape like the image, it lies inside the border
         if (withTexts && CollageText.HasText(placed.Caption))
         {
-            var band = CollageText.CaptionBand(visible, collage.CaptionSize);
+            var band = CollageText.CaptionBand(visible, collage.CaptionSize, borders);
             context.DrawRectangle(new SolidColorBrush(CollageText.CaptionBandColor), null, band);
             CollageText.DrawCentered(context, placed.Caption, band, CollageText.CaptionFontSize(visible, collage.CaptionSize), Colors.White, false, font: collage.Font);
         }
@@ -450,6 +456,16 @@ internal sealed class PlacedImage
     public Rect Visible { get; }
 
     public int BorderWidth { get; }
+
+    /// <summary>
+    /// The sides where the image touches another one and draws only half of its border (adjacent borders don't add up)
+    /// </summary>
+    public CollageSides SharedSides { get; internal set; }
+
+    /// <summary>
+    /// The border on every side of the outline: half on a shared side, only on a rectangle which isn't tilted
+    /// </summary>
+    public Thickness BorderWidths => CollageBorders.Widths(BorderWidth, Outline, Rotation == null && Shape == CollageShape.Rectangle ? SharedSides : CollageSides.None);
 
     public Color BorderColor { get; }
 

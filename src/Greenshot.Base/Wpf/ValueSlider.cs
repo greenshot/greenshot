@@ -88,6 +88,38 @@ namespace Greenshot.Base.Wpf
             }
         }
 
+        /// <summary>
+        /// Read a typed value, with or without the unit ("7", "7 px", "7px")
+        /// </summary>
+        /// <param name="value">the text</param>
+        /// <param name="parsed">the number, in the culture of the user</param>
+        /// <returns>true when the text starts with a number</returns>
+        public static bool TryParseValue(string value, out double parsed)
+        {
+            string text = (value ?? string.Empty).Trim();
+            int end = 0;
+            while (end < text.Length && (char.IsDigit(text[end]) || "+-.,".IndexOf(text[end]) >= 0))
+            {
+                end++;
+            }
+
+            return double.TryParse(text.Substring(0, end), NumberStyles.Float, CultureInfo.CurrentCulture, out parsed) && !double.IsNaN(parsed) && !double.IsInfinity(parsed);
+        }
+
+        /// <summary>
+        /// Set a typed value: kept in the range, on a tick when the slider snaps to them
+        /// </summary>
+        /// <param name="value">the new value</param>
+        public void SetTypedValue(double value)
+        {
+            if (IsSnapToTickEnabled && TickFrequency > 0)
+            {
+                value = Minimum + Math.Round((value - Minimum) / TickFrequency) * TickFrequency;
+            }
+
+            Value = Math.Max(Minimum, Math.Min(Maximum, value));
+        }
+
         protected override AutomationPeer OnCreateAutomationPeer() => new ValueSliderAutomationPeer(this);
 
         /// <summary>
@@ -114,14 +146,7 @@ namespace Greenshot.Base.Wpf
             void IValueProvider.SetValue(string value)
             {
                 // Accepts the number with or without the unit, the range pattern does the rest
-                string text = (value ?? string.Empty).Trim();
-                int end = 0;
-                while (end < text.Length && (char.IsDigit(text[end]) || "+-.,".IndexOf(text[end]) >= 0))
-                {
-                    end++;
-                }
-
-                if (!double.TryParse(text.Substring(0, end), NumberStyles.Float, CultureInfo.CurrentCulture, out double parsed))
+                if (!TryParseValue(value, out double parsed))
                 {
                     throw new ArgumentException("Not a number", nameof(value));
                 }

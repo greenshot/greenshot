@@ -44,6 +44,8 @@ public sealed class CollageLayoutViewModel : ObservableObject
     {
         [CollageLayouts.AutoId] = texts => texts.LayoutAuto,
         [CollageLayouts.SmartId] = texts => texts.LayoutSmart,
+        [CollageLayouts.RowId] = texts => texts.LayoutRow,
+        [CollageLayouts.ColumnId] = texts => texts.LayoutColumn,
         [CollageLayouts.FreeformId] = texts => texts.LayoutFreeform,
         ["two_columns"] = texts => texts.LayoutTwoColumns,
         ["two_rows"] = texts => texts.LayoutTwoRows,
@@ -89,9 +91,14 @@ public sealed class CollageLayoutViewModel : ObservableObject
     public bool IsFreeform => string.Equals(Id, CollageLayouts.FreeformId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Every image has a placeholder: the automatic, the smart and the free layout
+    /// All images in one row or in one column
     /// </summary>
-    public bool GrowsWithImages => IsAuto || IsSmart || IsFreeform;
+    public bool IsRowOrColumn => string.Equals(Id, CollageLayouts.RowId, StringComparison.OrdinalIgnoreCase) || string.Equals(Id, CollageLayouts.ColumnId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every image has a placeholder: the automatic, the smart, the free layout and the row and the column
+    /// </summary>
+    public bool GrowsWithImages => IsAuto || IsSmart || IsFreeform || IsRowOrColumn;
 
     public string Name => Names.TryGetValue(Id, out var name) ? name(Texts.Get<ICollageLanguage>()) : Id;
 
@@ -112,7 +119,8 @@ public sealed class CollageLayoutViewModel : ObservableObject
     /// <param name="imageRatios">width / height of the images, for the smart layout</param>
     internal void UpdateTiles(int imageCount, double aspectRatio, IReadOnlyList<double> imageRatios)
     {
-        var layout = CollageLayouts.Get(Id, imageCount);
+        // A row or column of one image looks like any other layout: drawn with at least three
+        var layout = CollageLayouts.Get(Id, IsRowOrColumn ? Math.Max(3, imageCount) : imageCount);
         double width = TileWidth;
         double height = TileHeight;
         if (aspectRatio > TileWidth / TileHeight)

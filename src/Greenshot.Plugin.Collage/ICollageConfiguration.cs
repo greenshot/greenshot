@@ -93,6 +93,10 @@ public interface ICollageConfiguration : IIniSection
     [DefaultValue(false)]
     bool BlurredFill { get; set; }
 
+    [Description("True: where two images touch, each draws half of its border, so the line between them is as wide as the border around them (adjacent borders don't add up); only for rectangles, not in the free layout")]
+    [DefaultValue(false)]
+    bool SharedBorders { get; set; }
+
     [Description("The font of the title, the captions and the step numbers, e.g. Segoe UI; the default font when it isn't installed")]
     [DefaultValue("Segoe UI")]
     string Font { get; set; }

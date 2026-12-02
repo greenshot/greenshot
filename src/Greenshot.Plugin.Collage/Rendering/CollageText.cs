@@ -93,12 +93,21 @@ internal static class CollageText
         Math.Max(9, Math.Min(visible.Width, visible.Height) * 0.065) * Math.Max(MinCaptionSize, Math.Min(MaxCaptionSize, sizePercent)) / 100d;
 
     /// <summary>
-    /// The band of the caption on the bottom of the visible image
+    /// The band of the caption on the bottom of the visible image, inside its border
     /// </summary>
-    public static Rect CaptionBand(Rect visible, int sizePercent = 100)
+    /// <param name="visible">the visible image</param>
+    /// <param name="sizePercent">the chosen caption size, 100 for the size which fits the image</param>
+    /// <param name="border">the border of the image on every side, see <see cref="CollageBorders.Widths"/></param>
+    public static Rect CaptionBand(Rect visible, int sizePercent = 100, Thickness border = default)
     {
-        double height = Math.Min(visible.Height, CaptionFontSize(visible, sizePercent) * 1.6);
-        return new Rect(visible.X, visible.Bottom - height, visible.Width, height);
+        var inside = CollageBorders.Inside(visible, border);
+        if (inside.IsEmpty || inside.Width <= 0 || inside.Height <= 0)
+        {
+            return new Rect(visible.X, visible.Y, 0, 0);
+        }
+
+        double height = Math.Min(inside.Height, CaptionFontSize(visible, sizePercent) * 1.6);
+        return new Rect(inside.X, inside.Bottom - height, inside.Width, height);
     }
 
     /// <summary>

@@ -46,6 +46,16 @@ public static class CollageLayouts
     public const string FreeformId = "freeform";
 
     /// <summary>
+    /// The id of the layout which puts every image into one row, side by side: it grows with the images
+    /// </summary>
+    public const string RowId = "row";
+
+    /// <summary>
+    /// The id of the layout which puts every image into one column, above each other: it grows with the images
+    /// </summary>
+    public const string ColumnId = "column";
+
+    /// <summary>
     /// The fixed layouts, ids are stored in greenshot.ini: never change one
     /// </summary>
     public static IReadOnlyList<CollageLayout> Fixed { get; } = new List<CollageLayout>
@@ -97,15 +107,27 @@ public static class CollageLayouts
     /// <summary>
     /// The ids of all layouts, the automatic one first
     /// </summary>
-    public static IEnumerable<string> Ids => new[] { SmartId, AutoId, FreeformId }.Concat(Fixed.Select(layout => layout.Id));
+    public static IEnumerable<string> Ids => new[] { SmartId, AutoId, RowId, ColumnId, FreeformId }.Concat(Fixed.Select(layout => layout.Id));
 
     /// <summary>
     /// The layout with the id; the automatic one for an unknown id (e.g. an old greenshot.ini)
     /// </summary>
     /// <param name="id">id of the layout</param>
     /// <param name="imageCount">the number of images, for the automatic layout</param>
-    public static CollageLayout Get(string id, int imageCount) =>
-        Fixed.FirstOrDefault(layout => string.Equals(layout.Id, id, StringComparison.OrdinalIgnoreCase)) ?? Auto(imageCount);
+    public static CollageLayout Get(string id, int imageCount)
+    {
+        if (string.Equals(id, RowId, StringComparison.OrdinalIgnoreCase))
+        {
+            return CollageLayout.Grid(RowId, Math.Max(1, imageCount), 1);
+        }
+
+        if (string.Equals(id, ColumnId, StringComparison.OrdinalIgnoreCase))
+        {
+            return CollageLayout.Grid(ColumnId, 1, Math.Max(1, imageCount));
+        }
+
+        return Fixed.FirstOrDefault(layout => string.Equals(layout.Id, id, StringComparison.OrdinalIgnoreCase)) ?? Auto(imageCount);
+    }
 
     /// <summary>
     /// A placeholder for every image: as many columns as needed for a grid about as wide as high, the last row may have fewer placeholders,

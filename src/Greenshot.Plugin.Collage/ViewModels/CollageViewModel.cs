@@ -261,6 +261,7 @@ public sealed class CollageViewModel : ObservableObject
             OnPropertyChanged(nameof(IsSizeEditable));
             OnPropertyChanged(nameof(CanOptimize));
             OnPropertyChanged(nameof(CanUseOriginalSize));
+            OnPropertyChanged(nameof(CanShareBorders));
             NotifySizePurpose();
             _configuration.Layout = value.Id;
             RebuildCells();
@@ -319,6 +320,8 @@ public sealed class CollageViewModel : ObservableObject
             cell.SetShape(_selectedCell.Shape);
             SetShapeAt(cell.Index, _selectedCell.Shape);
         }
+
+        UpdateSharedBorders();
     }
 
     /// <summary>
@@ -659,6 +662,56 @@ public sealed class CollageViewModel : ObservableObject
             ArrangeCells();
         }
     }
+
+    /// <summary>
+    /// Where two images touch, each draws half of its border: the line between them is as wide as the border around them
+    /// </summary>
+    public bool SharedBorders
+    {
+        get => _configuration.SharedBorders;
+        set
+        {
+            if (_configuration.SharedBorders == value)
+            {
+                return;
+            }
+
+            RecordUndo();
+            _configuration.SharedBorders = value;
+            OnPropertyChanged();
+            UpdateSharedBorders();
+        }
+    }
+
+    /// <summary>
+    /// The free layout has no touching placeholders, its images are tilted and lie over each other
+    /// </summary>
+    public bool CanShareBorders => !IsFreeform;
+
+    /// <summary>
+    /// Tell every image which of its sides touch another image, see <see cref="CollageBorders"/>
+    /// </summary>
+    private void UpdateSharedBorders()
+    {
+        var sides = _configuration.SharedBorders && !IsFreeform
+            ? CollageBorders.SharedSides(Cells.Select(cell => cell.IsEmpty || cell.Shape != CollageShape.Rectangle ? Rect.Empty : cell.Outline).ToList())
+            : null;
+        for (int i = 0; i < Cells.Count; i++)
+        {
+            Cells[i].SharedSides = sides?[i] ?? CollageSides.None;
+        }
+    }
+
+    private void OnOutlineChanged(CollageCellViewModel cell)
+    {
+        // While all placeholders are arranged, once at the end
+        if (!_arrangingCells)
+        {
+            UpdateSharedBorders();
+        }
+    }
+
+    private bool _arrangingCells;
 
     /// <summary>
     /// The installed fonts, by name
@@ -1358,7 +1411,10 @@ public sealed class CollageViewModel : ObservableObject
             .Select(cell => new PlacedImage(new Int32Rect(cell.Rect.X + canvas.X - result.X, cell.Rect.Y + canvas.Y - result.Y, cell.Rect.Width, cell.Rect.Height),
                 cell.Placement.Source(preview: false), cell.Placement.Zoom,
                 cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.DisplayCaption, cell.Step,
-                _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null, cell.Angle))
+                _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null, cell.Angle)
+            {
+                SharedSides = cell.SharedSides
+            })
             .ToList();
         return new CollageDefinition(result.Width, result.Height, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
             _title, Shadow, Font, CaptionSize, new Rect(canvas.X - result.X, canvas.Y - result.Y, canvas.Width, canvas.Height));
@@ -1536,6 +1592,7 @@ public sealed class CollageViewModel : ObservableObject
         _configuration.Font, _configuration.CaptionSize, _configuration.GrowToFit)
     {
         SizePurpose = _configuration.SizePurpose,
+        SharedBorders = _configuration.SharedBorders,
         Paper = _configuration.Paper,
         SizeShape = _configuration.SizeShape
     };
@@ -1588,6 +1645,7 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.CornerRadius = state.CornerRadius;
             _configuration.Shadow = state.Shadow;
             _configuration.BlurredFill = state.BlurredFill;
+            _configuration.SharedBorders = state.SharedBorders;
             _configuration.BackgroundColor = state.BackgroundColor;
             _configuration.OriginalSize = state.OriginalSize;
             _configuration.SizePurpose = state.SizePurpose;
@@ -1643,10 +1701,16 @@ public sealed class CollageViewModel : ObservableObject
                 Cells.Add(new CollageCellViewModel(i)
                 {
                     Changing = OnCellChanging,
-                    ShapeChanged = cell => SetShapeAt(cell.Index, cell.Shape),
+                    ShapeChanged = cell =>
+                    {
+                        SetShapeAt(cell.Index, cell.Shape);
+                        // Only rectangles share their border
+                        UpdateSharedBorders();
+                    },
                     // A turned image has another shape
                     Rotated = cell => UpdateUse(),
-                    FrameChanged = OnFrameChanged
+                    FrameChanged = OnFrameChanged,
+                    OutlineChanged = OnOutlineChanged
                 });
             }
 
@@ -1660,6 +1724,7 @@ public sealed class CollageViewModel : ObservableObject
             cell.Placement = PlacementAt(cell.Index);
         }
 
+        UpdateSharedBorders();
         UpdateUse();
     }
 
@@ -1691,21 +1756,31 @@ public sealed class CollageViewModel : ObservableObject
         var columnWeights = UsesDividers ? _columnWeights : null;
         var rowWeights = UsesDividers ? _rowWeights : null;
         var texts = Texts.Get<ICollageLanguage>();
-        if (IsFreeform)
+        _arrangingCells = true;
+        try
         {
-            ArrangeFrames(height, Math.Max(0, title));
-        }
-        else
-        {
-            var rects = smart
-                ? SmartRects(CollageWidth, height)
-                : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
-            for (int i = 0; i < Cells.Count && i < rects.Count; i++)
+            if (IsFreeform)
             {
-                var rect = rects[i];
-                Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, null, Font, CaptionSize);
+                ArrangeFrames(height, Math.Max(0, title));
+            }
+            else
+            {
+                var rects = smart
+                    ? SmartRects(CollageWidth, height)
+                    : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
+                for (int i = 0; i < Cells.Count && i < rects.Count; i++)
+                {
+                    var rect = rects[i];
+                    Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, null, Font, CaptionSize);
+                }
             }
         }
+        finally
+        {
+            _arrangingCells = false;
+        }
+
+        UpdateSharedBorders();
 
         foreach (var cell in Cells)
         {
