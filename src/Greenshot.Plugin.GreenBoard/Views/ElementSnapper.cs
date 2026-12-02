@@ -53,6 +53,8 @@ internal sealed class ElementSnapper : IDisposable
     private readonly Dictionary<IntPtr, (UiAutomationArea Root, Stopwatch Age)> _trees = new();
     private readonly CancellationTokenSource _cancellation = new();
     private IntPtr _reading;
+    // Follows the parts drawings were snapped to, made with the first one
+    private UiAutomationTracker _tracker;
 
     /// <param name="ownWindow">GreenBoard's window: the windows below it are the applications</param>
     public ElementSnapper(Func<IntPtr> ownWindow)
@@ -82,17 +84,39 @@ internal sealed class ElementSnapper : IDisposable
     /// The area at the point, <paramref name="level"/> 0 the deepest, every level up the area around it (not the window itself)
     /// </summary>
     /// <returns>null when there is none</returns>
-    public NativeRect? BoundsAt(NativePoint screenPoint, int level)
+    public NativeRect? BoundsAt(NativePoint screenPoint, int level) => AreaAt(screenPoint, level, out _)?.Bounds;
+
+    /// <summary>
+    /// Follow the area at the point (see <see cref="BoundsAt"/>) while it moves: the content of its window scrolls, the window moves
+    /// </summary>
+    /// <returns>IObservable with the bounds as they change (on a background thread), null when there is no area</returns>
+    /// <param name="screenPoint">NativePoint</param>
+    /// <param name="level">see <see cref="BoundsAt"/></param>
+    /// <param name="bounds">where the area was when it was read, the drawing was made there</param>
+    public IObservable<UiAutomationTrackedBounds> Follow(NativePoint screenPoint, int level, out NativeRect bounds)
     {
+        var area = AreaAt(screenPoint, level, out var window);
+        bounds = area?.Bounds ?? NativeRect.Empty;
+        if (area == null)
+        {
+            return null;
+        }
+        _tracker ??= new UiAutomationTracker();
+        return _tracker.Track(window, area);
+    }
+
+    private UiAutomationArea AreaAt(NativePoint screenPoint, int level, out IntPtr window)
+    {
+        window = WindowBelowAt(screenPoint);
         var areas = AreasAt(screenPoint);
         // The last one is the window, a shape around the whole window isn't what snapping is for
-        var candidates = new List<NativeRect>();
+        var candidates = new List<UiAutomationArea>();
         for (int i = 0; i < areas.Count - 1; i++)
         {
             var bounds = areas[i].Bounds;
-            if (!bounds.IsEmpty && (candidates.Count == 0 || candidates[candidates.Count - 1] != bounds))
+            if (!bounds.IsEmpty && (candidates.Count == 0 || candidates[candidates.Count - 1].Bounds != bounds))
             {
-                candidates.Add(bounds);
+                candidates.Add(areas[i]);
             }
         }
         if (candidates.Count == 0)
@@ -175,5 +199,7 @@ internal sealed class ElementSnapper : IDisposable
     {
         _cancellation.Cancel();
         _cancellation.Dispose();
+        _tracker?.Dispose();
+        _tracker = null;
     }
 }

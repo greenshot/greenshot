@@ -37,6 +37,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Dapplo.Ini;
+using Dapplo.Windows.Automation;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
@@ -138,6 +139,8 @@ public sealed class GreenBoardWindow : Window
     private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(GreenBoardWindow));
     private Rect? _snapRect;
     private Rect? _snapAtDown;
+    // Drawings snapped to a part follow it while it moves (the content scrolls, the window moves)
+    private readonly Dictionary<UIElement, Following> _followers = new Dictionary<UIElement, Following>();
     // The element spotlight (Shift+F): a rectangle around the part under the mouse instead of the circle
     private readonly Path _spotElement = new Path { Fill = new SolidColorBrush(Color.FromArgb(0xB4, 0, 0, 0)), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private bool _spotElementOn;
@@ -472,6 +475,10 @@ public sealed class GreenBoardWindow : Window
         base.OnClosed(e);
         CompositionTarget.Rendering -= FollowMouse;
         SystemCursor.Show();
+        foreach (var element in _followers.Keys.ToList())
+        {
+            StopFollowing(element);
+        }
         _snapper.Dispose();
         _hintTimer.Stop();
         _clock.Stop();
@@ -1355,6 +1362,7 @@ public sealed class GreenBoardWindow : Window
             // A click without dragging: the shape around the part under the mouse
             FitAround(_drawing, snapped);
             _drawn.Add(_drawing);
+            Follow(_drawing, _start);
         }
         else if (tooSmall)
         {
@@ -1363,6 +1371,11 @@ public sealed class GreenBoardWindow : Window
         else
         {
             _drawn.Add(_drawing);
+            // An arrow whose tip snapped to a part goes along with it
+            if (_drawingTool == Tool.Arrow && _snapRect is { } part && part.Contains(end) && !part.Contains(_start))
+            {
+                Follow(_drawing, end);
+            }
         }
         _drawing = null;
     }
@@ -1761,6 +1774,11 @@ public sealed class GreenBoardWindow : Window
         EndZoom();
         _frozenOn = false;
         _frozenByKey = false;
+        // Back on the live monitor: the drawings go to where their parts are now
+        foreach (var following in _followers.Values)
+        {
+            following.Apply();
+        }
         _frozen.Visibility = Visibility.Collapsed;
         _frozen.Source = null;
         // The blur strokes keep their brush, the next freeze gets a new one
@@ -2115,6 +2133,101 @@ public sealed class GreenBoardWindow : Window
     /// <summary>
     /// The tools which snap to the parts of the applications below: a click without dragging fits them around the part
     /// </summary>
+    /// <summary>
+    /// The drawing follows the part it was snapped to, at the point in ink coordinates, with the snap level of now
+    /// </summary>
+    private void Follow(UIElement element, Point point)
+    {
+        if (!_snapOn)
+        {
+            return;
+        }
+        IObservable<UiAutomationTrackedBounds> bounds;
+        NativeRect snapped;
+        try
+        {
+            bounds = _snapper.Follow(InkToScreen(point), _snapLevel, out snapped);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug("Can't follow the part", ex);
+            return;
+        }
+        if (bounds == null)
+        {
+            return;
+        }
+        var following = new Following(this, element, snapped);
+        _followers[element] = following;
+        // The values come on the tracker's thread
+        following.Subscription = bounds.Subscribe(
+            value => { _ = Dispatcher.BeginInvoke(new Action(() => following.Update(value))); },
+            ex => Log.Debug("Following a part ended", ex),
+            () => { _ = Dispatcher.BeginInvoke(new Action(() => StopFollowing(element))); });
+    }
+
+    private void StopFollowing(UIElement element)
+    {
+        if (element == null || !_followers.TryGetValue(element, out var following))
+        {
+            return;
+        }
+        _followers.Remove(element);
+        following.Subscription?.Dispose();
+        // It stays where it was last, visible
+        element.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// A drawing which follows a part: it moves by as much as the part moved since it was snapped to, and hides while the part is out of view
+    /// </summary>
+    private sealed class Following
+    {
+        private readonly GreenBoardWindow _window;
+        private readonly UIElement _element;
+        private readonly double _left;
+        private readonly double _top;
+        private readonly NativeRect _first;
+        private UiAutomationTrackedBounds? _latest;
+
+        public Following(GreenBoardWindow window, UIElement element, NativeRect snapped)
+        {
+            _window = window;
+            _first = snapped;
+            _element = element;
+            // A path (arrow) has its points in the geometry and no position of its own
+            _left = double.IsNaN(Canvas.GetLeft(element)) ? 0 : Canvas.GetLeft(element);
+            _top = double.IsNaN(Canvas.GetTop(element)) ? 0 : Canvas.GetTop(element);
+        }
+
+        public IDisposable Subscription { get; set; }
+
+        public void Update(UiAutomationTrackedBounds value)
+        {
+            if (!_window._followers.ContainsKey(_element))
+            {
+                return;
+            }
+            _latest = value;
+            Apply();
+        }
+
+        /// <summary>
+        /// The frozen picture stands still, the drawings with it: they move when the monitor is live again
+        /// </summary>
+        public void Apply()
+        {
+            if (_window._frozenOn || _latest is not { } latest)
+            {
+                return;
+            }
+            var dpi = VisualTreeHelper.GetDpi(_window);
+            Canvas.SetLeft(_element, _left + (latest.Bounds.X - _first.X) / dpi.DpiScaleX);
+            Canvas.SetTop(_element, _top + (latest.Bounds.Y - _first.Y) / dpi.DpiScaleY);
+            _element.Visibility = latest.IsVisible ? Visibility.Visible : Visibility.Hidden;
+        }
+    }
+
     private static bool SnapsToElements(Tool tool) => tool is Tool.Rectangle or Tool.Ellipse or Tool.Redact or Tool.Step;
 
     /// <summary>
@@ -2288,6 +2401,10 @@ public sealed class GreenBoardWindow : Window
         Canvas.SetTop(step, center.Y - size / 2);
         _ink.Children.Add(step);
         _drawn.Add(step);
+        if (part != null)
+        {
+            Follow(step, point);
+        }
     }
 
     private const string StepTag = "step";
@@ -2439,6 +2556,7 @@ public sealed class GreenBoardWindow : Window
         }
         _drawn.Remove(_selected);
         _ink.Children.Remove(_selected);
+        StopFollowing(_selected);
         Select(null);
     }
 
@@ -2838,6 +2956,7 @@ public sealed class GreenBoardWindow : Window
         var last = _drawn[_drawn.Count - 1];
         _drawn.RemoveAt(_drawn.Count - 1);
         _ink.Children.Remove(last);
+        StopFollowing(last);
         if (last == _selected)
         {
             Select(null);
@@ -2850,6 +2969,10 @@ public sealed class GreenBoardWindow : Window
         Select(null);
         _drawn.Clear();
         _ink.Children.Clear();
+        foreach (var element in _followers.Keys.ToList())
+        {
+            StopFollowing(element);
+        }
     }
 
     private void ToggleHelp()

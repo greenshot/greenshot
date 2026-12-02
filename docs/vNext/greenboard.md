@@ -134,6 +134,12 @@ Automation). The rectangle, ellipse, redact box and numbered step show a dashed 
 - **Element spotlight (Shift+F):** like the spotlight, but the clear part is the button, field or text under the mouse. Where
   GreenBoard finds none, and while zoomed, it is the circle.
 
+**Drawings go along with their part:** a shape fitted around a part with a click, a numbered step on a part, and an arrow whose
+tip snapped to a part move with it when the content of the window scrolls or the window moves, also in the pointer mode while
+you scroll. While the part is scrolled out of view the drawing is hidden, and it comes back with the part. On the frozen
+monitor they stand still and catch up when it is live again. When the part is gone (the window closed or minimized) the drawing
+stays where it was last. Drawings you dragged yourself stay where you drew them.
+
 Applications which don't tell Windows about their parts (some games, remote desktops, pictures of a screen) only have the
 window to snap to. On the frozen monitor the parts are those of the live applications, so they fit as long as nothing moved.
 
@@ -221,7 +227,8 @@ The bar is a window of its own, made with `SeeThroughWindow.Apply(excludeFromCap
 the cursor with the Magnification API (`MagShowSystemCursor`), and the cursor comes back when Greenshot exits.
 
 Snapping reads the UI Automation tree of the window under GreenBoard with Dapplo.Windows.Automation
-(`UiAutomationAreas.FindAreasAsync`) in the background and keeps it for 3 seconds (`ElementSnapper`).
+(`UiAutomationAreas.FindAreasAsync`) in the background and keeps it for 3 seconds (`ElementSnapper`). Snapped drawings follow
+their part with Dapplo's `UiAutomationTracker` (UIA events, polling and window move events on its own thread).
 
 The keys are registered in a `CaptureKeyRegistry` of Greenshot.Base, like the keys of the capture window, and F1 shows them
 with the same panel (`KeyHelpView`), so the help always says what the keys do.
