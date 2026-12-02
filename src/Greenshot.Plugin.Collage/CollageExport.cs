@@ -119,7 +119,7 @@ internal static class CollageExport
 
             if (CollageText.HasText(placed.Caption))
             {
-                AddText(surface, placed.Caption, CollageText.CaptionBand(outline, collage.CaptionSize), family, CollageText.CaptionFontSize(outline, collage.CaptionSize), false,
+                AddText(surface, placed.Caption, CollageText.CaptionBand(outline, collage.CaptionSize, placed.BorderWidths), family, CollageText.CaptionFontSize(outline, collage.CaptionSize), false,
                     System.Windows.Media.Colors.White, CollageText.CaptionBandColor);
             }
 

@@ -71,6 +71,36 @@ public sealed class CollageCellViewModel : ObservableObject
     internal Action<CollageCellViewModel> Rotated { get; set; }
 
     /// <summary>
+    /// The outline of the image moved or changed its size: the sides it shares with other images can change
+    /// </summary>
+    internal Action<CollageCellViewModel> OutlineChanged { get; set; }
+
+    private CollageSides _sharedSides;
+
+    /// <summary>
+    /// The outline of the image in pixels of the collage (what the border goes around), empty without an image
+    /// </summary>
+    internal System.Windows.Rect Outline { get; private set; } = System.Windows.Rect.Empty;
+
+    /// <summary>
+    /// The sides where the image touches another one and draws half of its border (adjacent borders don't add up)
+    /// </summary>
+    internal CollageSides SharedSides
+    {
+        get => _sharedSides;
+        set
+        {
+            if (_sharedSides == value)
+            {
+                return;
+            }
+
+            _sharedSides = value;
+            UpdateImageGeometry();
+        }
+    }
+
+    /// <summary>
     /// The shape of the placeholder, it stays when images are swapped
     /// </summary>
     public CollageShape Shape
@@ -397,6 +427,11 @@ public sealed class CollageCellViewModel : ObservableObject
     public double PreviewBorderStroke { get; private set; }
 
     /// <summary>
+    /// The border in pixels of the preview when its sides have different widths (adjacent borders don't add up), to fill; empty otherwise
+    /// </summary>
+    public Geometry PreviewBorderRing { get; private set; } = Geometry.Empty;
+
+    /// <summary>
     /// Effect or border changed, e.g. by "apply to all"
     /// </summary>
     internal void NotifyLook()
@@ -662,8 +697,21 @@ public sealed class CollageCellViewModel : ObservableObject
         var outline = _blurredFill && _placement != null && _rect.Width > 0 && _rect.Height > 0 ? new Rect(0, 0, _rect.Width, _rect.Height) : visible;
         var outlineRect = new Rect(outline.X * _scale, outline.Y * _scale, outline.Width * _scale, outline.Height * _scale);
         ShapeGeometry = CollageShapes.Create(_shape, outlineRect, CollageGeometry.ClampRadius(_cornerRadius, outline) * _scale);
-        PreviewBorderStroke = 2 * CollageRenderer.BorderWidth(BorderWidth, outline) * _scale;
-        var band = CollageText.CaptionBand(outline, _captionSize);
+        // The same border widths as PlacedImage.BorderWidths: half on a shared side, only on a rectangle which isn't tilted
+        var borders = CollageBorders.Widths(BorderWidth, outline, !IsFreeform && _shape == CollageShape.Rectangle ? _sharedSides : CollageSides.None);
+        if (CollageBorders.IsUniform(borders))
+        {
+            PreviewBorderStroke = 2 * borders.Left * _scale;
+            PreviewBorderRing = Geometry.Empty;
+        }
+        else
+        {
+            PreviewBorderStroke = 0;
+            var scaled = new Thickness(borders.Left * _scale, borders.Top * _scale, borders.Right * _scale, borders.Bottom * _scale);
+            PreviewBorderRing = CollageBorders.Ring(ShapeGeometry, outlineRect, scaled, CollageGeometry.ClampRadius(_cornerRadius, outline) * _scale);
+        }
+
+        var band = CollageText.CaptionBand(outline, _captionSize, borders);
         CaptionBand = new Rect(band.X * _scale, band.Y * _scale, band.Width * _scale, band.Height * _scale);
         CaptionFontSize = Math.Max(1, CollageText.CaptionFontSize(outline, _captionSize) * _scale);
         var badge = outline.Width > 0 && outline.Height > 0 ? CollageText.StepBadge(outline) : new Rect(0, 0, 0, 0);
@@ -686,6 +734,13 @@ public sealed class CollageCellViewModel : ObservableObject
         OnPropertyChanged(nameof(ImageBounds));
         OnPropertyChanged(nameof(ShapeGeometry));
         OnPropertyChanged(nameof(PreviewBorderStroke));
+        OnPropertyChanged(nameof(PreviewBorderRing));
+        var collageOutline = _placement == null || outline.IsEmpty ? System.Windows.Rect.Empty : new System.Windows.Rect(_rect.X + outline.X, _rect.Y + outline.Y, outline.Width, outline.Height);
+        if (collageOutline != Outline)
+        {
+            Outline = collageOutline;
+            OutlineChanged?.Invoke(this);
+        }
         OnPropertyChanged(nameof(CanMoveImage));
     }
 

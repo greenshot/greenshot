@@ -429,6 +429,8 @@
                                                             </Path>
                                                             <Path Data="{Binding ShapeGeometry}" Clip="{Binding ShapeGeometry}" IsHitTestVisible="False"
                                                                   Stroke="{Binding BorderBrush}" StrokeThickness="{Binding PreviewBorderStroke}"/>
+                                                            <!-- A border with different widths on its sides (adjacent borders don't add up) -->
+                                                            <Path Data="{Binding PreviewBorderRing}" Fill="{Binding BorderBrush}" IsHitTestVisible="False"/>
                                                             <!-- The caption, cut to the shape like the image -->
                                                             <Canvas Clip="{Binding ShapeGeometry}" IsHitTestVisible="False"
                                                                     Visibility="{Binding HasCaption, Converter={StaticResource BooleanToVisibility}}">
@@ -726,17 +728,17 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.CollageTitle}" Target="{Binding ElementName=TitleBox}" Margin="0,8,8,0"/>
-                                        <TextBox x:Name="TitleBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.CollageTitleTooltip}"
+                                        <Label Grid.Row="7" Grid.Column="0" Content="{wpf:Text Collage.CollageTitle}" Target="{Binding ElementName=TitleBox}" Margin="0,8,8,0"/>
+                                        <TextBox x:Name="TitleBox" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.CollageTitleTooltip}"
                                                  Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"/>
-                                        <Label Grid.Row="8" Grid.Column="0" Content="{wpf:Text Collage.Shadow}" Target="{Binding ElementName=ShadowSlider}" Margin="0,8,8,0"/>
-                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="ShadowSlider" Grid.Row="8" Grid.Column="1" Margin="0,8,0,0" VerticalAlignment="Center" Minimum="0" Maximum="100"
+                                        <Label Grid.Row="9" Grid.Column="0" Content="{wpf:Text Collage.Shadow}" Target="{Binding ElementName=ShadowSlider}" Margin="0,8,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="ShadowSlider" Grid.Row="9" Grid.Column="1" Margin="0,8,0,0" VerticalAlignment="Center" Minimum="0" Maximum="100"
                                                 IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="5" Value="{Binding Shadow}" ToolTip="{wpf:Text Collage.ShadowTooltip}"/>
-                                        <TextBlock Grid.Row="8" Grid.Column="2" Text="{Binding ValueText, ElementName=ShadowSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,8,0,0" VerticalAlignment="Center"/>
-                                        <CheckBox Grid.Row="9" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.BlurredFill}"
+                                        <wpf:SliderValueBox Grid.Row="9" Grid.Column="2" Slider="{Binding ElementName=ShadowSlider}" Margin="8,8,0,0"/>
+                                        <CheckBox Grid.Row="10" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.BlurredFill}"
                                                   ToolTip="{wpf:Text Collage.BlurredFillTooltip}" IsChecked="{Binding BlurredFill}"/>
-                                        <Label Grid.Row="10" Grid.Column="0" Content="{wpf:Text Collage.Font}" Target="{Binding ElementName=FontBox}" Margin="0,8,8,0"/>
-                                        <ComboBox x:Name="FontBox" Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.FontTooltip}"
+                                        <Label Grid.Row="11" Grid.Column="0" Content="{wpf:Text Collage.Font}" Target="{Binding ElementName=FontBox}" Margin="0,8,8,0"/>
+                                        <ComboBox x:Name="FontBox" Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.FontTooltip}"
                                                   ItemsSource="{Binding FontNames}" SelectedItem="{Binding Font}">
                                             <ComboBox.ItemsPanel>
                                                 <ItemsPanelTemplate>
@@ -750,36 +752,31 @@
                                                 </DataTemplate>
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
-                                        <Label Grid.Row="11" Grid.Column="0" Content="{wpf:Text Collage.CaptionSize}" Target="{Binding ElementName=CaptionSizeSlider}" Margin="0,8,8,0"/>
-                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="CaptionSizeSlider" Grid.Row="11" Grid.Column="1" Margin="0,8,0,0"
-                                                         VerticalAlignment="Center" ToolTip="{wpf:Text Collage.CaptionSizeTooltip}"
-                                                         Minimum="50" Maximum="300" IsSnapToTickEnabled="True" TickFrequency="5" SmallChange="5" LargeChange="25"
-                                                         Value="{Binding CaptionSize}"/>
-                                        <TextBlock Grid.Row="11" Grid.Column="2" Text="{Binding ValueText, ElementName=CaptionSizeSlider}" Style="{StaticResource ValueTextStyle}"
-                                                   Margin="8,8,0,0" VerticalAlignment="Center"/>
-                                        <CheckBox Grid.Row="7" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.StepNumbers}"
+                                        <CheckBox Grid.Row="8" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.StepNumbers}"
                                                   ToolTip="{wpf:Text Collage.StepNumbersTooltip}" IsChecked="{Binding StepNumbers}"/>
                                         <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Spacing}" Target="{Binding ElementName=SpacingSlider}" Margin="0,6,8,0"/>
                                         <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="SpacingSlider" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="200"
                                                 IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding Spacing}"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding ValueText, ElementName=SpacingSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
-                                        <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Margin}" Target="{Binding ElementName=MarginSlider}" Margin="0,6,8,0"/>
-                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="MarginSlider" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="400"
+                                        <wpf:SliderValueBox Grid.Row="1" Grid.Column="2" Slider="{Binding ElementName=SpacingSlider}" Margin="8,6,0,0"/>
+                                        <CheckBox Grid.Row="2" Grid.ColumnSpan="3" Margin="0,6,0,0" Content="{wpf:Text Collage.SharedBorders}"
+                                                  ToolTip="{wpf:Text Collage.SharedBordersTooltip}" IsChecked="{Binding SharedBorders}" IsEnabled="{Binding CanShareBorders}"/>
+                                        <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.Margin}" Target="{Binding ElementName=MarginSlider}" Margin="0,6,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="MarginSlider" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="400"
                                                 IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding Margin}"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding ValueText, ElementName=MarginSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
-                                        <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.CornerRadius}" Target="{Binding ElementName=RadiusSlider}" Margin="0,6,8,0"/>
-                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="RadiusSlider" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="500"
+                                        <wpf:SliderValueBox Grid.Row="3" Grid.Column="2" Slider="{Binding ElementName=MarginSlider}" Margin="8,6,0,0"/>
+                                        <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.CornerRadius}" Target="{Binding ElementName=RadiusSlider}" Margin="0,6,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="RadiusSlider" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="500"
                                                 IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding CornerRadius}"/>
-                                        <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding ValueText, ElementName=RadiusSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
-                                        <Label Grid.Row="5" Grid.Column="0" Content="{wpf:Text Collage.BackgroundImage}" Target="{Binding ElementName=BackgroundImageButton}" Margin="0,8,8,0"/>
-                                        <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <wpf:SliderValueBox Grid.Row="4" Grid.Column="2" Slider="{Binding ElementName=RadiusSlider}" Margin="8,6,0,0"/>
+                                        <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.BackgroundImage}" Target="{Binding ElementName=BackgroundImageButton}" Margin="0,8,8,0"/>
+                                        <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
                                             <Button x:Name="BackgroundImageButton" Content="{wpf:Text Collage.ChooseBackgroundImage}" ToolTip="{wpf:Text Collage.ChooseBackgroundImageTooltip}"
                                                     Style="{StaticResource SecondaryButtonStyle}" Click="BackgroundImage_Click"/>
                                             <Button Content="{wpf:Text Collage.NoBackgroundImage}" ToolTip="{wpf:Text Collage.NoBackgroundImageTooltip}" Margin="6,0,0,0"
                                                     Style="{StaticResource SecondaryButtonStyle}" IsEnabled="{Binding HasBackgroundImage}" Click="RemoveBackgroundImage_Click"/>
                                         </StackPanel>
-                                        <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.Background}" Target="{Binding ElementName=BackgroundButton}" Margin="0,8,8,0"/>
-                                        <Button x:Name="BackgroundButton" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
+                                        <Label Grid.Row="5" Grid.Column="0" Content="{wpf:Text Collage.Background}" Target="{Binding ElementName=BackgroundButton}" Margin="0,8,8,0"/>
+                                        <Button x:Name="BackgroundButton" Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 ToolTip="{wpf:Text Collage.ChooseBackground}"
                                                 AutomationProperties.Name="{wpf:Text Collage.ChooseBackground}"
@@ -815,6 +812,7 @@
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
                                             <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.Shape}" Target="{Binding ElementName=ShapeBox}" Margin="0,0,8,0"/>
                                             <ComboBox x:Name="ShapeBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Shapes}"
@@ -833,7 +831,7 @@
                                             <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="BorderSlider" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center"
                                                              Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="5"
                                                              Value="{Binding SelectedCell.BorderWidth}"/>
-                                            <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding ValueText, ElementName=BorderSlider}" Style="{StaticResource ValueTextStyle}" Margin="8,6,0,0" VerticalAlignment="Center"/>
+                                            <wpf:SliderValueBox Grid.Row="3" Grid.Column="2" Slider="{Binding ElementName=BorderSlider}" Margin="8,6,0,0"/>
                                             <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.BorderColor}" Target="{Binding ElementName=BorderColorButton}" Margin="0,8,8,0"/>
                                             <Button x:Name="BorderColorButton" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
                                                     Style="{StaticResource SecondaryButtonStyle}"
@@ -846,35 +844,43 @@
                                             <Label Grid.Row="5" Grid.Column="0" Content="{wpf:Text Collage.Caption}" Target="{Binding ElementName=CaptionBox}" Margin="0,8,8,0"/>
                                             <TextBox x:Name="CaptionBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.CaptionTooltip}"
                                                      Text="{Binding SelectedCell.Caption, UpdateSourceTrigger=PropertyChanged}"/>
+                                            <!-- The size of all captions, next to the caption it changes -->
+                                            <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.CaptionSize}" Target="{Binding ElementName=CaptionSizeSlider}" Margin="0,6,8,0"/>
+                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="CaptionSizeSlider" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0"
+                                                             VerticalAlignment="Center" ToolTip="{wpf:Text Collage.CaptionSizeTooltip}"
+                                                             Minimum="50" Maximum="300" IsSnapToTickEnabled="True" TickFrequency="5" SmallChange="5" LargeChange="25"
+                                                             Value="{Binding CaptionSize}"/>
+                                            <wpf:SliderValueBox Grid.Row="6" Grid.Column="2" Slider="{Binding ElementName=CaptionSizeSlider}"
+                                                       Margin="8,6,0,0"/>
                                             <!-- Free layout: size, tilt and which image lies on top -->
-                                            <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.FrameSize}" Target="{Binding ElementName=FrameSizeSlider}" Margin="0,6,8,0"
+                                            <Label Grid.Row="7" Grid.Column="0" Content="{wpf:Text Collage.FrameSize}" Target="{Binding ElementName=FrameSizeSlider}" Margin="0,6,8,0"
                                                    Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
-                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="FrameSizeSlider" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0"
+                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="FrameSizeSlider" Grid.Row="7" Grid.Column="1" Margin="0,6,0,0"
                                                              VerticalAlignment="Center" ToolTip="{wpf:Text Collage.FrameSizeTooltip}"
                                                              Minimum="5" Maximum="200" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10"
                                                              Value="{Binding SelectedCell.FrameSize}"
                                                              Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
-                                            <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding ValueText, ElementName=FrameSizeSlider}" Style="{StaticResource ValueTextStyle}"
-                                                       Margin="8,6,0,0" VerticalAlignment="Center"
+                                            <wpf:SliderValueBox Grid.Row="7" Grid.Column="2" Slider="{Binding ElementName=FrameSizeSlider}"
+                                                       Margin="8,6,0,0"
                                                        Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
-                                            <Label Grid.Row="7" Grid.Column="0" Content="{wpf:Text Collage.Tilt}" Target="{Binding ElementName=TiltSlider}" Margin="0,6,8,0"
+                                            <Label Grid.Row="8" Grid.Column="0" Content="{wpf:Text Collage.Tilt}" Target="{Binding ElementName=TiltSlider}" Margin="0,6,8,0"
                                                    Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
-                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Degrees}" x:Name="TiltSlider" Grid.Row="7" Grid.Column="1" Margin="0,6,0,0"
+                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Degrees}" x:Name="TiltSlider" Grid.Row="8" Grid.Column="1" Margin="0,6,0,0"
                                                              VerticalAlignment="Center" ToolTip="{wpf:Text Collage.TiltTooltip}"
                                                              Minimum="-180" Maximum="180" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="15"
                                                              Value="{Binding SelectedCell.Tilt}"
                                                              Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
-                                            <TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding ValueText, ElementName=TiltSlider}" Style="{StaticResource ValueTextStyle}"
-                                                       Margin="8,6,0,0" VerticalAlignment="Center"
+                                            <wpf:SliderValueBox Grid.Row="8" Grid.Column="2" Slider="{Binding ElementName=TiltSlider}"
+                                                       Margin="8,6,0,0"
                                                        Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
-                                            <StackPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0"
+                                            <StackPanel Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0"
                                                         Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}">
                                                 <Button Content="{wpf:Text Collage.BringToFront}" ToolTip="{wpf:Text Collage.BringToFrontTooltip}"
                                                         Style="{StaticResource SecondaryButtonStyle}" Click="BringToFront_Click"/>
                                                 <Button Content="{wpf:Text Collage.SendToBack}" ToolTip="{wpf:Text Collage.SendToBackTooltip}" Margin="6,0,0,0"
                                                         Style="{StaticResource SecondaryButtonStyle}" Click="SendToBack_Click"/>
                                             </StackPanel>
-                                            <Button Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                            <Button Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" Margin="0,10,0,0"
                                                     Content="{wpf:Text Collage.ApplyToAll}" ToolTip="{wpf:Text Collage.ApplyToAllTooltip}"
                                                     Style="{StaticResource SecondaryButtonStyle}" Click="ApplyToAll_Click"/>
                                         </Grid>

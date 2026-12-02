@@ -240,6 +240,7 @@ internal static class CollageFile
             CornerRadius = state.CornerRadius,
             Shadow = state.Shadow,
             BlurredFill = state.BlurredFill,
+            SharedBorders = state.SharedBorders,
             Font = state.Font,
             CaptionSize = state.CaptionSize,
             GrowToFit = state.GrowToFit,
@@ -503,7 +504,10 @@ internal static class CollageFile
             withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers,
             document.ColumnWeights, document.RowWeights, Math.Max(0, document.Shadow ?? current.Shadow),
             document.BlurredFill ?? current.BlurredFill, frames, document.Font ?? current.Font, document.CaptionSize ?? current.CaptionSize,
-            document.GrowToFit ?? current.GrowToFit);
+            document.GrowToFit ?? current.GrowToFit)
+        {
+            SharedBorders = document.SharedBorders ?? current.SharedBorders
+        };
     }
 
     private static int ClampSide(int? value, int fallback) => value is { } side ? Math.Max(CollageViewModel.MinSide, Math.Min(CollageRenderer.MaxSide, side)) : fallback;
@@ -604,6 +608,8 @@ internal sealed class CollageDocument
     public int? Shadow { get; set; }
 
     public bool? BlurredFill { get; set; }
+
+    public bool? SharedBorders { get; set; }
 
     public string Font { get; set; }
 

@@ -96,6 +96,11 @@ internal sealed class CollageState
 
     public string Paper { get; set; }
 
+    /// <summary>
+    /// Where two images touch, each draws half of its border (adjacent borders don't add up)
+    /// </summary>
+    public bool SharedBorders { get; set; }
+
     public Greenshot.Plugin.Collage.Layouts.CollageSizeShape SizeShape { get; set; }
 
     /// <summary>

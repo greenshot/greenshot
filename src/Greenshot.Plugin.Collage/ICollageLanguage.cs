@@ -973,7 +973,7 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string ResizeHandle { get; }
 
     /// <summary>
-    /// Drag to tilt the image
+    /// Drag to tilt the image (Shift: 15°)
     /// </summary>
     string TiltHandle { get; }
 
@@ -1106,4 +1106,24 @@ public interface ICollageLanguage : INotifyPropertyChanged
     /// Adding image {0} of {1}: {2} (downloading, the file is only in the cloud)
     /// </summary>
     string LoadingFromCloud { get; }
+
+    /// <summary>
+    /// All in one row
+    /// </summary>
+    string LayoutRow { get; }
+
+    /// <summary>
+    /// All in one column
+    /// </summary>
+    string LayoutColumn { get; }
+
+    /// <summary>
+    /// Adjacent borders don't add up
+    /// </summary>
+    string SharedBorders { get; }
+
+    /// <summary>
+    /// Where two placeholders meet, each draws half of its border: the line between them is as wide as the border around them
+    /// </summary>
+    string SharedBordersTooltip { get; }
 }

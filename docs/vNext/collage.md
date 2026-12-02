@@ -87,7 +87,8 @@ Select a placeholder with an image: *Selected placeholder* on the right gives it
   placeholder, it stays when images are swapped; the visible part of the image is cut to it and the border follows it,
 - an **effect**: *Black and white* or *Sepia*,
 - a **border** on the edge of the image, with its width and color (choosing a color gives a border of 4 pixels when it had none),
-- a **caption**: a line of text on a dark band at the bottom of the image, cut to its shape. It moves with the image.
+- a **caption**: a line of text on a dark band at the bottom of the image, inside its border and cut to its shape. It moves with the image.
+  *Caption size* below it sets the size of all captions (see *Font and Caption size*).
 
 *Apply to all placeholders* gives every placeholder the shape, and every image the effect and border, of the selected one. Border and effect move with the image when
 placeholders are swapped; an image placed into a placeholder takes over the border and effect of the image it replaces.
@@ -97,7 +98,8 @@ placeholders are swapped; an image placed into a placeholder takes over the bord
 The sections on the right (*Layout*, *Size*, *Look*, *Selected placeholder*) fold up with a click on their heading (or **Space** on it),
 while the window is open.
 
-- **Layout**: *Smart* (the first one, in the accent color with sparkles) and *A placeholder for every image* grow with the images.
+- **Layout**: *Smart* (the first one, in the accent color with sparkles), *A placeholder for every image*, *All in one row* and
+  *All in one column* grow with the images: the row and the column get a placeholder for every image, side by side or above each other.
   *Smart* has a placeholder for every image,
   each in the shape of its image, so no image is cut and no placeholder has bars: the collage is cut again and again, side by side or
   above each other, and the cuts which fill the collage best are taken (images of similar size are preferred). What the images can't
@@ -155,8 +157,14 @@ while the window is open.
   (width and height can't be entered then). With *Smart* the size grows until no image is made smaller. At most 16383 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
+- **Adjacent borders don't add up**: where two images with a border touch (spacing 0), each draws only half of its border, so the
+  line between them is as wide as the border around them; with a spacing of 0, a margin of 0 and a border on every image this gives
+  a frame with lines of the same width everywhere. Only for rectangles, not in the free layout. Off by default.
+- Every slider has a box with its value next to it: type a value and press **Enter** (or leave the box), **Escape** takes the value
+  back, **Up** and **Down** change it in small steps.
 - **Font** and **Caption size**: the font of the title, the captions and the step numbers (every installed font, shown in itself), and
-  the size of the captions from 50 to 300 % of the size which fits the image. In the editor the texts get the same font.
+  the size of all captions from 50 to 300 % of the size which fits the image (under *Selected placeholder*, below the caption). In
+  the editor the texts get the same font.
 - **Shadow**: a soft shadow behind every image, to the bottom right, in pixels (0 for none). It follows the shape of the image, an image
   over another one shadows it. In the editor the shadow is part of the image element.
 - **Blurred image around the images**: the space around an image which doesn't fill its placeholder shows a blurred, slightly darker
@@ -235,6 +243,7 @@ change the text.
   "spacing": 16,
   "margin": 16,
   "cornerRadius": 0,
+  "sharedBorders": false,
   "backgroundColor": "#FFFFFFFF",
   "title": "How to export",
   "stepNumbers": true,
@@ -275,6 +284,7 @@ OriginalSize=False
 StepNumbers=False
 Shadow=0
 BlurredFill=False
+SharedBorders=False
 Font=Segoe UI
 CaptionSize=100
 GrowToFit=False
@@ -297,12 +307,13 @@ format and quality of *Save as* and the PNG of *Copy* on the *Plugins* page of t
 |---|---|
 | `CollagePlugin` | Registers the texts, the `[Collage]` section, the destination (only for beta testers), the file opener for `.gscz`/`.gsct` (for everyone, the installer registers them), the `Collage` recipe step and the built-in recipe *Collage* (tray menu entry and hotkey, for beta testers); owns the one window. |
 | `Layouts/CollageLayout`, `CollageCell` | A layout is a grid of equal columns and rows, a placeholder covers one or more cells (like a WPF `Grid` with spans). |
-| `Layouts/CollageLayouts` | The fixed layouts and the automatic one (`auto`), which has a placeholder for every image. Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
+| `Layouts/CollageLayouts` | The fixed layouts and the ones which grow with the images: the automatic one (`auto`), which has a placeholder for every image, the row (`row`) and the column (`column`). Ids are stored in greenshot.ini, the names are `layout_<id>` in the language pack. |
 | `Layouts/CollageSmartLayout` | The smart layout: a slicing tree over the images in their order (as in "Blocked Recursive Image Composition", HP Labs). For every part height = width × P + Q (spacing included), so a tree gives exact placeholders in the shape of the images. Dynamic programming over runs of images keeps 12 trees of different shapes per run; the best whole tree fills the most area with images of similar size. |
 | `Files/CollageFile` | The template (`.gsct`, JSON) and collage (`.gscz`, zip) files: writes a `CollageState` with System.Text.Json, reads it back into one (`ToState`), applied by `CollageViewModel.ApplyFile` as an undo step. |
 | `Destinations/CollageIconProvider` | The icon of the destination and the tray entry, drawn in every size (`collage:icon`). |
 | `ViewModels/CollageDividerViewModel` | A divider between columns or rows in the preview; moving it changes the weights of the two columns (`CollageGeometry.MoveDivider`), which `Calculate` uses to share the width. |
 | `Rendering/CollageText` | Title band, caption band and step circle in pixels of the collage (sizes follow the collage and the image), used by the preview, the renderer and the text elements for the editor. |
+| `Rendering/CollageBorders` | Adjacent borders don't add up: which sides of an image touch another one, the border width on every side (half on a shared side, the left/top half rounded down and the right/bottom half rounded up) and the ring which is filled then; the caption band lies inside the border. |
 | `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageFrame` | Where an image of the free layout is: center, size and tilt relative to the area of the images, so it survives another collage size; `Default` gives the starting grid. |
 | `Layouts/CollageShapeArrangement` | Images in a shape: a honeycomb grid inside the shape (tested point by point), with the largest distance that still gives every image a point; extra points are left out in the middle. |
