@@ -38,6 +38,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | R, G, B, Y, O, P | pen in red, green, blue, yellow, orange, pink (ZoomIt) |
 | Shift+R, G, B, Y, O, P | highlighter in that colour (ZoomIt) |
 | 1 to 8 | the colours, 7 black, 8 white |
+| 9 | your own colour, picked with the + after the colours |
 | Ctrl+P, Ctrl+I | pen, highlighter (PowerPoint) |
 | Hold Shift, Ctrl, Tab, Ctrl+Shift while drawing with the pen | line, rectangle, ellipse, arrow (ZoomIt); the shapes have their own buttons too |
 | T | text (ZoomIt) |
@@ -85,6 +86,29 @@ look at the real monitor, so put it on your own screen for that.
 When the bar is on another monitor, it stays visible in the pointer mode, and a click on a tool brings you back to drawing. On
 the same monitor it hides in the pointer mode, so it doesn't cover the application.
 
+A right click on the bar picks its layout, and GreenBoard remembers it:
+
+- **Row:** one long row, at the bottom of the monitor (it wraps on a narrow monitor).
+- **Column:** one column, for the side of a monitor.
+- **Block:** a compact block, e.g. on your own screen next to the presentation.
+
+The buttons are in groups, and a group stays together when the bar wraps:
+
+| Group | Buttons |
+|---|---|
+| Mode | pointer, select |
+| Draw | pen, highlighter, line, arrow, rectangle, ellipse, text, numbered step |
+| Cover | blur pen, redact box |
+| Insert | emoji, stamp, and what plugins offer (QR code) |
+| Colours | the eight colours, your own colour, + to pick it |
+| Options | snapping, hide the cursor, undo, clear |
+| Present | laser, spotlight, zoom, freeze, clock |
+| Background | whiteboard, blackboard, camera |
+| Out | export, next monitor, keys, close |
+
+**Your own colour:** the + after the colours opens the colour picker of the editor, with its pipette. The colour gets a dot
+of its own (key 9), and GreenBoard remembers it.
+
 ## Laser pointer and spotlight
 
 - **Laser pointer** (Ctrl+L, ● button): a glowing red dot replaces the mouse cursor, in drawing and in the pointer mode. In the
@@ -119,11 +143,15 @@ window to snap to. On the frozen monitor the parts are those of the live applica
 - **V (▣ button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
   and format you used last for a capture from a camera or capture card. Right-click the button to pick another device.
 
-## Emoji and stamps
+## Emoji, stamps and QR codes
 
 - **. (☺ button):** pick an emoji in the editor's emoji picker. Each click places it, and its size follows the thickness.
 - **Ctrl+Shift+K (❖ button):** pick a stamp of the Stamps plugin (beta). *Edit stamps...* opens the stamps window to add, name
   and delete stamps, without the editor.
+- **▦ (QR / Barcode):** a QR code or barcode, from the Zxing plugin. Its window asks what to encode: a link or text (filled in
+  from the clipboard), Wi-Fi, a business card, an e-mail, an event and more. The code goes in the middle of the monitor, large
+  enough to scan from a screen share; the wheel sizes it, and it stays sharp at every size. Other plugins can offer more here
+  (see [insert-providers.md](insert-providers.md)).
 - After you place one, the select tool is on, so you can move it right away.
 
 ## Zoom

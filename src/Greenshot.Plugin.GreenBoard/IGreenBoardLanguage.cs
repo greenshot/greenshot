@@ -143,11 +143,6 @@ namespace Greenshot.Plugin.GreenBoard
         string HideCursor { get; }
 
         /// <summary>
-        /// Drag to move the bar
-        /// </summary>
-        string MoveBar { get; }
-
-        /// <summary>
         /// Thickness {0}
         /// </summary>
         string ThicknessHint { get; }
@@ -217,6 +212,46 @@ namespace Greenshot.Plugin.GreenBoard
         /// Shown when snapping turns off
         /// </summary>
         string SnappingOffHint { get; }
+
+        /// <summary>
+        /// Tooltip of the grip: drag it, right click for the layout
+        /// </summary>
+        string MoveBarLayout { get; }
+
+        /// <summary>
+        /// Bar layout: one row
+        /// </summary>
+        string BarRow { get; }
+
+        /// <summary>
+        /// Bar layout: one column
+        /// </summary>
+        string BarColumn { get; }
+
+        /// <summary>
+        /// Bar layout: a compact block
+        /// </summary>
+        string BarBlock { get; }
+
+        /// <summary>
+        /// Your own colour (9)
+        /// </summary>
+        string CustomColor { get; }
+
+        /// <summary>
+        /// Pick your own colour
+        /// </summary>
+        string PickColor { get; }
+
+        /// <summary>
+        /// Whiteboard button (W)
+        /// </summary>
+        string Whiteboard { get; }
+
+        /// <summary>
+        /// Blackboard button (K)
+        /// </summary>
+        string Blackboard { get; }
 
         /// <summary>
         /// Spotlight on: Ctrl+mouse wheel sizes it, F turns it off
@@ -502,6 +537,11 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help: snapping on or off
         /// </summary>
         string KeySnapping { get; }
+
+        /// <summary>
+        /// Key help: your own colour
+        /// </summary>
+        string KeyCustomColor { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
