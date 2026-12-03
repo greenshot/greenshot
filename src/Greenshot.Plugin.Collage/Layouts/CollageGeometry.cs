@@ -224,6 +224,13 @@ public static class CollageGeometry
     /// <summary>
     /// The corner radius, at most half of the shorter side
     /// </summary>
+    /// <summary>
+    /// A value of the look (margin, spacing, corners, border, shadow) as entered, in pixels of a collage which is <paramref name="scale"/>
+    /// times the screen size; at least 1 pixel when it is set at all
+    /// </summary>
+    public static int ScaleLook(int value, double scale) =>
+        value <= 0 ? 0 : Math.Max(1, (int)Math.Round(value * (scale > 0 && !double.IsInfinity(scale) ? scale : 1)));
+
     public static double ClampRadius(double radius, Rect rect) => rect.IsEmpty ? 0 : Math.Max(0, Math.Min(radius, Math.Min(rect.Width, rect.Height) / 2));
 
     /// <summary>

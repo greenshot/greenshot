@@ -1232,10 +1232,10 @@ public sealed class CollageViewModel : ObservableObject
         var current = Enumerable.Range(0, Cells.Count).Select(PlacementAt).ToList();
         // The same images (turned the same) at the same size: the orders found before are still good
         string key = string.Join(",", current.Select(placement => placement == null ? "-" : $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(placement)}:{placement.Rotation}").OrderBy(part => part, StringComparer.Ordinal))
-            + $"|{CollageWidth}x{CollageHeight}|{Margin}|{Spacing}";
+            + $"|{CollageWidth}x{CollageHeight}|{LookMargin}|{LookSpacing}";
         if (_bestOrders == null || key != _bestOrdersKey)
         {
-            var orders = CollageSmartLayout.BestOrders(ImageRatios(), CollageWidth, CollageHeight, Margin, Spacing);
+            var orders = CollageSmartLayout.BestOrders(ImageRatios(), CollageWidth, CollageHeight, LookMargin, LookSpacing);
             _bestOrders = orders.Select(order => order.Select(index => current[index]).ToList()).ToList();
             _bestOrdersKey = key;
             _bestOrderIndex = 0;
@@ -1300,7 +1300,7 @@ public sealed class CollageViewModel : ObservableObject
         int title = Math.Max(0, Math.Min(TitleHeight, CollageHeight - MinSide));
         var current = Enumerable.Range(0, layout.Cells.Count).Select(PlacementAt).ToList();
         var ratios = Enumerable.Range(0, layout.Cells.Count).Select(index => ImageSizeAt(index) is { } size ? size.Width / size.Height : (double?)null).ToList();
-        var result = CollageOptimizer.Optimize(layout, ratios, CollageWidth, CollageHeight - title, Margin, Spacing, MinSide, CollageRenderer.MaxSide - title);
+        var result = CollageOptimizer.Optimize(layout, ratios, CollageWidth, CollageHeight - title, LookMargin, LookSpacing, MinSide, CollageRenderer.MaxSide - title);
 
         RecordUndo();
         for (int i = 0; i < current.Count; i++)
@@ -1345,8 +1345,8 @@ public sealed class CollageViewModel : ObservableObject
                 return;
             }
 
-            int newWidth = Math.Min(width, rects.Max(rect => rect.X + rect.Width) - rects.Min(rect => rect.X) + 2 * Margin);
-            int newHeight = Math.Min(height, rects.Max(rect => rect.Y + rect.Height) - rects.Min(rect => rect.Y) + 2 * Margin);
+            int newWidth = Math.Min(width, rects.Max(rect => rect.X + rect.Width) - rects.Min(rect => rect.X) + 2 * LookMargin);
+            int newHeight = Math.Min(height, rects.Max(rect => rect.Y + rect.Height) - rects.Min(rect => rect.Y) + 2 * LookMargin);
             if (newWidth == width && newHeight == height)
             {
                 break;
@@ -1393,14 +1393,14 @@ public sealed class CollageViewModel : ObservableObject
         var placed = cells
             .Select(cell => new PlacedImage(cell.Rect,
                 cell.Placement.Source(preview: false), cell.Placement.Zoom,
-                cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.DisplayCaption, cell.Step,
+                cell.Placement.Offset, Scaled(cell.Placement.BorderWidth), cell.Placement.BorderColor, cell.Shape, cell.DisplayCaption, cell.Step,
                 _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null, cell.Angle)
             {
                 SharedSides = cell.SharedSides
             })
             .ToList();
-        return new CollageDefinition(result.Width, result.Height, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
-            _title, Shadow, Font, CaptionSize, new Rect(0, 0, result.Width, result.Height));
+        return new CollageDefinition(result.Width, result.Height, Color.FromArgb(color.A, color.R, color.G, color.B), LookCornerRadius, placed, _backgroundImage?.Data.Image,
+            _title, LookShadow, Font, CaptionSize, new Rect(0, 0, result.Width, result.Height));
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
@@ -1688,10 +1688,28 @@ public sealed class CollageViewModel : ObservableObject
     private void ArrangeCells(CollageLayout layout)
     {
         bool smart = _selectedLayout.IsSmart;
-        var extent = !UsesOriginalSize ? null
+        Size? OriginalExtent() => !UsesOriginalSize ? null
             : IsFreeform ? FreeformSizeForOriginal()
             : smart ? SmartSizeForOriginal()
-            : CollageGeometry.SizeForOriginal(layout, ImageSizeAt, Margin, Spacing, CollageRenderer.MaxSide);
+            : CollageGeometry.SizeForOriginal(layout, ImageSizeAt, LookMargin, LookSpacing, CollageRenderer.MaxSide);
+
+        Size? extent;
+        if (UsesOriginalSize)
+        {
+            // The images decide the size, and the look grows with it: first the size with the look as entered, then with the look of that size
+            _lookScale = 1;
+            extent = OriginalExtent();
+            _lookScale = LookScaleFor(extent?.Width ?? CollageWidth, extent?.Height ?? CollageHeight);
+            if (_lookScale != 1)
+            {
+                extent = OriginalExtent();
+            }
+        }
+        else
+        {
+            _lookScale = LookScaleFor(ClampSide(_configuration.Width), ClampSide(_configuration.Height));
+            extent = null;
+        }
         if (extent is { } images && CollageText.HasText(_title))
         {
             // The title band comes on top of what the images need
@@ -1723,11 +1741,11 @@ public sealed class CollageViewModel : ObservableObject
             {
                 var rects = smart
                     ? SmartRects(CollageWidth, height)
-                    : CollageGeometry.Calculate(layout, CollageWidth, height, Margin, Spacing, columnWeights, rowWeights);
+                    : CollageGeometry.Calculate(layout, CollageWidth, height, LookMargin, LookSpacing, columnWeights, rowWeights);
                 for (int i = 0; i < Cells.Count && i < rects.Count; i++)
                 {
                     var rect = rects[i];
-                    Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, null, Font, CaptionSize);
+                    Cells[i].Arrange(new Int32Rect(rect.X, rect.Y + Math.Max(0, title), rect.Width, rect.Height), _previewScale, LookCornerRadius, LookShadow, _configuration.BlurredFill, null, Font, CaptionSize, _lookScale);
                 }
             }
         }
@@ -1752,6 +1770,39 @@ public sealed class CollageViewModel : ObservableObject
         OnPropertyChanged(nameof(PreviewHeight));
     }
 
+    /// <summary>
+    /// The look (margin, spacing, corners, borders, shadow) is entered in pixels of a collage of screen size, the longer side this long;
+    /// a larger or smaller collage gets it larger or smaller, so it looks the same in every size
+    /// </summary>
+    internal const double LookReferenceSide = 1920;
+
+    // Pixels of this collage per pixel of the look as entered
+    private double _lookScale = 1;
+
+    /// <summary>
+    /// Pixels of this collage per pixel of the look as entered, see <see cref="LookReferenceSide"/>
+    /// </summary>
+    internal double LookScale => _lookScale;
+
+    private static double LookScaleFor(double width, double height)
+    {
+        double longer = Math.Max(width, height);
+        return longer > 0 && !double.IsNaN(longer) && !double.IsInfinity(longer) ? longer / LookReferenceSide : 1;
+    }
+
+    /// <summary>
+    /// A value of the look in pixels of this collage; at least 1 pixel when it is set at all
+    /// </summary>
+    private int Scaled(int value) => CollageGeometry.ScaleLook(value, _lookScale);
+
+    private int LookMargin => Scaled(Margin);
+
+    private int LookSpacing => Scaled(Spacing);
+
+    private int LookShadow => Scaled(Shadow);
+
+    private int LookCornerRadius => Scaled(CornerRadius);
+
     private (string Key, IReadOnlyList<Int32Rect> Rects) _smartRects;
 
     /// <summary>
@@ -1761,10 +1812,10 @@ public sealed class CollageViewModel : ObservableObject
     private IReadOnlyList<Int32Rect> SmartRects(int width, int height)
     {
         var ratios = ImageRatios();
-        string key = FormattableString.Invariant($"{width}x{height} {Margin} {Spacing}: {string.Join(",", ratios.Select(ratio => ratio.ToString("R", CultureInfo.InvariantCulture)))}");
+        string key = FormattableString.Invariant($"{width}x{height} {LookMargin} {LookSpacing}: {string.Join(",", ratios.Select(ratio => ratio.ToString("R", CultureInfo.InvariantCulture)))}");
         if (_smartRects.Key != key)
         {
-            _smartRects = (key, CollageSmartLayout.Calculate(ratios, width, height, Margin, Spacing));
+            _smartRects = (key, CollageSmartLayout.Calculate(ratios, width, height, LookMargin, LookSpacing));
         }
 
         return _smartRects.Rects;
@@ -1782,7 +1833,7 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// Around the images of the free layout: the margin and the shadow, so the shadow isn't cut
     /// </summary>
-    private int FreeformInset => Math.Max(0, Margin) + CollageRenderer.ShadowExtent(Shadow);
+    private int FreeformInset => Math.Max(0, LookMargin) + CollageRenderer.ShadowExtent(LookShadow);
 
     /// <summary>
     /// The area of the starting grid of the free layout, in pixels of the arrangement: in the proportions of the chosen size, so large that
@@ -1872,7 +1923,7 @@ public sealed class CollageViewModel : ObservableObject
         foreach (var cell in Cells)
         {
             var frame = frames[cell.Index];
-            cell.Arrange(_freeformView.ToCollage(frame.ToRect(ratios[cell.Index])), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, frame, Font, CaptionSize);
+            cell.Arrange(_freeformView.ToCollage(frame.ToRect(ratios[cell.Index])), _previewScale, LookCornerRadius, LookShadow, _configuration.BlurredFill, frame, Font, CaptionSize, _lookScale);
         }
     }
 
@@ -1980,7 +2031,7 @@ public sealed class CollageViewModel : ObservableObject
         var ratios = ImageRatios();
         var frames = FreeformFrames();
         return Cells.Where(cell => cell != moving && cell.Index < frames.Count)
-            .Select(cell => new CollageSnapTarget(frames[cell.Index].Bounds(ratios[cell.Index]), cell.BorderWidth / _freeformView.Scale))
+            .Select(cell => new CollageSnapTarget(frames[cell.Index].Bounds(ratios[cell.Index]), Scaled(cell.BorderWidth) / _freeformView.Scale))
             .ToList();
     }
 
@@ -2101,8 +2152,8 @@ public sealed class CollageViewModel : ObservableObject
         var area = FreeformStartArea();
         var ratios = ImageRatios();
         var rects = string.Equals(layoutId, CollageLayouts.SmartId, StringComparison.OrdinalIgnoreCase)
-            ? CollageSmartLayout.Calculate(ratios, area.Width, area.Height, 0, Spacing)
-            : CollageGeometry.Calculate(CollageLayouts.Get(layoutId, Cells.Count), area.Width, area.Height, 0, Spacing);
+            ? CollageSmartLayout.Calculate(ratios, area.Width, area.Height, 0, LookSpacing)
+            : CollageGeometry.Calculate(CollageLayouts.Get(layoutId, Cells.Count), area.Width, area.Height, 0, LookSpacing);
         RecordUndo();
         var frames = FreeformFrames();
         _frames.Clear();
@@ -2148,8 +2199,8 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
-        var columns = CollageGeometry.EdgesOf(layout.Columns, CollageWidth, Margin, Spacing, columnWeights, out int columnSpacing);
-        var rows = CollageGeometry.EdgesOf(layout.Rows, height, Margin, Spacing, rowWeights, out int rowSpacing);
+        var columns = CollageGeometry.EdgesOf(layout.Columns, CollageWidth, LookMargin, LookSpacing, columnWeights, out int columnSpacing);
+        var rows = CollageGeometry.EdgesOf(layout.Rows, height, LookMargin, LookSpacing, rowWeights, out int rowSpacing);
         // The same dividers as before stay the same objects (a drag goes on), only their places change
         int expected = layout.Columns - 1 + layout.Rows - 1;
         if (Dividers.Count != expected || Dividers.Count(divider => divider.IsVertical) != layout.Columns - 1)
@@ -2211,7 +2262,7 @@ public sealed class CollageViewModel : ObservableObject
         }
 
         int length = isVertical ? CollageWidth : CollageHeight - Math.Max(0, Math.Min(TitleHeight, CollageHeight - MinSide));
-        int available = CollageGeometry.Available(count, length, Margin, Spacing);
+        int available = CollageGeometry.Available(count, length, LookMargin, LookSpacing);
         RecordUndo($"divider:{isVertical}:{index}");
         var weights = CollageGeometry.MoveDivider(isVertical ? _columnWeights : _rowWeights, count, index, pixels, available);
         if (isVertical)
@@ -2343,7 +2394,7 @@ public sealed class CollageViewModel : ObservableObject
         double height = ClampSide(_configuration.Height);
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            var rects = CollageSmartLayout.Calculate(ratios, (int)width, (int)height, Margin, Spacing);
+            var rects = CollageSmartLayout.Calculate(ratios, (int)width, (int)height, LookMargin, LookSpacing);
             double factor = 0;
             for (int i = 0; i < rects.Count; i++)
             {
@@ -2359,7 +2410,7 @@ public sealed class CollageViewModel : ObservableObject
             }
 
             // Margin and spacing stay, the images grow
-            double margin = 2 * Margin;
+            double margin = 2 * LookMargin;
             double largest = Math.Max((width - margin) * factor, (height - margin) * factor);
             double limit = largest + margin > CollageRenderer.MaxSide ? (CollageRenderer.MaxSide - margin) / largest : 1;
             width = Math.Max(MinSide, Math.Ceiling((width - margin) * factor * limit + margin));
