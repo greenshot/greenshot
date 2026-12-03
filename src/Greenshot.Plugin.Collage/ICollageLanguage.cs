@@ -983,16 +983,6 @@ public interface ICollageLanguage : INotifyPropertyChanged
     string ArrangeGrid { get; }
 
     /// <summary>
-    /// Grow to fit all images
-    /// </summary>
-    string GrowToFit { get; }
-
-    /// <summary>
-    /// The result gets as large as needed for all images, also the ones over the edge; otherwise they are cut at the edge. A background image keeps the size of the collage.
-    /// </summary>
-    string GrowToFitTooltip { get; }
-
-    /// <summary>
     /// Font:
     /// </summary>
     string Font { get; }

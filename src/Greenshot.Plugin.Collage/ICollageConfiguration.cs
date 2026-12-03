@@ -105,10 +105,6 @@ public interface ICollageConfiguration : IIniSection
     [DefaultValue(100)]
     int CaptionSize { get; set; }
 
-    [Description("Free layout: True makes the collage as large as needed for all images, images over the edge are cut otherwise; a background image keeps the size of the collage")]
-    [DefaultValue(false)]
-    bool GrowToFit { get; set; }
-
     [Description("The file name Save as suggests for a collage, a template like the file name pattern of Greenshot, e.g. ${payload.time:yyyy-MM-dd HH_mm_ss}-${payload.title} (the title is Collage); empty for the file name pattern of Greenshot")]
     [DefaultValue("")]
     string FileNameTemplate { get; set; }

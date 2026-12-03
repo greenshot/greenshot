@@ -413,18 +413,51 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
-        public void Freeform_HasNoDividers_AndIgnoresOriginalSize()
+        public void Freeform_HasNoDividers_FullResolutionShowsTheImages1To1()
         {
             var viewModel = CreateViewModel(out var configuration);
             viewModel.AddImages(new[] { Image("a", 80, 40), Image("b", 40, 40) });
-            viewModel.SizePurpose = CollageSizePurpose.Original;
             viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+            viewModel.SizePurpose = CollageSizePurpose.Original;
 
             Assert.Empty(viewModel.Dividers);
-            Assert.True(viewModel.IsSizeEditable);
-            Assert.False(viewModel.CanUseOriginalSize);
-            Assert.Equal(configuration.Width, viewModel.CollageWidth);
+            Assert.Equal(CollageSizePurpose.Original, viewModel.SizePurpose);
+            Assert.False(viewModel.IsSizeEditable);
+            // The starting grid shows the smallest image 1:1, the other one as large as it
+            Assert.Equal(40, viewModel.Cells[1].Rect.Width);
+            Assert.Equal(40, viewModel.Cells[1].Rect.Height);
+            Assert.Equal(100, viewModel.Cells[1].FrameSize);
+            Assert.NotEqual(configuration.Width, viewModel.CollageWidth);
+
+            // 100 % makes the larger one 1:1 too, the collage grows with it
+            int width = viewModel.CollageWidth;
+            viewModel.Cells[0].FrameSize = 100;
+            Assert.Equal(80, viewModel.Cells[0].Rect.Width);
+            Assert.Equal(40, viewModel.Cells[0].Rect.Height);
+            Assert.True(viewModel.CollageWidth > width, $"{viewModel.CollageWidth} is not larger than {width}");
         }
+
+        [Fact]
+        public void Freeform_AnotherShape_ScalesTheArrangementEvenly()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+            viewModel.AddImages(new[] { Image("a", 300, 400), Image("b", 400, 300), Image("c", 400, 400) });
+            viewModel.MoveFrame(viewModel.Cells[2], new Vector(200, 50));
+            var landscape = viewModel.Cells.Select(cell => cell.Rect).ToList();
+
+            viewModel.SizeShape = CollageSizeShape.Portrait;
+            var portrait = viewModel.Cells.Select(cell => cell.Rect).ToList();
+
+            // Smaller, but the same arrangement: sizes and distances shrink by the same factor
+            double factor = portrait[0].Width / (double)landscape[0].Width;
+            Assert.True(factor < 1, $"{factor}");
+            // Within the rounding to whole pixels
+            Assert.InRange(portrait[1].Width - landscape[1].Width * factor, -2, 2);
+            Assert.InRange(portrait[2].X - portrait[0].X - (landscape[2].X - landscape[0].X) * factor, -2, 2);
+            Assert.InRange(portrait[2].Y - portrait[0].Y - (landscape[2].Y - landscape[0].Y) * factor, -2, 2);
+        }
+
             [Fact]
         public void Freeform_ArrangeInAShape_IsOneUndoStep()
         {
@@ -468,27 +501,35 @@ namespace Greenshot.Tests.Collage
         }
 
             [Fact]
-        public void Freeform_GrowToFit_MakesRoomForImagesOverTheEdge_TheBackgroundKeepsTheSize()
+        public void Freeform_AnImageMovedOverTheEdge_StaysInTheCollage()
         {
-            var viewModel = CreateViewModel(out var configuration);
+            var viewModel = CreateViewModel(out _);
             viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
             viewModel.AddImages(new[] { Image("a", 80, 40), Image("b", 40, 40) });
-            viewModel.AddBackgroundImage(Image("background", 20, 20));
             // Far over the right edge
             viewModel.MoveFrame(viewModel.Cells[0], new Vector(viewModel.CollageWidth, 0));
 
-            var cut = viewModel.CreateDefinition();
-            Assert.Equal(viewModel.CollageWidth, cut.Width);
+            var definition = viewModel.CreateDefinition();
 
-            viewModel.GrowToFit = true;
-            var grown = viewModel.CreateDefinition();
-            Assert.True(grown.Width > viewModel.CollageWidth, $"{grown.Width} is not larger than {viewModel.CollageWidth}");
-            Assert.Equal(viewModel.CollageWidth, grown.Canvas.Width, 3);
-            Assert.Equal(viewModel.CollageHeight, grown.Canvas.Height, 3);
-            Assert.True(grown.Images.All(image => image.Cell.X >= 0 && image.Cell.X + image.Cell.Width <= grown.Width));
+            Assert.Equal(viewModel.CollageWidth, definition.Width);
+            Assert.True(definition.Images.All(image => image.Cell.X >= 0 && image.Cell.X + image.Cell.Width <= definition.Width),
+                string.Join(", ", definition.Images.Select(image => image.Cell)));
+        }
 
-            viewModel.Undo();
-            Assert.False(viewModel.GrowToFit);
+        [Fact]
+        public void Freeform_WhileAnImageIsDragged_TheCollageKeepsItsScale()
+        {
+            var viewModel = CreateViewModel(out _);
+            viewModel.SelectedLayout = viewModel.Layouts.Single(layout => layout.IsFreeform);
+            viewModel.AddImages(new[] { Image("a", 80, 40), Image("b", 40, 40) });
+            int width = viewModel.Cells[1].Rect.Width;
+
+            viewModel.BeginFrameDrag();
+            viewModel.MoveFrame(viewModel.Cells[0], new Vector(viewModel.CollageWidth, 0));
+            Assert.Equal(width, viewModel.Cells[1].Rect.Width);
+
+            viewModel.EndFrameDrag();
+            Assert.True(viewModel.Cells[1].Rect.Width < width, $"{viewModel.Cells[1].Rect.Width} is not smaller than {width}");
         }
 
         [Fact]

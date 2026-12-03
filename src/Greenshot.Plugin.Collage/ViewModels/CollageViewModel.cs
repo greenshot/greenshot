@@ -120,7 +120,7 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// What the collage is for, which decides its size; full resolution (1:1) not in the free layout
     /// </summary>
-    public IReadOnlyList<Choice<CollageSizePurpose>> SizePurposes => IsFreeform ? _sizePurposes.Where(choice => choice.Value != CollageSizePurpose.Original).ToList() : _sizePurposes;
+    public IReadOnlyList<Choice<CollageSizePurpose>> SizePurposes => _sizePurposes;
 
     private readonly IReadOnlyList<Choice<CollageSizePurpose>> _sizePurposes = new[]
     {
@@ -260,7 +260,6 @@ public sealed class CollageViewModel : ObservableObject
             OnPropertyChanged(nameof(ClipsImages));
             OnPropertyChanged(nameof(IsSizeEditable));
             OnPropertyChanged(nameof(CanOptimize));
-            OnPropertyChanged(nameof(CanUseOriginalSize));
             OnPropertyChanged(nameof(CanShareBorders));
             NotifySizePurpose();
             _configuration.Layout = value.Id;
@@ -357,7 +356,7 @@ public sealed class CollageViewModel : ObservableObject
             : _configuration.SizePurpose;
         set
         {
-            if (value == SizePurpose || (value == CollageSizePurpose.Original && IsFreeform))
+            if (value == SizePurpose)
             {
                 return;
             }
@@ -465,7 +464,15 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private void ApplySizePurpose()
     {
-        if (CollageSizing.SizeFor(SizePurpose, Paper, SizeShape, ClampSide(_configuration.Width), ClampSide(_configuration.Height)) is { } size)
+        int width = ClampSide(_configuration.Width), height = ClampSide(_configuration.Height);
+        if (IsFreeform && SizeShape == CollageSizeShape.Free && CollageFreeformView.Extent(FreeformFrames(), ImageRatios()) is { IsEmpty: false } extent)
+        {
+            // The free layout in its own proportions: no background beside the images
+            width = ClampSide((int)Math.Round(extent.Width) + 2 * FreeformInset);
+            height = ClampSide((int)Math.Round(extent.Height) + 2 * FreeformInset);
+        }
+
+        if (CollageSizing.SizeFor(SizePurpose, Paper, SizeShape, width, height) is { } size)
         {
             SetSize(size.Width, size.Height);
         }
@@ -616,11 +623,9 @@ public sealed class CollageViewModel : ObservableObject
     public bool IsFreeform => _selectedLayout.IsFreeform;
 
     /// <summary>
-    /// "1:1" sizes the placeholders after the images: not in the free layout, where the images have the size they are given
+    /// "1:1": the placeholders get the size of their images, in the free layout the arrangement is shown in its own pixels
     /// </summary>
-    public bool CanUseOriginalSize => !IsFreeform;
-
-    private bool UsesOriginalSize => _configuration.OriginalSize && !IsFreeform;
+    private bool UsesOriginalSize => _configuration.OriginalSize;
 
     public int Spacing
     {
@@ -774,28 +779,8 @@ public sealed class CollageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Free layout: the result grows until all images fit, otherwise images over the edge are cut. A background image keeps the size
-    /// of the collage.
-    /// </summary>
-    public bool GrowToFit
-    {
-        get => _configuration.GrowToFit;
-        set
-        {
-            if (_configuration.GrowToFit == value)
-            {
-                return;
-            }
-
-            RecordUndo();
-            _configuration.GrowToFit = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(ClipsImages));
-        }
-    }
-
-    /// <summary>
-    /// The preview cuts the images at the edge of the collage: not when the free layout grows to fit them
+    /// The preview cuts the images at the edge of the collage: not in the free layout, which is as large as its images, only while an
+    /// image is dragged it can be over the edge
     /// </summary>
     /// <summary>
     /// The file name Save as suggests, empty for the file name pattern of Greenshot
@@ -807,7 +792,7 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     internal ICollageConfiguration Configuration => _configuration;
 
-    public bool ClipsImages => !(IsFreeform && _configuration.GrowToFit);
+    public bool ClipsImages => !IsFreeform;
 
     public int CornerRadius
     {
@@ -1404,11 +1389,9 @@ public sealed class CollageViewModel : ObservableObject
     {
         var color = _configuration.BackgroundColor;
         var cells = Cells.Where(cell => !cell.IsEmpty && cell.Rect.Width > 0 && cell.Rect.Height > 0).ToList();
-        // The collage as it is set, in the result; larger than it when the free layout grows to fit all images
-        var canvas = new Int32Rect(0, 0, CollageWidth, CollageHeight);
-        var result = IsFreeform && _configuration.GrowToFit ? GrownSize(cells, canvas) : canvas;
+        var result = new Int32Rect(0, 0, CollageWidth, CollageHeight);
         var placed = cells
-            .Select(cell => new PlacedImage(new Int32Rect(cell.Rect.X + canvas.X - result.X, cell.Rect.Y + canvas.Y - result.Y, cell.Rect.Width, cell.Rect.Height),
+            .Select(cell => new PlacedImage(cell.Rect,
                 cell.Placement.Source(preview: false), cell.Placement.Zoom,
                 cell.Placement.Offset, cell.Placement.BorderWidth, cell.Placement.BorderColor, cell.Shape, cell.DisplayCaption, cell.Step,
                 _configuration.BlurredFill ? cell.Placement.Image.Data.BlurredFill(cell.Placement.Effect, cell.Placement.Rotation) : null, cell.Angle)
@@ -1417,34 +1400,7 @@ public sealed class CollageViewModel : ObservableObject
             })
             .ToList();
         return new CollageDefinition(result.Width, result.Height, Color.FromArgb(color.A, color.R, color.G, color.B), CornerRadius, placed, _backgroundImage?.Data.Image,
-            _title, Shadow, Font, CaptionSize, new Rect(canvas.X - result.X, canvas.Y - result.Y, canvas.Width, canvas.Height));
-    }
-
-    /// <summary>
-    /// The collage and every image with its tilt, shadow and the margin around it; at most as large as a collage can be
-    /// </summary>
-    /// <returns>the result in pixels of the collage, its position can be left of and above the collage</returns>
-    private Int32Rect GrownSize(IEnumerable<CollageCellViewModel> cells, Int32Rect canvas)
-    {
-        var bounds = new Rect(canvas.X, canvas.Y, canvas.Width, canvas.Height);
-        double around = CollageRenderer.ShadowExtent(Shadow) + Margin;
-        foreach (var cell in cells)
-        {
-            var rect = new Rect(cell.Rect.X, cell.Rect.Y, cell.Rect.Width, cell.Rect.Height);
-            if (Math.Abs(cell.Angle) > 0.001)
-            {
-                rect = new RotateTransform(cell.Angle, rect.X + rect.Width / 2, rect.Y + rect.Height / 2).TransformBounds(rect);
-            }
-
-            rect.Inflate(around, around);
-            bounds.Union(rect);
-        }
-
-        int left = (int)Math.Floor(bounds.X);
-        int top = (int)Math.Floor(bounds.Y);
-        int width = Math.Min(CollageRenderer.MaxSide, (int)Math.Ceiling(bounds.Right) - left);
-        int height = Math.Min(CollageRenderer.MaxSide, (int)Math.Ceiling(bounds.Bottom) - top);
-        return new Int32Rect(left, top, width, height);
+            _title, Shadow, Font, CaptionSize, new Rect(0, 0, result.Width, result.Height));
     }
 
     private CollagePlacement PlacementAt(int index) => index < _placements.Count ? _placements[index] : null;
@@ -1589,7 +1545,7 @@ public sealed class CollageViewModel : ObservableObject
         _selectedLayout.Id, _configuration.Width, _configuration.Height, _configuration.Spacing, _configuration.Margin, _configuration.CornerRadius,
         _configuration.BackgroundColor, _configuration.OriginalSize, _shapes.ToList(), _backgroundImage, _title, _configuration.StepNumbers,
         _columnWeights?.ToArray(), _rowWeights?.ToArray(), _configuration.Shadow, _configuration.BlurredFill, _frames.ToList(),
-        _configuration.Font, _configuration.CaptionSize, _configuration.GrowToFit)
+        _configuration.Font, _configuration.CaptionSize)
     {
         SizePurpose = _configuration.SizePurpose,
         SharedBorders = _configuration.SharedBorders,
@@ -1655,7 +1611,6 @@ public sealed class CollageViewModel : ObservableObject
             _configuration.Font = state.Font;
             _validFont = null;
             _configuration.CaptionSize = state.CaptionSize;
-            _configuration.GrowToFit = state.GrowToFit;
             _title = state.Title;
             _columnWeights = state.ColumnWeights?.ToArray();
             _rowWeights = state.RowWeights?.ToArray();
@@ -1734,6 +1689,7 @@ public sealed class CollageViewModel : ObservableObject
     {
         bool smart = _selectedLayout.IsSmart;
         var extent = !UsesOriginalSize ? null
+            : IsFreeform ? FreeformSizeForOriginal()
             : smart ? SmartSizeForOriginal()
             : CollageGeometry.SizeForOriginal(layout, ImageSizeAt, Margin, Spacing, CollageRenderer.MaxSide);
         if (extent is { } images && CollageText.HasText(_title))
@@ -1819,14 +1775,82 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private Int32Rect FreeformArea(int height, int top)
     {
-        int margin = Math.Max(0, Math.Min(Margin, Math.Min(CollageWidth, height) / 4));
-        return new Int32Rect(margin, top + margin, Math.Max(1, CollageWidth - 2 * margin), Math.Max(1, height - 2 * margin));
+        int inset = Math.Max(0, Math.Min(FreeformInset, Math.Min(CollageWidth, height) / 4));
+        return new Int32Rect(inset, top + inset, Math.Max(1, CollageWidth - 2 * inset), Math.Max(1, height - 2 * inset));
     }
 
-    private Int32Rect FreeformArea()
+    /// <summary>
+    /// Around the images of the free layout: the margin and the shadow, so the shadow isn't cut
+    /// </summary>
+    private int FreeformInset => Math.Max(0, Margin) + CollageRenderer.ShadowExtent(Shadow);
+
+    /// <summary>
+    /// The area of the starting grid of the free layout, in pixels of the arrangement: in the proportions of the chosen size, so large that
+    /// the smallest image is shown 1:1 on the grid and the larger ones as large as it
+    /// </summary>
+    private Int32Rect FreeformStartArea()
     {
-        int title = Math.Max(0, Math.Min(TitleHeight, CollageHeight - MinSide));
-        return FreeformArea(CollageHeight - title, title);
+        double aspect = ClampSide(_configuration.Width) / (double)ClampSide(_configuration.Height);
+        double size = CollageFrame.DefaultSize(Cells.Count, aspect);
+        var longest = Enumerable.Range(0, Cells.Count).Select(ImageSizeAt).Where(imageSize => imageSize != null).Select(imageSize => Math.Max(imageSize.Value.Width, imageSize.Value.Height)).ToList();
+        double shorter = longest.Count == 0 ? 1000 : Math.Max(MinSide, Math.Min(CollageRenderer.MaxSide, longest.Min() / size));
+        return aspect >= 1
+            ? new Int32Rect(0, 0, (int)Math.Round(shorter * aspect), (int)Math.Round(shorter))
+            : new Int32Rect(0, 0, (int)Math.Round(shorter), (int)Math.Round(shorter / aspect));
+    }
+
+    /// <summary>
+    /// The frames of all images of the free layout, the ones which weren't moved on the starting grid
+    /// </summary>
+    private IReadOnlyList<CollageFrame> FreeformFrames() => CollageFrame.All(_frames, Cells.Count, FreeformStartArea(), ImageRatios());
+
+    /// <summary>
+    /// The free layout in full resolution: the area the images cover with the margin (and shadow) around it
+    /// </summary>
+    private Size? FreeformSizeForOriginal()
+    {
+        if (_frozenView != null && _originalExtent != null)
+        {
+            // While an image is dragged the collage keeps its size
+            return _originalExtent;
+        }
+
+        var extent = CollageFreeformView.Extent(FreeformFrames(), ImageRatios());
+        if (extent.IsEmpty)
+        {
+            return null;
+        }
+
+        int inset = 2 * FreeformInset;
+        return new Size(Math.Max(MinSide, Math.Min(CollageRenderer.MaxSide, (int)Math.Ceiling(extent.Width) + inset)),
+            Math.Max(MinSide, Math.Min(CollageRenderer.MaxSide, (int)Math.Ceiling(extent.Height) + inset)));
+    }
+
+    // How the arrangement of the free layout is shown, and the one kept while an image is dragged
+    private CollageFreeformView _freeformView = new(1, 0, 0);
+    private CollageFreeformView? _frozenView;
+
+    /// <summary>
+    /// An image of the free layout is dragged: the collage keeps its size and scale until the drag ends, else everything would move under
+    /// the mouse as the area of the images changes
+    /// </summary>
+    internal void BeginFrameDrag() => _frozenView = _freeformView;
+
+    /// <summary>
+    /// The drag ended: the collage follows the images again
+    /// </summary>
+    internal void EndFrameDrag()
+    {
+        if (_frozenView == null)
+        {
+            return;
+        }
+
+        _frozenView = null;
+        if (IsFreeform)
+        {
+            ArrangeCells();
+        }
     }
 
     /// <summary>
@@ -1834,12 +1858,14 @@ public sealed class CollageViewModel : ObservableObject
     /// </summary>
     private void ArrangeFrames(int height, int top)
     {
-        var area = FreeformArea(height, top);
         var ratios = ImageRatios();
+        var frames = FreeformFrames();
+        // The arrangement as large as fits, in full resolution 1:1 (the collage has the size of the arrangement then)
+        _freeformView = _frozenView ?? CollageFreeformView.Fit(CollageFreeformView.Extent(frames, ratios), FreeformArea(height, top), UsesOriginalSize ? 1 : double.MaxValue);
         foreach (var cell in Cells)
         {
-            var frame = FrameAt(cell.Index) ?? CollageFrame.Default(cell.Index, Cells.Count, area.Width, area.Height, ratios[cell.Index]);
-            cell.Arrange(frame.ToRect(ratios[cell.Index], area), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, frame, Font, CaptionSize);
+            var frame = frames[cell.Index];
+            cell.Arrange(_freeformView.ToCollage(frame.ToRect(ratios[cell.Index])), _previewScale, CornerRadius, Shadow, _configuration.BlurredFill, frame, Font, CaptionSize);
         }
     }
 
@@ -1872,7 +1898,7 @@ public sealed class CollageViewModel : ObservableObject
     {
         if (cell?.Frame is { } frame)
         {
-            OnFrameChanged(cell, frame.MovedBy(pixels, FreeformArea()));
+            OnFrameChanged(cell, frame.MovedBy(_freeformView.ToArrangement(pixels)));
         }
     }
 
@@ -1883,7 +1909,7 @@ public sealed class CollageViewModel : ObservableObject
     {
         if (cell?.Frame is { } frame && factor > 0)
         {
-            OnFrameChanged(cell, frame.WithSize(frame.Size * factor));
+            OnFrameChanged(cell, frame.WithLength(frame.Length * factor));
         }
     }
 
@@ -1918,17 +1944,9 @@ public sealed class CollageViewModel : ObservableObject
 
         RecordUndo();
         // The frames which weren't moved yet are kept where they are shown
-        var area = FreeformArea();
-        var ratios = ImageRatios();
-        for (int i = 0; i < Cells.Count; i++)
-        {
-            while (_frames.Count <= i)
-            {
-                _frames.Add(null);
-            }
-
-            _frames[i] ??= CollageFrame.Default(i, Cells.Count, area.Width, area.Height, ratios[i]);
-        }
+        var frames = FreeformFrames();
+        _frames.Clear();
+        _frames.AddRange(frames.Select(frame => (CollageFrame?)frame));
 
         MoveItem(_placements, cell.Index, target);
         MoveItem(_shapes, cell.Index, target);
@@ -1953,7 +1971,7 @@ public sealed class CollageViewModel : ObservableObject
         _frames.Clear();
         if (shape is { } arrangement)
         {
-            var area = FreeformArea();
+            var area = FreeformStartArea();
             _frames.AddRange(CollageShapeArrangement.Arrange(arrangement, Cells.Count, area.Width, area.Height).Select(frame => (CollageFrame?)frame));
         }
 
@@ -1972,13 +1990,13 @@ public sealed class CollageViewModel : ObservableObject
             return;
         }
 
-        var area = FreeformArea();
+        var area = FreeformStartArea();
         var ratios = ImageRatios();
         var rects = string.Equals(layoutId, CollageLayouts.SmartId, StringComparison.OrdinalIgnoreCase)
             ? CollageSmartLayout.Calculate(ratios, area.Width, area.Height, 0, Spacing)
             : CollageGeometry.Calculate(CollageLayouts.Get(layoutId, Cells.Count), area.Width, area.Height, 0, Spacing);
         RecordUndo();
-        var frames = CollageFrame.All(_frames, Cells.Count, area.Width, area.Height, ratios);
+        var frames = FreeformFrames();
         _frames.Clear();
         for (int i = 0; i < Cells.Count; i++)
         {

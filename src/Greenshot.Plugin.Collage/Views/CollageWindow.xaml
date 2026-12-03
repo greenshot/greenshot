@@ -683,10 +683,6 @@
                                                  Text="{Binding CollageHeight, UpdateSourceTrigger=LostFocus}"/>
                                         <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{wpf:Text Collage.SwapSize}"
                                                 Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}" Style="{StaticResource SecondaryButtonStyle}" Click="SwapSize_Click"/>
-                                        <!-- The free layout: the result grows until all images fit -->
-                                        <CheckBox Grid.Row="6" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{wpf:Text Collage.GrowToFit}"
-                                                  ToolTip="{wpf:Text Collage.GrowToFitTooltip}" IsChecked="{Binding GrowToFit}"
-                                                  Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
                                         <!-- What the size costs: the pixels and about how large the file is -->
                                         <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding SizeResult}">
                                             <TextBlock.Style>

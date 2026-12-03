@@ -214,15 +214,12 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
-        public void Frame_HasTheShapeOfItsImage_CenteredInTheArea()
+        public void Frame_HasTheShapeOfItsImage_AroundItsCenter()
         {
-            var area = new Int32Rect(10, 20, 400, 200);
-            var frame = new CollageFrame(0.5, 0.5, 0.5, 0);
+            var frame = new CollageFrame(210, 120, 100, 0);
 
-            // The longer side is half of the shorter side of the area: 100 pixels
-            var landscape = frame.ToRect(2, area);
-            Assert.Equal(new Int32Rect(160, 95, 100, 50), landscape);
-            var portrait = frame.ToRect(0.5, area);
+            Assert.Equal(new Rect(160, 95, 100, 50), frame.ToRect(2));
+            var portrait = frame.ToRect(0.5);
             Assert.Equal(50, portrait.Width);
             Assert.Equal(100, portrait.Height);
         }
@@ -230,25 +227,38 @@ namespace Greenshot.Tests.Collage
         [Fact]
         public void Frame_KeepsItsValuesInRange()
         {
-            var frame = new CollageFrame(-1, 3, 100, 540);
+            var frame = new CollageFrame(double.NaN, 3, 1, 540);
 
-            Assert.Equal(CollageFrame.MinCenter, frame.CenterX);
-            Assert.Equal(CollageFrame.MaxCenter, frame.CenterY);
-            Assert.Equal(CollageFrame.MaxSize, frame.Size);
+            Assert.Equal(0, frame.CenterX);
+            Assert.Equal(3, frame.CenterY);
+            Assert.Equal(CollageFrame.MinLength, frame.Length);
             Assert.Equal(180, frame.Angle);
             Assert.Equal(-90, CollageFrame.NormalizeAngle(270));
-            Assert.Equal(0.5, new CollageFrame(double.NaN, 0.5, 0.5, 0).CenterX);
+            Assert.Equal(CollageFrame.MaxLength, new CollageFrame(0, 0, double.MaxValue, 0).Length);
         }
 
         [Fact]
-        public void Frame_CanBeMovedOffTheCollage()
+        public void Frame_InAnArea_IsWhereVersion1HadIt()
         {
-            var area = new Int32Rect(0, 0, 400, 200);
+            var area = new Int32Rect(10, 20, 400, 200);
 
-            var moved = new CollageFrame(0.9, 0.5, 0.5, 0).MovedBy(new Vector(100, 0), area);
+            // Version 1: center relative to the area, the longer side relative to its shorter side
+            var frame = CollageFrame.InArea(0.5, 0.5, 0.5, 10, area);
 
-            Assert.Equal(1.15, moved.CenterX, 6);
-            Assert.True(moved.ToRect(1, area).X > area.Width, "the image is off the collage");
+            Assert.Equal(210, frame.CenterX, 6);
+            Assert.Equal(120, frame.CenterY, 6);
+            Assert.Equal(100, frame.Length, 6);
+            Assert.Equal(10, frame.Angle);
+        }
+
+        [Fact]
+        public void Frame_MovedByPixels_MovesItsCenter()
+        {
+            var moved = new CollageFrame(200, 100, 100, 10).MovedBy(new Vector(40, -20));
+
+            Assert.Equal(240, moved.CenterX, 6);
+            Assert.Equal(80, moved.CenterY, 6);
+            Assert.Equal(10, moved.Angle);
         }
 
         [Fact]
@@ -260,32 +270,52 @@ namespace Greenshot.Tests.Collage
             var wide = CollageFrame.Fitting(rect, 4, area);
             var tall = CollageFrame.Fitting(rect, 0.5, area);
 
-            Assert.Equal(new Int32Rect(210, 45, 200, 50), wide.ToRect(4, area));
-            Assert.Equal(new Int32Rect(285, 20, 50, 100), tall.ToRect(0.5, area));
+            Assert.Equal(new Rect(210, 45, 200, 50), wide.ToRect(4));
+            Assert.Equal(new Rect(285, 20, 50, 100), tall.ToRect(0.5));
             Assert.Equal(0, wide.Angle);
         }
 
         [Fact]
-        public void Frame_MovedByPixels_MovesItsCenter()
+        public void Frame_BoundsOfATiltedImage_AreLarger()
         {
-            var area = new Int32Rect(0, 0, 400, 200);
+            var frame = new CollageFrame(0, 0, 100, 90);
 
-            var moved = new CollageFrame(0.5, 0.5, 0.5, 10).MovedBy(new Vector(40, -20), area);
+            var bounds = frame.Bounds(2);
 
-            Assert.Equal(0.6, moved.CenterX, 6);
-            Assert.Equal(0.4, moved.CenterY, 6);
-            Assert.Equal(10, moved.Angle);
+            Assert.Equal(50, bounds.Width, 6);
+            Assert.Equal(100, bounds.Height, 6);
+        }
+
+        [Fact]
+        public void View_FitsTheArrangementEvenly_AndKeeps1To1InFullResolution()
+        {
+            var frames = new[] { new CollageFrame(500, 500, 1000, 0), new CollageFrame(1500, 500, 1000, 0) };
+            var extent = CollageFreeformView.Extent(frames, new[] { 1d, 1d });
+            Assert.Equal(new Rect(0, 0, 2000, 1000), extent);
+
+            // A collage of another shape: scaled evenly, centered, background above and below
+            var view = CollageFreeformView.Fit(extent, new Int32Rect(10, 10, 1000, 1000));
+            Assert.Equal(0.5, view.Scale, 6);
+            Assert.Equal(new Int32Rect(10, 260, 500, 500), view.ToCollage(frames[0].ToRect(1)));
+            Assert.Equal(new Vector(200, 0), view.ToArrangement(new Vector(100, 0)));
+
+            // Full resolution: never larger than 1:1
+            var full = CollageFreeformView.Fit(extent, new Int32Rect(16, 16, 2002, 1002), 1);
+            Assert.Equal(1, full.Scale);
+            Assert.Equal(new Int32Rect(17, 17, 1000, 1000), full.ToCollage(frames[0].ToRect(1)));
         }
 
         [Fact]
         public void DefaultFrames_AreInsideTheArea_Overlap_AndAreTilted()
         {
+            var area = new Int32Rect(0, 0, 1200, 800);
             foreach (int count in new[] { 1, 2, 3, 5, 8, 13 })
             {
-                var frames = Enumerable.Range(0, count).Select(i => CollageFrame.Default(i, count, 1200, 800)).ToList();
-                Assert.All(frames, frame => Assert.InRange(frame.CenterX, 0.05, 0.95));
-                Assert.All(frames, frame => Assert.InRange(frame.CenterY, 0.05, 0.95));
+                var frames = Enumerable.Range(0, count).Select(i => CollageFrame.Default(i, count, area)).ToList();
+                Assert.All(frames, frame => Assert.InRange(frame.CenterX, 0.05 * 1200, 0.95 * 1200));
+                Assert.All(frames, frame => Assert.InRange(frame.CenterY, 0.05 * 800, 0.95 * 800));
                 Assert.Equal(count, frames.Select(frame => (frame.CenterX, frame.CenterY)).Distinct().Count());
+                Assert.All(frames, frame => Assert.Equal(CollageFrame.DefaultSize(count, 1.5) * 800, frame.Length, 6));
                 if (count > 1)
                 {
                     Assert.Contains(frames, frame => frame.Angle != 0);
@@ -293,11 +323,11 @@ namespace Greenshot.Tests.Collage
             }
 
             // Two images side by side, a bit larger than their half so they overlap
-            var area = new Int32Rect(0, 0, 1200, 800);
-            var left = CollageFrame.Default(0, 2, 1200, 800).ToRect(1, area);
-            var right = CollageFrame.Default(1, 2, 1200, 800).ToRect(1, area);
+            var left = CollageFrame.Default(0, 2, area).ToRect(1);
+            var right = CollageFrame.Default(1, 2, area).ToRect(1);
             Assert.True(left.X + left.Width > right.X, $"{left} and {right} don't overlap");
         }
+
         [Theory]
         [InlineData(3, 0.75)]
         [InlineData(5, 0.5625)]
@@ -307,20 +337,15 @@ namespace Greenshot.Tests.Collage
             var area = new Int32Rect(0, 0, 1888, 1048);
             for (int i = 0; i < count; i++)
             {
-                var frame = CollageFrame.Default(i, count, area.Width, area.Height, ratio);
-                var rect = frame.ToRect(ratio, area);
-                double radians = frame.Angle * System.Math.PI / 180;
-                double cos = System.Math.Abs(System.Math.Cos(radians)), sin = System.Math.Abs(System.Math.Sin(radians));
-                double halfWidth = (rect.Width * cos + rect.Height * sin) / 2, halfHeight = (rect.Width * sin + rect.Height * cos) / 2;
-                double centerX = rect.X + rect.Width / 2d, centerY = rect.Y + rect.Height / 2d;
-                Assert.InRange(centerY - halfHeight, -1.5, area.Height);
-                Assert.InRange(centerY + halfHeight, 0, area.Height + 1.5);
-                Assert.InRange(centerX - halfWidth, -1.5, area.Width);
-                Assert.InRange(centerX + halfWidth, 0, area.Width + 1.5);
+                var bounds = CollageFrame.Default(i, count, area, ratio).Bounds(ratio);
+                Assert.InRange(bounds.Top, -1.5, area.Height);
+                Assert.InRange(bounds.Bottom, 0, area.Height + 1.5);
+                Assert.InRange(bounds.Left, -1.5, area.Width);
+                Assert.InRange(bounds.Right, 0, area.Width + 1.5);
             }
         }
 
-            [Theory]
+        [Theory]
         [InlineData(CollageShape.Heart, 60)]
         [InlineData(CollageShape.Heart, 8)]
         [InlineData(CollageShape.Ellipse, 12)]
@@ -338,9 +363,9 @@ namespace Greenshot.Tests.Collage
                 Assert.Equal(0, frame.Angle);
                 // The box of the shape: a square in the middle, the whole area for the rectangle
                 double boxWidth = shape == CollageShape.Rectangle ? 1600 : 1000;
-                double x = (frame.CenterX * 1600 - (1600 - boxWidth) / 2) / boxWidth;
+                double x = (frame.CenterX - (1600 - boxWidth) / 2) / boxWidth;
                 Assert.InRange(x, 0, 1);
-                Assert.InRange(frame.CenterY, 0, 1);
+                Assert.InRange(frame.CenterY, 0, 1000);
             }
         }
 
@@ -349,21 +374,21 @@ namespace Greenshot.Tests.Collage
         {
             var inside = CollageShapeArrangement.Inside(CollageShape.Ellipse);
             var many = CollageShapeArrangement.Arrange(CollageShape.Ellipse, 80, 1000, 1000);
-            Assert.All(many, frame => Assert.True(inside(frame.CenterX, frame.CenterY), $"{frame} is outside the circle"));
-            Assert.Contains(many, frame => Math.Abs(frame.CenterX - 0.5) < 0.1 && Math.Abs(frame.CenterY - 0.5) < 0.1);
+            Assert.All(many, frame => Assert.True(inside(frame.CenterX / 1000, frame.CenterY / 1000), $"{frame} is outside the circle"));
+            Assert.Contains(many, frame => Math.Abs(frame.CenterX - 500) < 100 && Math.Abs(frame.CenterY - 500) < 100);
 
             var few = CollageShapeArrangement.Arrange(CollageShape.Heart, 8, 1000, 1000);
             // Away from the middle: on the outline
-            Assert.All(few, frame => Assert.True(Math.Abs(frame.CenterX - 0.5) + Math.Abs(frame.CenterY - 0.5) > 0.15, $"{frame} is in the middle"));
+            Assert.All(few, frame => Assert.True(Math.Abs(frame.CenterX - 500) + Math.Abs(frame.CenterY - 500) > 150, $"{frame} is in the middle"));
             // The first one is in the dip at the top of the heart
-            Assert.Equal(0.5, few[0].CenterX, 2);
+            Assert.InRange(few[0].CenterX, 495, 505);
         }
 
         [Fact]
         public void ShapeArrangement_MoreImages_AreSmaller()
         {
-            double few = CollageShapeArrangement.Arrange(CollageShape.Heart, 10, 1000, 1000)[0].Size;
-            double many = CollageShapeArrangement.Arrange(CollageShape.Heart, 60, 1000, 1000)[0].Size;
+            double few = CollageShapeArrangement.Arrange(CollageShape.Heart, 10, 1000, 1000)[0].Length;
+            double many = CollageShapeArrangement.Arrange(CollageShape.Heart, 60, 1000, 1000)[0].Length;
 
             Assert.True(many < few, $"{many} is not smaller than {few}");
             Assert.Empty(CollageShapeArrangement.Arrange(CollageShape.Heart, 0, 1000, 1000));
