@@ -105,7 +105,12 @@ public partial class CollageWindow : Window
         PreviewMouseDown += (s, e) => _viewModel.SealUndo();
         DragOver += OnDragOver;
         Drop += OnDrop;
-        Loaded += (s, e) => AddFilesButton.Focus();
+        Loaded += (s, e) =>
+        {
+            AddFilesButton.Focus();
+            // After the window is shown, so the notice lies over it
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ShowExperimentalNotice));
+        };
         Closing += OnClosing;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Closed += (s, e) =>
@@ -778,7 +783,26 @@ public partial class CollageWindow : Window
         _viewModel.EndFrameDrag();
     }
 
-    #region free layout
+    // The notice is shown once while Greenshot runs, not every time a collage is started
+    private static bool _experimentalNoticeShown;
+
+    /// <summary>
+    /// The collage is a beta feature: whoever uses it is told once that it may not stay, in a message which is clicked away instead of
+    /// text which takes room in the window
+    /// </summary>
+    private void ShowExperimentalNotice()
+    {
+        if (_experimentalNoticeShown || !IsLoaded)
+        {
+            return;
+        }
+
+        _experimentalNoticeShown = true;
+        var texts = Texts.Get<ICollageLanguage>();
+        ThemedMessageBox.Show(this, texts.ExperimentalTitle + " " + texts.ExperimentalNotice, Title, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+        #region free layout
 
     private enum FrameDrag
     {
