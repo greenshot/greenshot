@@ -27,6 +27,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Greenshot.Plugin.Collage;
 using Greenshot.Plugin.Collage.Files;
+using Greenshot.Plugin.Collage.Layouts;
 using Greenshot.Plugin.Collage.Rendering;
 using Greenshot.Plugin.Collage.ViewModels;
 using Xunit;
@@ -189,6 +190,28 @@ namespace Greenshot.Tests.Collage
             Assert.Equal(-20, opened.Cells[1].Angle, 3);
             // Not moved: where the free layout puts it
             Assert.Equal(original.Cells[0].Rect, opened.Cells[0].Rect);
+        }
+
+        [Fact]
+        public void Freeform_Version1Frames_AreTurnedIntoPixels()
+        {
+            var designed = CreateViewModel("freeform");
+            designed.AddImages(new[] { Image("a", 40, 30, 10), Image("b", 30, 40, 200) });
+            var document = System.Text.Json.Nodes.JsonNode.Parse(CollageFile.LayoutJson(designed.CaptureState()));
+            // A version 1 file: the frame relative to the area of the images of a 1000 x 600 collage with a margin of 50
+            document["version"] = 1;
+            document["width"] = 1000;
+            document["height"] = 600;
+            document["margin"] = 50;
+            document["placeholders"][1]["frame"] = System.Text.Json.Nodes.JsonNode.Parse("{\"x\":0.25,\"y\":0.5,\"size\":0.5,\"angle\":10}");
+
+            var viewModel = CreateViewModel("grid_2x2");
+            viewModel.AddImages(new[] { Image("a", 40, 30, 10), Image("b", 30, 40, 200) });
+            viewModel.ApplyFile(new CollageFileContent(CollageFile.Parse(document.ToJsonString()), new CollageImageData[0]));
+
+            Assert.True(viewModel.IsFreeform);
+            // The area was 900 x 500 from (50, 50): center 50 + 0.25 * 900, 50 + 0.5 * 500, length half the shorter side
+            Assert.Equal(new CollageFrame(275, 300, 250, 10), viewModel.CaptureState().Frames[1]);
         }
     }
 }

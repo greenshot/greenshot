@@ -47,7 +47,10 @@ internal static class CollageFile
 {
     public const string FormatName = "greenshot-collage";
 
-    public const int Version = 1;
+    /// <summary>
+    /// 2: the frames of the free layout are in pixels of the arrangement (version 1: relative to the area of the images)
+    /// </summary>
+    public const int Version = 2;
 
     /// <summary>
     /// A Greenshot collage template: the layout and the look as JSON, without images
@@ -243,7 +246,6 @@ internal static class CollageFile
             SharedBorders = state.SharedBorders,
             Font = state.Font,
             CaptionSize = state.CaptionSize,
-            GrowToFit = state.GrowToFit,
             BackgroundColor = ToText(state.BackgroundColor),
             Title = state.Title,
             StepNumbers = state.StepNumbers,
@@ -455,12 +457,16 @@ internal static class CollageFile
         var placements = new List<PlacementState>();
         var shapes = new List<CollageShape>();
         var frames = new List<CollageFrame?>();
+        // Version 1 had the frames relative to the area of the images: in pixels as they were shown in the collage of the file
+        int legacyWidth = ClampSide(document.Width, current.Width), legacyHeight = ClampSide(document.Height, current.Height);
+        int legacyMargin = Math.Max(0, Math.Min(document.Margin ?? current.Margin, Math.Min(legacyWidth, legacyHeight) / 4));
+        var legacyArea = new Int32Rect(legacyMargin, legacyMargin, Math.Max(1, legacyWidth - 2 * legacyMargin), Math.Max(1, legacyHeight - 2 * legacyMargin));
         int count = withImages ? placeholders.Count : Math.Max(placeholders.Count, current.Placements.Count);
         for (int i = 0; i < count; i++)
         {
             var placeholder = i < placeholders.Count ? placeholders[i] : null;
             shapes.Add(placeholder == null ? (i < current.Shapes.Count ? current.Shapes[i] : CollageShape.Rectangle) : ParseEnum(placeholder.Shape, CollageShape.Rectangle));
-            frames.Add(placeholder == null ? (i < current.Frames.Count ? current.Frames[i] : null) : placeholder.Frame?.ToFrame());
+            frames.Add(placeholder == null ? (i < current.Frames.Count ? current.Frames[i] : null) : placeholder.Frame?.ToFrame(legacyArea));
             CollagePlacement placement = null;
             if (withImages)
             {
@@ -503,8 +509,7 @@ internal static class CollageFile
             ParseDrawingColor(document.BackgroundColor, current.BackgroundColor), document.OriginalSize ?? current.OriginalSize, shapes, background,
             withImages ? document.Title : document.Title ?? current.Title, document.StepNumbers ?? current.StepNumbers,
             document.ColumnWeights, document.RowWeights, Math.Max(0, document.Shadow ?? current.Shadow),
-            document.BlurredFill ?? current.BlurredFill, frames, document.Font ?? current.Font, document.CaptionSize ?? current.CaptionSize,
-            document.GrowToFit ?? current.GrowToFit)
+            document.BlurredFill ?? current.BlurredFill, frames, document.Font ?? current.Font, document.CaptionSize ?? current.CaptionSize)
         {
             SharedBorders = document.SharedBorders ?? current.SharedBorders
         };
@@ -615,8 +620,6 @@ internal sealed class CollageDocument
 
     public int? CaptionSize { get; set; }
 
-    public bool? GrowToFit { get; set; }
-
     public string BackgroundColor { get; set; }
 
     /// <summary>
@@ -693,32 +696,40 @@ internal sealed class FrameDocument
     {
         X = frame.CenterX;
         Y = frame.CenterY;
-        Size = frame.Size;
+        Length = frame.Length;
         Angle = frame.Angle;
     }
 
     /// <summary>
-    /// The center from the left edge of the area of the images, 0 to 1
+    /// The center in pixels of the arrangement (version 1: from the left edge of the area of the images, 0 to 1)
     /// </summary>
     public double X { get; set; }
 
     /// <summary>
-    /// The center from the top edge of the area of the images, 0 to 1
+    /// The center in pixels of the arrangement (version 1: from the top edge of the area of the images, 0 to 1)
     /// </summary>
     public double Y { get; set; }
 
     /// <summary>
-    /// The longer side of the image compared to the shorter side of the area
+    /// The longer side of the image in pixels of the arrangement, as long as the image itself is 1:1; null in version 1
     /// </summary>
-    public double Size { get; set; }
+    public double? Length { get; set; }
+
+    /// <summary>
+    /// Version 1: the longer side of the image compared to the shorter side of the area, null since version 2
+    /// </summary>
+    public double? Size { get; set; }
 
     /// <summary>
     /// Tilted clockwise in degrees
     /// </summary>
     public double Angle { get; set; }
 
-    // Values out of range (or NaN) are corrected by the frame
-    public CollageFrame ToFrame() => new(X, Y, Size, Angle);
+    /// <summary>
+    /// The frame in pixels of the arrangement; values out of range (or NaN) are corrected by the frame
+    /// </summary>
+    /// <param name="legacyArea">version 1: the area of the images in the collage of the file, the frame was relative to it</param>
+    public CollageFrame ToFrame(Int32Rect legacyArea) => Length is { } length ? new CollageFrame(X, Y, length, Angle) : CollageFrame.InArea(X, Y, Size ?? 0.5, Angle, legacyArea);
 }
 
 internal sealed class ImageDocument

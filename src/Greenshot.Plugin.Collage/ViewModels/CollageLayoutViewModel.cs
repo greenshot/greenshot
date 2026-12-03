@@ -66,9 +66,10 @@ public sealed class CollageLayoutViewModel : ObservableObject
     // Landscape and portrait photos and a square: shows what the smart layout does before there are images
     private static readonly double[] SampleRatios = { 1.5, 0.75, 1, 1.5, 0.67 };
 
-    private static readonly CollageFrame[] FreeformSample =
+    // Center x and y (0 to 1), size compared to the shorter side and tilt of three images
+    private static readonly (double X, double Y, double Size, double Angle)[] FreeformSample =
     {
-        new(0.3, 0.38, 0.62, -8), new(0.7, 0.4, 0.62, 6), new(0.5, 0.68, 0.62, -2)
+        (0.3, 0.38, 0.62, -8), (0.7, 0.4, 0.62, 6), (0.5, 0.68, 0.62, -2)
     };
 
     internal CollageLayoutViewModel(string id)
@@ -142,7 +143,8 @@ public sealed class CollageLayoutViewModel : ObservableObject
             // Three tilted images over each other, whatever the images are
             var area = new Int32Rect(0, 0, tilesWidth, tilesHeight);
             Tiles = FreeformSample
-                .Select(frame => (Frame: frame, Rect: frame.ToRect(1.4, area)))
+                .Select(sample => CollageFrame.InArea(sample.X, sample.Y, sample.Size, sample.Angle, area))
+                .Select(frame => (Frame: frame, Rect: frame.ToRect(1.4)))
                 .Select(tile => new LayoutTile(left + tile.Rect.X, top + tile.Rect.Y, tile.Rect.Width, tile.Rect.Height, tile.Frame.Angle))
                 .ToList();
             return;

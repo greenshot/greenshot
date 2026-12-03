@@ -435,7 +435,7 @@ public partial class CollageWindow : Window
     private const double ViewZoomStep = 1.25;
     private const double MinViewZoom = 0.1;
     private const double MaxViewZoom = 10;
-    // The view shows the whole collage (and with "grow to fit" every image), it follows when that changes
+    // The view shows the whole collage (and in the free layout every image), it follows when that changes
     private bool _viewFitted = true;
     private bool _fitPending;
     private Point? _panLast;
@@ -476,7 +476,7 @@ public partial class CollageWindow : Window
     }
 
     /// <summary>
-    /// Show the whole collage; with "grow to fit" also the images over its edge
+    /// Show the whole collage; in the free layout also an image dragged over its edge
     /// </summary>
     private void FitView()
     {
@@ -706,6 +706,7 @@ public partial class CollageWindow : Window
             _movingCell = null;
             _frameCell = null;
             CellList.ReleaseMouseCapture();
+            _viewModel.EndFrameDrag();
             e.Handled = true;
         }
     }
@@ -774,6 +775,7 @@ public partial class CollageWindow : Window
     {
         _movingCell = null;
         _frameCell = null;
+        _viewModel.EndFrameDrag();
     }
 
     #region free layout
@@ -815,6 +817,8 @@ public partial class CollageWindow : Window
         _tiltMouseStart = AngleAround(cell, _frameLast);
         // A new drag is an undo step of its own
         _viewModel.SealUndo();
+        // The collage keeps its size and scale while the image is dragged
+        _viewModel.BeginFrameDrag();
         FocusCell(cell);
         CellList.CaptureMouse();
         e.Handled = true;

@@ -205,19 +205,22 @@ public sealed class CollageCellViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The size in percent of the shorter side of the collage, for the slider
+    /// The size in percent of the image itself, for the slider: 100 is 1:1 in full resolution
     /// </summary>
     public int FrameSize
     {
-        get => (int)Math.Round((_frame?.Size ?? 0) * 100);
+        get => (int)Math.Round((_frame?.Length ?? 0) / ImageLength * 100);
         set
         {
             if (_frame is { } frame && value != FrameSize)
             {
-                FrameChanged?.Invoke(this, frame.WithSize(value / 100d));
+                FrameChanged?.Invoke(this, frame.WithLength(value / 100d * ImageLength));
             }
         }
     }
+
+    // The longer side of the image (turned) in its own pixels; an empty placeholder counts as an image of 512 pixels
+    private double ImageLength => _placement == null ? 512 : Math.Max(1, Math.Max(_placement.PixelWidth, _placement.PixelHeight));
 
     /// <summary>
     /// The image in the placeholder with its zoom and offset, null when it is empty

@@ -101,9 +101,10 @@ public static class CollageShapeArrangement
             points = Spread(points, count).ToList();
         }
 
-        double size = low * Overlap / Math.Min(areaWidth, areaHeight);
+        // In pixels of the area, from its top left corner
+        double length = low * Overlap;
         return points
-            .Select(point => new CollageFrame((boxLeft + point.X) / areaWidth, (boxTop + point.Y) / areaHeight, size, 0))
+            .Select(point => new CollageFrame(boxLeft + point.X, boxTop + point.Y, length, 0))
             .ToList();
     }
 
