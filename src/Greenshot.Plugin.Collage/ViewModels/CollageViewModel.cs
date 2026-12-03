@@ -1834,7 +1834,11 @@ public sealed class CollageViewModel : ObservableObject
     /// An image of the free layout is dragged: the collage keeps its size and scale until the drag ends, else everything would move under
     /// the mouse as the area of the images changes
     /// </summary>
-    internal void BeginFrameDrag() => _frozenView = _freeformView;
+    internal void BeginFrameDrag()
+    {
+        _frozenView = _freeformView;
+        _draggedFrame = null;
+    }
 
     /// <summary>
     /// The drag ended: the collage follows the images again
@@ -1847,6 +1851,8 @@ public sealed class CollageViewModel : ObservableObject
         }
 
         _frozenView = null;
+        _draggedFrame = null;
+        SnapGuides = Array.Empty<CollageSnapGuide>();
         if (IsFreeform)
         {
             ArrangeCells();
@@ -1861,7 +1867,8 @@ public sealed class CollageViewModel : ObservableObject
         var ratios = ImageRatios();
         var frames = FreeformFrames();
         // The arrangement as large as fits, in full resolution 1:1 (the collage has the size of the arrangement then)
-        _freeformView = _frozenView ?? CollageFreeformView.Fit(CollageFreeformView.Extent(frames, ratios), FreeformArea(height, top), UsesOriginalSize ? 1 : double.MaxValue);
+        _freeformArea = FreeformArea(height, top);
+        _freeformView = _frozenView ?? CollageFreeformView.Fit(CollageFreeformView.Extent(frames, ratios), _freeformArea, UsesOriginalSize ? 1 : double.MaxValue);
         foreach (var cell in Cells)
         {
             var frame = frames[cell.Index];
@@ -1894,22 +1901,123 @@ public sealed class CollageViewModel : ObservableObject
     /// <summary>
     /// Move the image of the free layout, in pixels of the collage
     /// </summary>
-    internal void MoveFrame(CollageCellViewModel cell, Vector pixels)
+    /// <param name="cell">the placeholder of the image</param>
+    /// <param name="pixels">how far</param>
+    /// <param name="snap">dragged with the mouse: snap to the other images and the collage, see <see cref="CollageSnapping"/></param>
+    internal void MoveFrame(CollageCellViewModel cell, Vector pixels, bool snap = false)
     {
-        if (cell?.Frame is { } frame)
+        if (cell?.Frame is not { } frame)
         {
-            OnFrameChanged(cell, frame.MovedBy(_freeformView.ToArrangement(pixels)));
+            return;
         }
+
+        if (!snap)
+        {
+            _draggedFrame = null;
+            SnapGuides = Array.Empty<CollageSnapGuide>();
+            OnFrameChanged(cell, frame.MovedBy(_freeformView.ToArrangement(pixels)));
+            return;
+        }
+
+        // Snapping goes from where the mouse put the image, else it could never leave a line it snapped to
+        var dragged = DraggedFrame(cell, frame).MovedBy(_freeformView.ToArrangement(pixels));
+        _draggedFrame = (cell.Index, dragged);
+        var offset = CollageSnapping.Move(dragged.Bounds(ImageRatioAt(cell.Index)), SnapTargets(cell), SnapArea(), SnapTolerance(), out var lines);
+        ShowSnapLines(lines);
+        OnFrameChanged(cell, dragged.MovedBy(offset));
     }
 
     /// <summary>
     /// Make the image of the free layout larger (factor above 1) or smaller, around its center
     /// </summary>
-    internal void ResizeFrame(CollageCellViewModel cell, double factor)
+    /// <param name="cell">the placeholder of the image</param>
+    /// <param name="factor">how much larger</param>
+    /// <param name="snap">dragged with the mouse: snap to the other images and the collage, see <see cref="CollageSnapping"/></param>
+    internal void ResizeFrame(CollageCellViewModel cell, double factor, bool snap = false)
     {
-        if (cell?.Frame is { } frame && factor > 0)
+        if (cell?.Frame is not { } frame || !(factor > 0))
         {
+            return;
+        }
+
+        if (!snap)
+        {
+            _draggedFrame = null;
+            SnapGuides = Array.Empty<CollageSnapGuide>();
             OnFrameChanged(cell, frame.WithLength(frame.Length * factor));
+            return;
+        }
+
+        var dragged = DraggedFrame(cell, frame);
+        dragged = dragged.WithLength(dragged.Length * factor);
+        _draggedFrame = (cell.Index, dragged);
+        double snapped = CollageSnapping.Resize(dragged.Bounds(ImageRatioAt(cell.Index)), SnapTargets(cell), SnapArea(), SnapTolerance(), out var lines);
+        ShowSnapLines(lines);
+        OnFrameChanged(cell, dragged.WithLength(dragged.Length * snapped));
+    }
+
+    // The image which is dragged where the mouse put it, without snapping
+    private (int Index, CollageFrame Frame)? _draggedFrame;
+
+    // The area of the images of the free layout, in pixels of the collage
+    private Int32Rect _freeformArea;
+
+    /// <summary>
+    /// How near an edge snaps, in pixels of the preview
+    /// </summary>
+    private const double SnapDistance = 6;
+
+    private CollageFrame DraggedFrame(CollageCellViewModel cell, CollageFrame frame) =>
+        _draggedFrame is { } dragged && dragged.Index == cell.Index ? dragged.Frame : frame;
+
+    private double ImageRatioAt(int index) => ImageSizeAt(index) is { } size ? size.Width / size.Height : 1;
+
+    /// <summary>
+    /// The other images of the free layout, with their borders, in pixels of the arrangement
+    /// </summary>
+    private List<CollageSnapTarget> SnapTargets(CollageCellViewModel moving)
+    {
+        var ratios = ImageRatios();
+        var frames = FreeformFrames();
+        return Cells.Where(cell => cell != moving && cell.Index < frames.Count)
+            .Select(cell => new CollageSnapTarget(frames[cell.Index].Bounds(ratios[cell.Index]), cell.BorderWidth / _freeformView.Scale))
+            .ToList();
+    }
+
+    private Rect SnapArea() => _freeformArea.Width > 0 && _freeformArea.Height > 0 ? _freeformView.ToArrangement(_freeformArea) : Rect.Empty;
+
+    private double SnapTolerance() => _previewScale > 0 ? SnapDistance / (_previewScale * _freeformView.Scale) : 0;
+
+    private void ShowSnapLines(IReadOnlyList<CollageSnapLine> lines)
+    {
+        var guides = new List<CollageSnapGuide>(lines.Count);
+        foreach (var line in lines)
+        {
+            var from = _freeformView.ToCollage(line.IsVertical ? new Point(line.Position, line.From) : new Point(line.From, line.Position));
+            var to = _freeformView.ToCollage(line.IsVertical ? new Point(line.Position, line.To) : new Point(line.To, line.Position));
+            guides.Add(new CollageSnapGuide(from.X * _previewScale, from.Y * _previewScale, to.X * _previewScale, to.Y * _previewScale));
+        }
+
+        SnapGuides = guides;
+    }
+
+    private IReadOnlyList<CollageSnapGuide> _snapGuides = Array.Empty<CollageSnapGuide>();
+
+    /// <summary>
+    /// The lines an image of the free layout snapped to while it is dragged, in pixels of the preview
+    /// </summary>
+    public IReadOnlyList<CollageSnapGuide> SnapGuides
+    {
+        get => _snapGuides;
+        private set
+        {
+            if (_snapGuides.Count == 0 && value.Count == 0)
+            {
+                return;
+            }
+
+            _snapGuides = value;
+            OnPropertyChanged();
         }
     }
 
