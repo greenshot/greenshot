@@ -222,8 +222,11 @@ namespace Greenshot.Tests.Collage
             viewModel.SizePurpose = CollageSizePurpose.Original;
 
             Assert.False(viewModel.IsSizeEditable);
-            Assert.Equal(2 * 10 + 10 + 2 * 400, viewModel.CollageWidth);
-            Assert.Equal(2 * 10 + 10 + 2 * 500, viewModel.CollageHeight);
+            // The look grows and shrinks with the collage: about 1030 high (with the look as entered) is 1030 / 1920 of the screen size,
+            // so margin and spacing are 5 pixels
+            Assert.Equal(1030 / 1920.0, viewModel.LookScale, 6);
+            Assert.Equal(2 * 5 + 5 + 2 * 400, viewModel.CollageWidth);
+            Assert.Equal(2 * 5 + 5 + 2 * 500, viewModel.CollageHeight);
             var definition = viewModel.CreateDefinition();
             // The largest image of each direction is shown 1:1, the other one is fitted into its placeholder of 400 x 500
             Assert.Equal(new Size(400, 300), definition.Images[0].Placed.Size);
@@ -235,6 +238,31 @@ namespace Greenshot.Tests.Collage
             Assert.Equal(1920, viewModel.CollageWidth);
         }
     
+        [Fact]
+        public void Look_GrowsWithTheSizeOfTheCollage()
+        {
+            var screen = CreateViewModel(out var configuration);
+            configuration.Margin = 16;
+            configuration.CornerRadius = 8;
+            screen.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+            var large = CreateViewModel(out var largeConfiguration);
+            largeConfiguration.Margin = 16;
+            largeConfiguration.CornerRadius = 8;
+            largeConfiguration.Width = 3840;
+            largeConfiguration.Height = 2160;
+            large.AddImages(new[] { Image("a", 40, 30), Image("b", 40, 30) });
+
+            var onScreen = screen.CreateDefinition();
+            var twice = large.CreateDefinition();
+
+            Assert.Equal(1920, onScreen.Width);
+            Assert.Equal(16, onScreen.Images[0].Cell.X);
+            Assert.Equal(8, onScreen.CornerRadius);
+            Assert.Equal(3840, twice.Width);
+            Assert.Equal(32, twice.Images[0].Cell.X);
+            Assert.Equal(16, twice.CornerRadius);
+        }
+
         [Fact]
         public void Rotate_SwapsWidthAndHeight_ShapeStaysWithThePlaceholder_BothCanBeUndone()
         {

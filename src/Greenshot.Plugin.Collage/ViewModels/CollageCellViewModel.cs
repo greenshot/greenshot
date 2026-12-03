@@ -43,6 +43,9 @@ public sealed class CollageCellViewModel : ObservableObject
     private Int32Rect _rect;
     private double _scale = 1;
     private int _cornerRadius;
+
+    // Pixels of the collage per pixel of the look as entered (the border), see CollageViewModel.LookReferenceSide
+    private double _lookScale = 1;
     private bool _isDropTarget;
     private CollageShape _shape;
 
@@ -545,10 +548,12 @@ public sealed class CollageCellViewModel : ObservableObject
     /// <param name="frame">in the free layout where the image is, tilted around its center; null in the other layouts</param>
     /// <param name="font">the font of the caption and the step number, null for the default one</param>
     /// <param name="captionSize">the caption size in percent</param>
+    /// <param name="lookScale">pixels of the collage per pixel of the look as entered, for the border</param>
     internal void Arrange(Int32Rect rect, double scale, int cornerRadius, int shadow = 0, bool blurredFill = false, CollageFrame? frame = null,
-        string font = null, int captionSize = 100)
+        string font = null, int captionSize = 100, double lookScale = 1)
     {
         _captionSize = captionSize;
+        _lookScale = lookScale;
         font ??= CollageText.DefaultFontName;
         if (!string.Equals(font, FontFamily.Source, StringComparison.Ordinal))
         {
@@ -701,7 +706,7 @@ public sealed class CollageCellViewModel : ObservableObject
         var outlineRect = new Rect(outline.X * _scale, outline.Y * _scale, outline.Width * _scale, outline.Height * _scale);
         ShapeGeometry = CollageShapes.Create(_shape, outlineRect, CollageGeometry.ClampRadius(_cornerRadius, outline) * _scale);
         // The same border widths as PlacedImage.BorderWidths: half on a shared side, only on a rectangle which isn't tilted
-        var borders = CollageBorders.Widths(BorderWidth, outline, !IsFreeform && _shape == CollageShape.Rectangle ? _sharedSides : CollageSides.None);
+        var borders = CollageBorders.Widths(CollageGeometry.ScaleLook(BorderWidth, _lookScale), outline, !IsFreeform && _shape == CollageShape.Rectangle ? _sharedSides : CollageSides.None);
         if (CollageBorders.IsUniform(borders))
         {
             PreviewBorderStroke = 2 * borders.Left * _scale;
