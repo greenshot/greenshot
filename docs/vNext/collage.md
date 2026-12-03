@@ -118,6 +118,10 @@ while the window is open.
   *Selected placeholder* do the same, and so do **Alt+arrow** (move), **Alt+plus**/**Alt+minus** (size) and **Alt+comma**/**Alt+period**
   (tilt). *Bring to front* (**Page Up**) and *Send to back* (**Page Down**) put an image over or under the others. No dividers here; in
   the editor a tilted image is an element with its caption and step number on it.
+  A dragged image snaps when an edge or its middle comes near (6 pixels on the screen) an edge or the middle of another image or of the
+  collage: beside another image edge to edge, on the same line, or so far over an image with a border that both borders are one line.
+  Resizing snaps the same way, and to the width or height of another image. A line in the accent color shows what it snapped to. Hold
+  **Alt** while dragging to place an image without snapping (as in GreenBoard); the keyboard keys never snap.
   The arrangement is made in the pixels of the images themselves: *Size* 100 % is an image in its own size (1:1), and the images keep
   their sizes compared to each other. The collage is the arrangement scaled evenly to fit the chosen size, centered, with the margin
   around it; with *Full resolution (images 1:1)* it isn't scaled, the collage gets as large as the arrangement (at most 16383 pixels,
@@ -318,6 +322,7 @@ format and quality of *Save as* and the PNG of *Copy* on the *Plugins* page of t
 | `Rendering/CollageBorders` | Adjacent borders don't add up: which sides of an image touch another one, the border width on every side (half on a shared side, the left/top half rounded down and the right/bottom half rounded up) and the ring which is filled then; the caption band lies inside the border. |
 | `Rendering/CollageShapes` | The outlines of the shapes; preview and result clip to the same geometry, the border is a pen of twice the width on the outline, cut by the clip. |
 | `Layouts/CollageFrame` | Where an image of the free layout is: center, longer side and tilt in pixels of the arrangement (the image's own longer side is 1:1); `Default` gives the starting grid. |
+| `Layouts/CollageSnapping` | Snapping of a dragged or resized image of the free layout to the edges and middles of the other images and of the collage, and onto their borders; gives the guide lines. |
 | `Layouts/CollageFreeformView` | The extent of the free arrangement and the even scale and offset which fit it into the area of the collage (at most 1 with full resolution). |
 | `Layouts/CollageShapeArrangement` | Images in a shape: a honeycomb grid inside the shape (tested point by point), with the largest distance that still gives every image a point; extra points are left out in the middle. |
 | `Layouts/CollageSizing` | The size from *Size for* (purpose, paper at 300 dpi, shape) and the guess of the file size shown below it. |
@@ -330,7 +335,7 @@ format and quality of *Save as* and the PNG of *Copy* on the *Plugins* page of t
 | `ViewModels/CollageMemento` | Undo with the `IMemento` of Greenshot: a memento keeps a copy of everything the window can change (`CollageState`); restoring it returns the memento of the state before, which is the redo. Changes with the same key directly after each other merge (slider, wheel, drag) until the window seals the step on the next click or key. `CollageViewModel.UndoStep()` makes several changes one step. |
 | `ViewModels`, `Views/CollageWindow` | The window. A drag inside the window keeps the dragged item in a field, the data object only marks it. |
 
-Tests: `Greenshot.Tests/Collage/CollageGeometryTests` (also frames and shape arrangements), `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes, free layout), `CollageSmartLayoutTests`, `CollageShapesTests`, `CollageFileTests`, `CollageLookTests`, `CollageSizingTests`, `CollageCopyTests`.
+Tests: `Greenshot.Tests/Collage/CollageGeometryTests` (also frames and shape arrangements), `CollageEffectsTests`, `CollageUndoTests` (undo, redo, merging, 1:1 size, rotation, shapes, free layout), `CollageSmartLayoutTests`, `CollageShapesTests`, `CollageSnappingTests`, `CollageFileTests`, `CollageLookTests`, `CollageSizingTests`, `CollageCopyTests`.
 
 While the collage window is open Greenshot draws with the graphics card (`HardwareRendering` in Greenshot.Base.Wpf), also when the
 HardwareRendering setting is off: dragging over a large background is slow when the CPU draws it. After the window closed Greenshot is

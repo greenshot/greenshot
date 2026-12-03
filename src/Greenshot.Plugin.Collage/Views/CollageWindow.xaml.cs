@@ -824,6 +824,11 @@ public partial class CollageWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>
+    /// Dragged images snap to the others and to the collage, Alt held down drags without (as in GreenBoard)
+    /// </summary>
+    private static bool Snaps => !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
+
     private void DragFrame(Point position)
     {
         var cell = _frameCell;
@@ -836,7 +841,7 @@ public partial class CollageWindow : Window
         switch (_frameDrag)
         {
             case FrameDrag.Move:
-                _viewModel.MoveFrame(cell, (position - _frameLast) / scale);
+                _viewModel.MoveFrame(cell, (position - _frameLast) / scale, Snaps);
                 break;
             case FrameDrag.Resize:
                 double before = DistanceToCenter(cell, _frameLast);
@@ -847,7 +852,7 @@ public partial class CollageWindow : Window
                     return;
                 }
 
-                _viewModel.ResizeFrame(cell, after / before);
+                _viewModel.ResizeFrame(cell, after / before, Snaps);
                 break;
             case FrameDrag.Tilt:
                 double angle = _tiltStart + AngleAround(cell, position) - _tiltMouseStart;

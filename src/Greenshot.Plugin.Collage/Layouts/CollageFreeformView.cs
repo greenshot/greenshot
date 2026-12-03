@@ -86,9 +86,23 @@ public readonly struct CollageFreeformView
     /// <summary>
     /// A rectangle of the arrangement in pixels of the collage
     /// </summary>
-    public Int32Rect ToCollage(Rect rect) => new(
-        (int)Math.Round(rect.X * Scale + OffsetX), (int)Math.Round(rect.Y * Scale + OffsetY),
-        Math.Max(1, (int)Math.Round(rect.Width * Scale)), Math.Max(1, (int)Math.Round(rect.Height * Scale)));
+    /// <remarks>The edges are rounded, not the size: images which touch in the arrangement touch in the collage</remarks>
+    public Int32Rect ToCollage(Rect rect)
+    {
+        int left = (int)Math.Round(rect.X * Scale + OffsetX), top = (int)Math.Round(rect.Y * Scale + OffsetY);
+        int right = (int)Math.Round(rect.Right * Scale + OffsetX), bottom = (int)Math.Round(rect.Bottom * Scale + OffsetY);
+        return new Int32Rect(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
+    }
+
+    /// <summary>
+    /// A point of the arrangement in pixels of the collage
+    /// </summary>
+    public Point ToCollage(Point point) => new(point.X * Scale + OffsetX, point.Y * Scale + OffsetY);
+
+    /// <summary>
+    /// A rectangle in pixels of the collage in pixels of the arrangement
+    /// </summary>
+    public Rect ToArrangement(Int32Rect collage) => new((collage.X - OffsetX) / Scale, (collage.Y - OffsetY) / Scale, collage.Width / Scale, collage.Height / Scale);
 
     /// <summary>
     /// A distance in pixels of the collage in pixels of the arrangement
