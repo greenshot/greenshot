@@ -109,7 +109,7 @@ public partial class CollageWindow : Window
         {
             AddFilesButton.Focus();
             // After the window is shown, so the notice lies over it
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ShowExperimentalNotice));
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ShowExperimentalNotice));
         };
         Closing += OnClosing;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
