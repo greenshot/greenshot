@@ -141,28 +141,13 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
             <wpf:ThemedTitleBar Grid.Row="0" ShowThemeToggle="True"/>
 
-            <!-- The collage is a beta feature: whoever uses it knows it may not stay -->
-            <Border Grid.Row="1" Margin="14,8,14,0" Padding="10,6" CornerRadius="4"
-                    Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=WarningBrush}">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{wpf:FontSize 14}"
-                               VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="{wpf:Text Collage.ExperimentalTitle}"
-                               Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=WarningForegroundBrush}"/>
-                    <TextBlock TextWrapping="Wrap" VerticalAlignment="Center"
-                               Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=WarningForegroundBrush}">
-                        <Run Text="{wpf:Text Collage.ExperimentalTitle}" FontWeight="SemiBold"/>
-                        <Run Text="{wpf:Text Collage.ExperimentalNotice}"/>
-                    </TextBlock>
-                </DockPanel>
-            </Border>
 
-            <Grid Grid.Row="2" Margin="14,8,14,14">
+            <Grid Grid.Row="1" Margin="14,8,14,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="300"/>
