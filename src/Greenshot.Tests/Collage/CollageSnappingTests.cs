@@ -60,6 +60,16 @@ namespace Greenshot.Tests.Collage
         }
 
         [Fact]
+        public void Move_WithSpacing_LiesBesideTheOtherWithTheSpacingBetween()
+        {
+            // 18 pixels right of the other image, the spacing is 16
+            var offset = CollageSnapping.Move(new Rect(118, 50, 80, 80), Other, Rect.Empty, 5, out var lines, 16);
+
+            Assert.Equal(-2, offset.X, 6);
+            Assert.Contains(lines, line => line.IsVertical && line.Position == 116);
+        }
+
+        [Fact]
         public void Move_WithABorder_LiesOnTheBorderOfTheOther()
         {
             var bordered = new[] { new CollageSnapTarget(new Rect(0, 0, 100, 200), 4) };

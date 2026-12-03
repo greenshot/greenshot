@@ -119,7 +119,7 @@ while the window is open.
   (tilt). *Bring to front* (**Page Up**) and *Send to back* (**Page Down**) put an image over or under the others. No dividers here; in
   the editor a tilted image is an element with its caption and step number on it.
   A dragged image snaps when an edge or its middle comes near (6 pixels on the screen) an edge or the middle of another image or of the
-  collage: beside another image edge to edge, on the same line, or so far over an image with a border that both borders are one line.
+  collage: beside another image edge to edge or with the *Spacing* between them, on the same line, or so far over an image with a border that both borders are one line.
   Resizing snaps the same way, and to the width or height of another image. A line in the accent color shows what it snapped to. Hold
   **Alt** while dragging to place an image without snapping (as in GreenBoard); the keyboard keys never snap.
   The arrangement is made in the pixels of the images themselves: *Size* 100 % is an image in its own size (1:1), and the images keep

@@ -118,7 +118,8 @@ public static class CollageSnapping
     /// <param name="area">the area of the images in the collage, in pixels of the arrangement; empty for none</param>
     /// <param name="tolerance">how near (in pixels of the arrangement) an edge has to be to snap</param>
     /// <param name="lines">the guide lines of what it snapped to, empty when it didn't snap</param>
-    public static Vector Move(Rect moving, IReadOnlyList<CollageSnapTarget> others, Rect area, double tolerance, out IReadOnlyList<CollageSnapLine> lines)
+    /// <param name="gap">the spacing between images side by side, in pixels of the arrangement; 0 for edge to edge only</param>
+    public static Vector Move(Rect moving, IReadOnlyList<CollageSnapTarget> others, Rect area, double tolerance, out IReadOnlyList<CollageSnapLine> lines, double gap = 0)
     {
         if (moving.IsEmpty || !(tolerance > 0))
         {
@@ -126,8 +127,8 @@ public static class CollageSnapping
             return new Vector();
         }
 
-        var horizontal = Candidates(others, area, true);
-        var vertical = Candidates(others, area, false);
+        var horizontal = Candidates(others, area, true, gap);
+        var vertical = Candidates(others, area, false, gap);
         double dx = Nearest(moving.Left, moving.Right, horizontal, tolerance);
         double dy = Nearest(moving.Top, moving.Bottom, vertical, tolerance);
         var snapped = new Rect(moving.X + dx, moving.Y + dy, moving.Width, moving.Height);
@@ -148,7 +149,8 @@ public static class CollageSnapping
     /// <param name="area">the area of the images in the collage, in pixels of the arrangement; empty for none</param>
     /// <param name="tolerance">how near (in pixels of the arrangement) an edge has to be to snap</param>
     /// <param name="lines">the guide lines of what it snapped to, empty when it didn't snap</param>
-    public static double Resize(Rect resized, IReadOnlyList<CollageSnapTarget> others, Rect area, double tolerance, out IReadOnlyList<CollageSnapLine> lines)
+    /// <param name="gap">the spacing between images side by side, in pixels of the arrangement; 0 for edge to edge only</param>
+    public static double Resize(Rect resized, IReadOnlyList<CollageSnapTarget> others, Rect area, double tolerance, out IReadOnlyList<CollageSnapLine> lines, double gap = 0)
     {
         lines = Array.Empty<CollageSnapLine>();
         if (resized.IsEmpty || resized.Width <= 0 || resized.Height <= 0 || !(tolerance > 0))
@@ -181,7 +183,7 @@ public static class CollageSnapping
         {
             double center = horizontal ? centerX : centerY;
             double half = horizontal ? resized.Width / 2 : resized.Height / 2;
-            foreach (var candidate in Candidates(others, area, horizontal))
+            foreach (var candidate in Candidates(others, area, horizontal, gap))
             {
                 // The center stays, so only the edges can reach it
                 if (candidate.Edges.HasFlag(Edges.Start) && candidate.Value < center)
@@ -213,16 +215,17 @@ public static class CollageSnapping
 
         var snapped = new Rect(centerX - resized.Width * best / 2, centerY - resized.Height * best / 2, resized.Width * best, resized.Height * best);
         var result = new List<CollageSnapLine>();
-        AddLines(result, snapped, Candidates(others, area, true), true);
-        AddLines(result, snapped, Candidates(others, area, false), false);
+        AddLines(result, snapped, Candidates(others, area, true, gap), true);
+        AddLines(result, snapped, Candidates(others, area, false, gap), false);
         lines = result;
         return best;
     }
 
     /// <summary>
-    /// The places on one axis: edges and centers of the others and of the area, an edge touching another image, or lying on its border
+    /// The places on one axis: edges and centers of the others and of the area, an edge touching another image, the spacing away from it,
+    /// or lying on its border
     /// </summary>
-    private static List<Candidate> Candidates(IReadOnlyList<CollageSnapTarget> others, Rect area, bool horizontal)
+    private static List<Candidate> Candidates(IReadOnlyList<CollageSnapTarget> others, Rect area, bool horizontal, double gap)
     {
         var candidates = new List<Candidate>();
         foreach (var other in others ?? Array.Empty<CollageSnapTarget>())
@@ -241,6 +244,13 @@ public static class CollageSnapping
             candidates.Add(new Candidate(start, Edges.All, from, to));
             candidates.Add(new Candidate(end, Edges.All, from, to));
             candidates.Add(new Candidate((start + end) / 2, Edges.Center, from, to));
+            if (gap > 0)
+            {
+                // Beside the other with the spacing of the collage between them
+                candidates.Add(new Candidate(end + gap, Edges.Start, from, to));
+                candidates.Add(new Candidate(start - gap, Edges.End, from, to));
+            }
+
             double border = Math.Min(other.Border, (end - start) / 2);
             if (border > 0)
             {

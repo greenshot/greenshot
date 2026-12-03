@@ -1973,7 +1973,7 @@ public sealed class CollageViewModel : ObservableObject
         // Snapping goes from where the mouse put the image, else it could never leave a line it snapped to
         var dragged = DraggedFrame(cell, frame).MovedBy(_freeformView.ToArrangement(pixels));
         _draggedFrame = (cell.Index, dragged);
-        var offset = CollageSnapping.Move(dragged.Bounds(ImageRatioAt(cell.Index)), SnapTargets(cell), SnapArea(), SnapTolerance(), out var lines);
+        var offset = CollageSnapping.Move(dragged.Bounds(ImageRatioAt(cell.Index)), SnapTargets(cell), SnapArea(), SnapTolerance(), out var lines, SnapGap());
         ShowSnapLines(lines);
         OnFrameChanged(cell, dragged.MovedBy(offset));
     }
@@ -2002,7 +2002,7 @@ public sealed class CollageViewModel : ObservableObject
         var dragged = DraggedFrame(cell, frame);
         dragged = dragged.WithLength(dragged.Length * factor);
         _draggedFrame = (cell.Index, dragged);
-        double snapped = CollageSnapping.Resize(dragged.Bounds(ImageRatioAt(cell.Index)), SnapTargets(cell), SnapArea(), SnapTolerance(), out var lines);
+        double snapped = CollageSnapping.Resize(dragged.Bounds(ImageRatioAt(cell.Index)), SnapTargets(cell), SnapArea(), SnapTolerance(), out var lines, SnapGap());
         ShowSnapLines(lines);
         OnFrameChanged(cell, dragged.WithLength(dragged.Length * snapped));
     }
@@ -2036,6 +2036,11 @@ public sealed class CollageViewModel : ObservableObject
     }
 
     private Rect SnapArea() => _freeformArea.Width > 0 && _freeformArea.Height > 0 ? _freeformView.ToArrangement(_freeformArea) : Rect.Empty;
+
+    /// <summary>
+    /// Images side by side snap with the spacing of the collage between them, in pixels of the arrangement
+    /// </summary>
+    private double SnapGap() => LookSpacing / _freeformView.Scale;
 
     private double SnapTolerance() => _previewScale > 0 ? SnapDistance / (_previewScale * _freeformView.Scale) : 0;
 
