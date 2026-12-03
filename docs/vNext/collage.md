@@ -16,7 +16,7 @@ The plugin is `Greenshot.Plugin.Collage`, a **beta** feature of the full Greensh
 
 The collage is only there for beta testers: in the settings, *Expert*, check *Enable beta-test features*
 (`BetaTester=True` in `[Core]` of greenshot.ini). The installer has it as *Collage plug-in (beta)*, in the full and the custom installation.
-The window says so at the top: the collage is experimental, and it isn't decided yet whether it will be part of the final Greenshot.
+When the window opens (once while Greenshot runs) a message says so: the collage is experimental, and it isn't decided yet whether it will be part of the final Greenshot.
 
 ### Open the collage window
 
