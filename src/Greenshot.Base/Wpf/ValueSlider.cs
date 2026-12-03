@@ -68,8 +68,9 @@ namespace Greenshot.Base.Wpf
 
         protected override void OnValueChanged(double oldValue, double newValue)
         {
-            base.OnValueChanged(oldValue, newValue);
+            // The text first: handlers of ValueChanged (e.g. SliderValueBox) read the text of the new value
             UpdateValueText();
+            base.OnValueChanged(oldValue, newValue);
         }
 
         private void UpdateValueText()
