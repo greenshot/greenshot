@@ -16,7 +16,7 @@ The plugin is `Greenshot.Plugin.Collage`, a **beta** feature of the full Greensh
 
 The collage is only there for beta testers: in the settings, *Expert*, check *Enable beta-test features*
 (`BetaTester=True` in `[Core]` of greenshot.ini). The installer has it as *Collage plug-in (beta)*, in the full and the custom installation.
-The window says so at the top: the collage is experimental, and it isn't decided yet whether it will be part of the final Greenshot.
+When the window opens (once while Greenshot runs) a message says so: the collage is experimental, and it isn't decided yet whether it will be part of the final Greenshot.
 
 ### Open the collage window
 
@@ -25,7 +25,7 @@ The window says so at the top: the collage is experimental, and it isn't decided
 - Send a capture to the destination **Add to collage**: from the destination picker, from the export menu of the editor, or
   as one of the destinations in the settings. The window opens when it isn't shown and the capture is added to it.
 - Open a saved collage (`.gscz`) or collage template (`.gsct`) with a double click: the installer registers both file types, the file
-  opens in the collage window. This works also without the beta-test features, the window then says that the collage is experimental.
+  opens in the collage window. This works also without the beta-test features, the window then says that the collage is experimental (like for beta testers, a message to click away, once while Greenshot runs).
 
 There is one collage window. Closing it discards the collage: save it (see *Save as...*) or open it in the editor first. When it has
 images which are only in the window (captures, pasted or dropped images), closing it asks first: *Save images...* into a folder,
