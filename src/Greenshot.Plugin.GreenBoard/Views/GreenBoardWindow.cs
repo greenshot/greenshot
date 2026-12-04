@@ -1848,6 +1848,13 @@ public sealed class GreenBoardWindow : Window
             e.Handled = true;
             return;
         }
+        // The + and - of the number pad are the same keys as + and -
+        key = key switch
+        {
+            Key.Add => Key.OemPlus,
+            Key.Subtract => Key.OemMinus,
+            _ => key
+        };
         var binding = _keys.Find(key, Keyboard.Modifiers, null);
         if (binding == null)
         {
@@ -1944,7 +1951,13 @@ public sealed class GreenBoardWindow : Window
         On(GreenBoardKeys.Thinner, () => ChangeThickness(-1));
         On(GreenBoardKeys.Undo, Undo);
         On(GreenBoardKeys.Clear, ClearAll);
-        On(GreenBoardKeys.Delete, DeleteSelectedOrAll);
+        On(GreenBoardKeys.Delete, () =>
+        {
+            if (_selected != null)
+            {
+                RemoveSelected();
+            }
+        });
         On(GreenBoardKeys.Board, NextBoard);
         On(GreenBoardKeys.Whiteboard, () => ToggleBoard(Brushes.White));
         On(GreenBoardKeys.Blackboard, () => ToggleBoard(Brushes.Black));
@@ -2579,18 +2592,6 @@ public sealed class GreenBoardWindow : Window
         matrix.Translate(-mouse.X * (_zoom - 1), -mouse.Y * (_zoom - 1));
         _zoomTransform.Matrix = matrix;
         UpdateSelectionBox();
-    }
-
-    private void DeleteSelectedOrAll()
-    {
-        if (_selected != null)
-        {
-            RemoveSelected();
-        }
-        else
-        {
-            ClearAll();
-        }
     }
 
     /// <summary>

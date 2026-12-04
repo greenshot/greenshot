@@ -157,7 +157,7 @@ internal static class GreenBoardKeys
             new KeyMapAction(Thinner, () => texts.KeyThinner),
             new KeyMapAction(Undo, () => texts.KeyUndo),
             new KeyMapAction(Clear, () => texts.KeyClear),
-            new KeyMapAction(Delete, () => texts.KeyDelete),
+            new KeyMapAction(Delete, () => texts.KeyDeleteSelection),
             new KeyMapAction(HideDrawings, () => texts.KeyHideDrawings),
             new KeyMapAction(Board, () => texts.KeyBoard),
             new KeyMapAction(Whiteboard, () => texts.KeyWhiteboard),
@@ -236,57 +236,61 @@ internal static class GreenBoardKeys
 
     private static KeyMapBaseline CreateGreenshot()
     {
+        // One key for each action; Shift with a key is a variant of its action (T text, Shift+T right-aligned)
         var keys = new Dictionary<string, KeyMapChord[]>
         {
-            [Pen] = Keys(K(Key.P, ModifierKeys.Control)),
-            [Highlighter] = Keys(K(Key.I, ModifierKeys.Control)),
+            [Pen] = Keys(K(Key.P)),
+            [Highlighter] = Keys(K(Key.H)),
             [CustomColor] = Keys(K(Key.D9)),
-            [Text] = Keys(K(Key.T)),
-            [Blur] = Keys(K(Key.X)),
-            [Redact] = Keys(K(Key.X, ModifierKeys.Shift)),
-            [Emoji] = Keys(K(Key.OemPeriod), K(Key.Decimal)),
-            [Stamp] = Keys(K(Key.K, ModifierKeys.Control | ModifierKeys.Shift)),
-            [Select] = Keys(K(Key.S)),
-            [Thicker] = Keys(K(Key.Up), K(Key.OemPlus), K(Key.Add)),
-            [Thinner] = Keys(K(Key.Down), K(Key.OemMinus), K(Key.Subtract)),
-            [Undo] = Keys(K(Key.Z, ModifierKeys.Control)),
-            [Clear] = Keys(K(Key.E)),
-            [Delete] = Keys(K(Key.Delete), K(Key.Back)),
-            [Board] = Keys(K(Key.K)),
-            [Camera] = Keys(K(Key.V)),
-            [MirrorActive] = Keys(K(Key.W)),
-            [MirrorList] = Keys(K(Key.W, ModifierKeys.Shift)),
-            [Pointer] = Keys(K(Key.Space), K(Key.A, ModifierKeys.Control)),
-            [Cursor] = Keys(K(Key.C), K(Key.H, ModifierKeys.Control)),
-            [Laser] = Keys(K(Key.L, ModifierKeys.Control)),
-            [Spotlight] = Keys(K(Key.F)),
-            [SpotlightElement] = Keys(K(Key.F, ModifierKeys.Shift)),
-            [Step] = Keys(K(Key.N)),
-            [Snapping] = Keys(K(Key.S, ModifierKeys.Shift)),
-            [SnapLarger] = Keys(K(Key.PageUp)),
-            [SnapSmaller] = Keys(K(Key.PageDown)),
-            [Freeze] = Keys(K(Key.L)),
-            [Zoom] = Keys(K(Key.D1, ModifierKeys.Control)),
-            [Copy] = Keys(K(Key.C, ModifierKeys.Control)),
-            [Save] = Keys(K(Key.S, ModifierKeys.Control)),
-            [Destination] = Keys(K(Key.D, ModifierKeys.Control)),
-            [Clock] = Keys(K(Key.D3, ModifierKeys.Control)),
-            [Break] = Keys(K(Key.D3, ModifierKeys.Control | ModifierKeys.Shift)),
-            [Monitor] = Keys(K(Key.M)),
-            [BarMonitor] = Keys(K(Key.M, ModifierKeys.Shift)),
             [HoldLine] = Keys(Hold(ModifierKeys.Shift)),
             [HoldRectangle] = Keys(Hold(ModifierKeys.Control)),
             [HoldEllipse] = Keys(Hold(ModifierKeys.None, Key.Tab)),
             [HoldArrow] = Keys(Hold(ModifierKeys.Control | ModifierKeys.Shift)),
             [HoldNoSnap] = Keys(Hold(ModifierKeys.Alt)),
+            [Text] = Keys(K(Key.T)),
             [TextRight] = Keys(K(Key.T, ModifierKeys.Shift)),
-            // PowerPoint's show or hide the ink
-            [HideDrawings] = Keys(K(Key.M, ModifierKeys.Control)),
-            // ZoomIt's region (snip) and crop keys
-            [RegionCopy] = Keys(K(Key.D6, ModifierKeys.Control), K(Key.C, ModifierKeys.Control | ModifierKeys.Shift)),
-            [RegionSave] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Shift), K(Key.S, ModifierKeys.Control | ModifierKeys.Shift)),
-            [RegionText] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Alt)),
-            [WheelSize] = Keys(Wheel(), Wheel(ModifierKeys.Control)),
+            [Blur] = Keys(K(Key.X)),
+            [Redact] = Keys(K(Key.X, ModifierKeys.Shift)),
+            [Emoji] = Keys(K(Key.OemPeriod)),
+            // As in the editor (its Stamps panel)
+            [Stamp] = Keys(K(Key.K, ModifierKeys.Control | ModifierKeys.Shift)),
+            [Select] = Keys(K(Key.S)),
+            // The + and - of the number pad work the same (GreenBoardWindow.OnKey)
+            [Thicker] = Keys(K(Key.OemPlus)),
+            [Thinner] = Keys(K(Key.OemMinus)),
+            [Undo] = Keys(K(Key.Z, ModifierKeys.Control)),
+            [Delete] = Keys(K(Key.Delete)),
+            [Clear] = Keys(K(Key.Delete, ModifierKeys.Control)),
+            [HideDrawings] = Keys(K(Key.H, ModifierKeys.Control)),
+            [Board] = Keys(K(Key.B)),
+            [Camera] = Keys(K(Key.V)),
+            [MirrorActive] = Keys(K(Key.W)),
+            [MirrorList] = Keys(K(Key.W, ModifierKeys.Shift)),
+            [Pointer] = Keys(K(Key.Space)),
+            [Cursor] = Keys(K(Key.C)),
+            [CenterCursor] = Keys(K(Key.C, ModifierKeys.Shift)),
+            [Laser] = Keys(K(Key.L)),
+            [Spotlight] = Keys(K(Key.F)),
+            [SpotlightElement] = Keys(K(Key.F, ModifierKeys.Shift)),
+            [Step] = Keys(K(Key.N)),
+            [Snapping] = Keys(K(Key.A)),
+            [SnapLarger] = Keys(K(Key.PageUp)),
+            [SnapSmaller] = Keys(K(Key.PageDown)),
+            // Freeze is the zoom without enlarging
+            [Zoom] = Keys(K(Key.Z)),
+            [Freeze] = Keys(K(Key.Z, ModifierKeys.Shift)),
+            [Copy] = Keys(K(Key.C, ModifierKeys.Control)),
+            [Save] = Keys(K(Key.S, ModifierKeys.Control)),
+            [Destination] = Keys(K(Key.D, ModifierKeys.Control)),
+            [RegionCopy] = Keys(K(Key.C, ModifierKeys.Control | ModifierKeys.Shift)),
+            [RegionSave] = Keys(K(Key.S, ModifierKeys.Control | ModifierKeys.Shift)),
+            [RegionText] = Keys(K(Key.O, ModifierKeys.Control | ModifierKeys.Shift)),
+            [Clock] = Keys(K(Key.T, ModifierKeys.Control)),
+            [Break] = Keys(K(Key.B, ModifierKeys.Control)),
+            [Monitor] = Keys(K(Key.M)),
+            [BarMonitor] = Keys(K(Key.M, ModifierKeys.Shift)),
+            // The wheel: the thickness, while zoomed the zoom; with Ctrl the spotlight
+            [WheelSize] = Keys(Wheel()),
             [WheelZoom] = Keys(Wheel()),
             [WheelSpotlight] = Keys(Wheel(ModifierKeys.Control)),
             [Help] = Keys(K(Key.F1)),
@@ -294,49 +298,80 @@ internal static class GreenBoardKeys
         };
         for (int i = 0; i < ColorIds.Length; i++)
         {
-            // The number pad works the same (CaptureKeyRegistry)
+            // The colours only by their number, for the pen and the highlighter; the number pad works the same (CaptureKeyRegistry)
             keys[ColorNumber(i)] = Keys(K(Key.D1 + i));
-            if (ColorLetters[i] != Key.None)
-            {
-                keys[PenColor(i)] = Keys(K(ColorLetters[i]));
-                keys[HighlighterColor(i)] = Keys(K(ColorLetters[i], ModifierKeys.Shift));
-            }
         }
         // Greenshot's own keys, it copies no other application: nothing is locked
         return new KeyMapBaseline("Greenshot", () => "Greenshot", keys, Array.Empty<string>());
     }
 
     /// <summary>
-    /// Greenshot, ZoomIt and PowerPoint (slide show)
+    /// Greenshot, ZoomIt (v12.31) and PowerPoint (slide show). ZoomIt and PowerPoint have their own keys where they have the action;
+    /// a key they take is taken away from the action which had it in Greenshot's, the other actions keep Greenshot's keys.
     /// </summary>
     internal static IReadOnlyList<KeyMapBaseline> Baselines => _baselines ??= new[]
     {
         Greenshot,
-        // ZoomIt: W the whiteboard, K the blackboard, Ctrl+3 starts the break, Space centres the cursor, Ctrl+wheel the thickness,
-        // a right click leaves
-        Greenshot.With("ZoomIt", () => "ZoomIt", new Dictionary<string, KeyMapChord[]>
-        {
-            [CenterCursor] = Keys(K(Key.Space)),
-            [WheelSize] = Keys(Wheel(ModifierKeys.Control)),
-            [WheelSpotlight] = Keys(Wheel(ModifierKeys.Control)),
-            [ClickClose] = Keys(new KeyMapChord(Key.None, ModifierKeys.None, KeyMouse.RightClick)),
-            [Whiteboard] = Keys(K(Key.W)),
-            [Blackboard] = Keys(K(Key.K)),
-            [Break] = Keys(K(Key.D3, ModifierKeys.Control)),
-            [Clock] = Keys(K(Key.D3, ModifierKeys.Control | ModifierKeys.Shift)),
-            [Board] = Keys(),
-            [MirrorActive] = Keys()
-        }, ZoomItKeys),
-        // The slide show of PowerPoint: B or . a black screen, W or , a white screen; Ctrl+P, Ctrl+I, Ctrl+A, Ctrl+L, Ctrl+H and E
-        // are the same as Greenshot's
+        Greenshot.With("ZoomIt", () => "ZoomIt", ZoomItChanges(), ZoomItKeys),
         Greenshot.With("PowerPoint", () => "PowerPoint", new Dictionary<string, KeyMapChord[]>
         {
+            [Pen] = Keys(K(Key.P, ModifierKeys.Control)),
+            [Highlighter] = Keys(K(Key.I, ModifierKeys.Control)),
+            [Pointer] = Keys(K(Key.A, ModifierKeys.Control)),
+            [Clear] = Keys(K(Key.E)),
+            [Cursor] = Keys(K(Key.H, ModifierKeys.Control)),
+            [Laser] = Keys(K(Key.L, ModifierKeys.Control)),
+            [HideDrawings] = Keys(K(Key.M, ModifierKeys.Control)),
+            // B or . a black screen, W or , a white screen, each again for the slide
             [Blackboard] = Keys(K(Key.B), K(Key.OemPeriod)),
             [Whiteboard] = Keys(K(Key.W), K(Key.OemComma)),
             [Board] = Keys(),
             [MirrorActive] = Keys()
         }, PowerPointKeys)
     };
+
+    private static Dictionary<string, KeyMapChord[]> ZoomItChanges()
+    {
+        var changes = new Dictionary<string, KeyMapChord[]>
+        {
+            [Pen] = Keys(),
+            [Text] = Keys(K(Key.T)),
+            [TextRight] = Keys(K(Key.T, ModifierKeys.Shift)),
+            [Blur] = Keys(K(Key.X)),
+            [Thicker] = Keys(K(Key.Up)),
+            [Thinner] = Keys(K(Key.Down)),
+            [Undo] = Keys(K(Key.Z, ModifierKeys.Control)),
+            [Clear] = Keys(K(Key.E)),
+            [Whiteboard] = Keys(K(Key.W)),
+            [Blackboard] = Keys(K(Key.K)),
+            [Board] = Keys(),
+            [MirrorActive] = Keys(),
+            [CenterCursor] = Keys(K(Key.Space)),
+            // ZoomIt has no pointer mode, Space centres the cursor there
+            [Pointer] = Keys(K(Key.A, ModifierKeys.Control)),
+            [Copy] = Keys(K(Key.C, ModifierKeys.Control)),
+            [Save] = Keys(K(Key.S, ModifierKeys.Control)),
+            [RegionCopy] = Keys(K(Key.D6, ModifierKeys.Control), K(Key.C, ModifierKeys.Control | ModifierKeys.Shift)),
+            [RegionSave] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Shift), K(Key.S, ModifierKeys.Control | ModifierKeys.Shift)),
+            [RegionText] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Alt)),
+            [Zoom] = Keys(K(Key.D1, ModifierKeys.Control)),
+            [Break] = Keys(K(Key.D3, ModifierKeys.Control)),
+            [WheelSize] = Keys(Wheel(ModifierKeys.Control)),
+            [WheelZoom] = Keys(Wheel()),
+            [WheelSpotlight] = Keys(Wheel(ModifierKeys.Alt)),
+            [ClickClose] = Keys(new KeyMapChord(Key.None, ModifierKeys.None, KeyMouse.RightClick))
+        };
+        // The pen colours R, G, B, Y, O, P, Shift with them the highlighter
+        for (int i = 0; i < ColorLetters.Length; i++)
+        {
+            if (ColorLetters[i] != Key.None)
+            {
+                changes[PenColor(i)] = Keys(K(ColorLetters[i]));
+                changes[HighlighterColor(i)] = Keys(K(ColorLetters[i], ModifierKeys.Shift));
+            }
+        }
+        return changes;
+    }
 
     /// <summary>
     /// The baseline in the configuration

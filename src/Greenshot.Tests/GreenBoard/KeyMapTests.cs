@@ -205,6 +205,18 @@ namespace Greenshot.Tests.GreenBoard
         }
 
         [Fact]
+        public void GreenshotBaseline_HasOneKeyForEachAction()
+        {
+            foreach (var action in GreenBoardKeys.Actions(null))
+            {
+                Assert.True(GreenBoardKeys.Greenshot.KeysOf(action.Id).Count <= 1, action.Id);
+            }
+            // Only the numbers pick a colour
+            Assert.Empty(GreenBoardKeys.Greenshot.KeysOf(GreenBoardKeys.PenColor(0)));
+            Assert.Equal(new[] { new KeyMapChord(Key.D1) }, GreenBoardKeys.Greenshot.KeysOf(GreenBoardKeys.ColorNumber(0)));
+        }
+
+        [Fact]
         public void FindBaseline_UnknownIdIsTheFirst()
         {
             Assert.Equal("Greenshot", KeyMap.FindBaseline(GreenBoardKeys.Baselines, "nothing").Id);
