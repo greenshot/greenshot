@@ -63,11 +63,41 @@ namespace Greenshot.Tests.Recipes
                     new TestDestination("Windows10Share")
                 });
 
-                // The well known ones first in their order, then by priority, then by designation
-                Assert.Equal(new[] { "Clipboard", "Printer", "Windows10Share", "Alpha", "Beta", "Zeta" },
+                // Without an order of the user: by priority, then by name, like the settings
+                Assert.Equal(new[] { "Alpha", "Beta", "Clipboard", "Printer", "Windows10Share", "Zeta" },
                     window.AllDestinationTiles.Select(tile => tile.Destination.Designation).ToArray());
                 window.Close();
             });
+        }
+
+        [Fact]
+        public void Destinations_AreInTheOrderOfTheSettings()
+        {
+            var config = IniConfigRegistry.GetSection<ICoreConfiguration>();
+            var storedOrder = config.DestinationOrder;
+            try
+            {
+                config.DestinationOrder = new List<string> { "Zeta", "Clipboard" };
+                RunOnSta(() =>
+                {
+                    var window = new DynamicDestinationWindow(null, new IDestination[]
+                    {
+                        new TestDestination("Clipboard"),
+                        new TestDestination("Alpha", priority: 5),
+                        new TestDestination("Zeta"),
+                        new TestDestination("Beta")
+                    });
+
+                    // The order of the user, the others after the one before them in the default order
+                    Assert.Equal(new[] { "Alpha", "Beta", "Zeta", "Clipboard" },
+                        window.AllDestinationTiles.Select(tile => tile.Destination.Designation).ToArray());
+                    window.Close();
+                });
+            }
+            finally
+            {
+                config.DestinationOrder = storedOrder;
+            }
         }
 
         [Fact]
@@ -377,7 +407,7 @@ namespace Greenshot.Tests.Recipes
                 window.ApplySubEntries(printer, new IDestination[] { new TestDestination("Laser"), new TestDestination("Ink") });
 
                 Assert.True(window.ExpandAll(true));
-                Assert.Equal(new[] { "Editor", "Shot1", "Clipboard", "Printer", "Ink", "Laser" },
+                Assert.Equal(new[] { "Clipboard", "Editor", "Shot1", "Printer", "Ink", "Laser" },
                     window.DisplayedTiles.Select(tile => tile.Destination.Designation).ToArray());
                 Assert.Equal(new[] { "1", "2", "3", "4", "5", "6" }, window.DisplayedTiles.Select(tile => tile.NumberText).ToArray());
                 Assert.False(window.ExpandAll(true));

@@ -49,7 +49,6 @@ using Greenshot.Base.Recipes;
 using Greenshot.Base.Recipes.Pipeline;
 using Greenshot.Base.Recipes.Triggers;
 using Dapplo.Ini;
-using Greenshot.Editor.Destinations;
 using Greenshot.Base.Threading;
 using Greenshot.Base.Languages;
 using Greenshot.Recipes.ViewModels;
@@ -68,18 +67,6 @@ namespace Greenshot.Recipes.Views
     /// </summary>
     public partial class DynamicDestinationWindow : Window, INotifyPropertyChanged
     {
-        // The destinations which come first, in this order, then all others by their priority
-        private static readonly string[] LeadingDestinations =
-        {
-            EditorDestination.DESIGNATION,
-            nameof(WellKnownDestinations.Clipboard),
-            nameof(WellKnownDestinations.FileDialog),
-            nameof(WellKnownDestinations.FileNoDialog),
-            nameof(WellKnownDestinations.Printer),
-            "Windows10OCR",
-            "Windows10Share"
-        };
-
         private readonly DispatcherTimer _timer;
         private int _secondsRemaining;
         private string _searchText = "";
@@ -203,10 +190,8 @@ namespace Greenshot.Recipes.Views
                 // Only the destinations which were given: a step with a list of destinations shows no editor which isn't in it
                 var destList = destinations.Where(d => d != null && !DestinationHelper.IsChooser(d.Designation)).ToList();
 
-                // The same order every time, whatever the language or the order the destinations came in: the numbers rely on it
-                foreach (var dest in destList.OrderBy(SortRank)
-                             .ThenBy(d => d.Descriptor?.Priority ?? 10)
-                             .ThenBy(d => d.Designation, StringComparer.OrdinalIgnoreCase))
+                // In the order of the settings, like the menus and the picker, whatever order the destinations came in: the numbers rely on it
+                foreach (var dest in DestinationOrdering.Sort(destList, IniConfigRegistry.GetSection<ICoreConfiguration>()))
                 {
                     string badge = null;
                     if (!string.IsNullOrEmpty(errorMessage) && string.Equals(dest.Designation, nameof(WellKnownDestinations.Clipboard), StringComparison.OrdinalIgnoreCase))
@@ -503,15 +488,6 @@ namespace Greenshot.Recipes.Views
                 // The capture is ready, the next thing is to choose where it goes
                 SearchBox.Focus();
             }
-        }
-
-        /// <summary>
-        /// The place of a destination among those which come first, the others share one place after them
-        /// </summary>
-        private static int SortRank(IDestination destination)
-        {
-            int index = Array.FindIndex(LeadingDestinations, designation => string.Equals(designation, destination.Designation, StringComparison.OrdinalIgnoreCase));
-            return index >= 0 ? index : LeadingDestinations.Length;
         }
 
         private static string FormatDestinationTitle(IDestination dest)
