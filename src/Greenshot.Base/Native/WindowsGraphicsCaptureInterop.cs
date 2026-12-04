@@ -34,6 +34,8 @@ using Dapplo.Windows.Desktop;
 using Dapplo.Windows.DesktopWindowsManager;
 using Dapplo.Windows.DesktopWindowsManager.Enums;
 using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
+using Dapplo.Windows.User32.Structs;
 using Greenshot.Base.Core;
 using Greenshot.Base.Hdr;
 using Greenshot.Base.Native.DirectX;
@@ -756,7 +758,7 @@ namespace Greenshot.Base.Native
                 return (null, null);
             }
 
-            var topLevelWindow = GetAncestor(window, GetAncestorRoot);
+            var topLevelWindow = User32Api.GetAncestor(window, GetAncestorFlags.GA_ROOT);
             if (topLevelWindow == IntPtr.Zero)
             {
                 topLevelWindow = window;
@@ -859,14 +861,16 @@ namespace Greenshot.Base.Native
             return result.Succeeded() && bounds.Width > 0 && bounds.Height > 0;
         }
 
-        internal const uint GetAncestorRoot = 2; // GA_ROOT
-
-        [DllImport("user32.dll", ExactSpelling = true)]
-        internal static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rectangle);
+        /// <summary>
+        /// The bounds of the window in screen coordinates, like GetWindowRect (GetWindowInfo's rcWindow is the same rectangle)
+        /// </summary>
+        private static bool GetWindowRect(IntPtr window, out NativeRect bounds)
+        {
+            var windowInfo = WindowInfo.Create();
+            bool success = User32Api.GetWindowInfo(window, ref windowInfo);
+            bounds = success ? windowInfo.Bounds : NativeRect.Empty;
+            return success;
+        }
 
         /// <summary>
         /// Captures the image of the specified monitor and returns it as a Bitmap object.

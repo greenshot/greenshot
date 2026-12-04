@@ -27,6 +27,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using Dapplo.Windows.User32.Structs;
 using Greenshot.Base.Hdr;
 using Greenshot.Base.Native;
@@ -114,7 +115,7 @@ namespace Greenshot.Base.Capturing
             {
                 return Task.FromResult<LiveCaptureSource>(null);
             }
-            var root = GetAncestor(window, GetAncestorRoot);
+            var root = User32Api.GetAncestor(window, GetAncestorFlags.GA_ROOT);
             var topLevel = root == IntPtr.Zero ? window : root;
             return StartAsync(new LiveCaptureSource(() => CreateCaptureItemForWindow(topLevel), () => HdrDisplayInfo.GetMonitorForWindow(topLevel), $"live window {topLevel}",
                 contentOnly ? topLevel : IntPtr.Zero), includeCursor);

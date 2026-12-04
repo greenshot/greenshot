@@ -27,6 +27,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Native;
 using Greenshot.Base.Native.DirectX;
 using Greenshot.Base.Threading;
@@ -69,7 +71,7 @@ namespace Greenshot.Base.Capturing
             {
                 return null;
             }
-            var topLevelWindow = GetAncestor(window, GetAncestorRoot);
+            var topLevelWindow = User32Api.GetAncestor(window, GetAncestorFlags.GA_ROOT);
             var session = new WindowCaptureSession(topLevelWindow == IntPtr.Zero ? window : topLevelWindow);
             // The Direct3D objects are bound to the MTA (see GetOrCreateDevice)
             await ThreadPoolSwitch.SwitchToThreadPoolAsync();

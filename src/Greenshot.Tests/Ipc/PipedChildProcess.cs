@@ -25,6 +25,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
+using Dapplo.Windows.Kernel32;
 using Microsoft.Win32.SafeHandles;
 
 namespace Greenshot.Tests.Ipc
@@ -82,7 +83,7 @@ namespace Greenshot.Tests.Ipc
                 {
                     throw new Win32Exception(Marshal.GetLastWin32Error(), $"Starting {fileName} failed.");
                 }
-                CloseHandle(processInformation.hThread);
+                Kernel32Api.CloseHandle(processInformation.hThread);
 
                 // Only the child may hold the client ends, otherwise closing stdin never reaches it as end of stream
                 stdin.DisposeLocalCopyOfClientHandle();
@@ -154,9 +155,6 @@ namespace Greenshot.Tests.Ipc
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateProcessW(string applicationName, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes,
             bool inheritHandles, uint creationFlags, IntPtr environment, string currentDirectory, ref StartupInfo startupInfo, out ProcessInformation processInformation);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CloseHandle(IntPtr handle);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);

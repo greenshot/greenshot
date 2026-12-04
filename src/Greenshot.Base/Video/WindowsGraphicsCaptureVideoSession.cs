@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -28,6 +29,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Windows.Common.Extensions;
+using Dapplo.Windows.SystemState;
 using Dapplo.Windows.User32;
 using Greenshot.Base.Interfaces.Video;
 using Greenshot.Base.Native;
@@ -62,7 +64,7 @@ namespace Greenshot.Base.Video
         private TimeSpan _pausedOffset = TimeSpan.Zero;
         private DateTime? _pauseStartTime;
         private System.Threading.Timer _durationTimer;
-        private PowerHelper _powerHelper;
+        private SleepBlocker _sleepBlocker;
 
         // DirectX & WGC
         private ID3D11Device _d3d11Device;
@@ -154,10 +156,17 @@ namespace Greenshot.Base.Video
                 throw new InvalidOperationException("Failed to acquire or initialize Direct3D 11 device for video recording.", ex);
             }
 
-            // Prevent system sleep during recording
+            // Prevent system sleep during recording: a power request, not bound to this thread (the recording ends on another one)
             if (_options.PreventSleepWhileRecording)
             {
-                _powerHelper = new PowerHelper();
+                try
+                {
+                    _sleepBlocker = SystemStateApi.PreventSystemSleep("Greenshot is recording a video");
+                }
+                catch (Win32Exception ex)
+                {
+                    Log.Warn("Can't keep the system awake during the recording", ex);
+                }
             }
 
             // Hook lock and power events
@@ -833,8 +842,8 @@ namespace Greenshot.Base.Video
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
 
-            _powerHelper?.Dispose();
-            _powerHelper = null;
+            _sleepBlocker?.Dispose();
+            _sleepBlocker = null;
 
             _durationTimer?.Dispose();
             _durationTimer = null;

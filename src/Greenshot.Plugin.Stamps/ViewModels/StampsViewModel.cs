@@ -33,6 +33,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Data;
 using Dapplo.Windows.Clipboard;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Http;
 using Greenshot.Base.Interfaces;
@@ -738,7 +739,7 @@ public sealed class StampsViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             Directory.CreateDirectory(Library.Directory);
-            ExplorerHelper.OpenInExplorer(_selectedStamp?.Stamp.FullPath ?? Library.Directory);
+            Shell32Api.OpenFolderAndSelect(_selectedStamp?.Stamp.FullPath ?? Library.Directory);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
         {

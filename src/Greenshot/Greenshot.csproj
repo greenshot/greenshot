@@ -122,7 +122,7 @@
     <Resource Include="icons\applicationIcon\icon.ico" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Dapplo.Windows.AppRestartManager" Version="3.31.8" />
+    <PackageReference Include="Dapplo.Windows.AppRestartManager" Version="3.32.3" />
     <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />

@@ -26,6 +26,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Dapplo.Ini;
+using Dapplo.Windows.Common.Extensions;
+using Dapplo.Windows.DesktopWindowsManager;
+using Dapplo.Windows.DesktopWindowsManager.Enums;
+using Dapplo.Windows.Gdi32;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Core;
 using Greenshot.Base.Wpf;
 using Greenshot.Base.Wpf.ViewModels;
@@ -576,18 +582,6 @@ namespace Greenshot.Tests.Forms
             Assert.Null(threadEx);
         }
 
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
-        private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern int GetWindowRgn(IntPtr hwnd, IntPtr region);
-
-        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
-        private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
-
-        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
-        private static extern bool DeleteObject(IntPtr handle);
-
         private static void WaitForIdle()
         {
             // WPF updates the frame in queued steps
@@ -632,8 +626,8 @@ namespace Greenshot.Tests.Forms
                     window.SourceInitialized += (s, e) =>
                     {
                         var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-                        DwmGetWindowAttribute(handle, 20, out int darkMode, sizeof(int));
-                        darkModeWhenShown = darkMode;
+                        DwmApi.DwmGetWindowAttribute(handle, DwmWindowAttributes.UseImmersiveDarkMode, out uint darkMode, sizeof(uint));
+                        darkModeWhenShown = (int)darkMode;
                     };
                     window.Show();
                     Assert.Equal(tm.IsDarkTheme ? 1 : 0, darkModeWhenShown);
@@ -691,13 +685,13 @@ namespace Greenshot.Tests.Forms
 
                             // DWMWA_CLOAKED right after showing: with the frame of Windows the window waits until WPF drew it
                             // (not white for a moment), with Greenshot's own title bar it doesn't need to wait
-                            Assert.Equal(0, DwmGetWindowAttribute(handle, 14, out int cloakedBeforeRender, sizeof(int)));
+                            Assert.True(DwmApi.DwmGetWindowAttribute(handle, DwmWindowAttributes.Cloaked, out uint cloakedBeforeRender, sizeof(uint)).Succeeded());
                             Assert.Equal(tm.UseSystemTitleBar, cloakedBeforeRender != 0);
 
                             WaitForIdle();
                             Assert.True(rendered);
-                            Assert.Equal(0, DwmGetWindowAttribute(handle, 14, out int cloakedAfterRender, sizeof(int)));
-                            Assert.Equal(0, cloakedAfterRender);
+                            Assert.True(DwmApi.DwmGetWindowAttribute(handle, DwmWindowAttributes.Cloaked, out uint cloakedAfterRender, sizeof(uint)).Succeeded());
+                            Assert.Equal(0u, cloakedAfterRender);
                         }
                         finally
                         {
@@ -721,9 +715,6 @@ namespace Greenshot.Tests.Forms
             Assert.Null(threadEx);
         }
 
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
-
         [Fact]
         public void ThemedMenu_ShowAtCursor_StaysOpenWhenAGreenshotWindowIsActive()
         {
@@ -743,7 +734,7 @@ namespace Greenshot.Tests.Forms
                     WaitForIdle();
                     capture.Close();
                     WaitForIdle();
-                    if (GetForegroundWindow() != new System.Windows.Interop.WindowInteropHelper(settings).Handle)
+                    if (User32Api.GetForegroundWindow() != new System.Windows.Interop.WindowInteropHelper(settings).Handle)
                     {
                         // Windows didn't let the test become the foreground, the situation can't be built here
                         return;
@@ -817,19 +808,14 @@ namespace Greenshot.Tests.Forms
                     var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
 
                     // DWMWA_NCRENDERING_ENABLED: false means the old frame of Windows 7 "basic"
-                    Assert.Equal(0, DwmGetWindowAttribute(handle, 1, out int ncRendering, sizeof(int)));
-                    Assert.Equal(1, ncRendering);
+                    Assert.True(DwmApi.DwmGetWindowAttribute(handle, DwmWindowAttributes.NcRenderingEnabled, out uint ncRendering, sizeof(uint)).Succeeded());
+                    Assert.Equal(1u, ncRendering);
 
                     // A window region also turns the frame of the desktop window manager off
-                    var region = CreateRectRgn(0, 0, 0, 0);
-                    try
+                    using (var region = Gdi32Api.CreateRectRgn(0, 0, 0, 0))
                     {
-                        // ERROR (0): the window has no region
-                        Assert.Equal(0, GetWindowRgn(handle, region));
-                    }
-                    finally
-                    {
-                        DeleteObject(region);
+                        // ERROR: the window has no region
+                        Assert.Equal(RegionResults.Error, User32Api.GetWindowRgn(handle, region));
                     }
                 }
                 catch (Exception ex)

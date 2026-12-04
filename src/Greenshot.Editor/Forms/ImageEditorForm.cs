@@ -37,6 +37,7 @@ using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
 using Dapplo.Windows.Dpi;
 using Dapplo.Windows.Kernel32;
+using Dapplo.Windows.Shell32;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
 using Dapplo.Windows.User32.Structs;
@@ -2778,7 +2779,7 @@ namespace Greenshot.Editor.Forms
 
         private void OpenDirectoryMenuItemClick(object sender, EventArgs e)
         {
-            ExplorerHelper.OpenInExplorer(_surface.LastSaveFullPath);
+            Shell32Api.OpenFolderAndSelect(_surface.LastSaveFullPath);
         }
 
         /// <summary>

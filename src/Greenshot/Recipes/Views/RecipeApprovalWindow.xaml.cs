@@ -28,6 +28,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using Dapplo.Windows.Shell32;
+using Dapplo.Windows.User32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Recipes;
@@ -928,8 +930,8 @@ namespace Greenshot.Recipes.Views
             var helper = new System.Windows.Interop.WindowInteropHelper(this);
             if (helper.Handle != IntPtr.Zero)
             {
-                SetForegroundWindow(helper.Handle);
-                BringWindowToTop(helper.Handle);
+                User32Api.SetForegroundWindow(helper.Handle);
+                User32Api.BringWindowToTop(helper.Handle);
             }
         }
 
@@ -982,7 +984,7 @@ namespace Greenshot.Recipes.Views
             {
                 if (!string.IsNullOrWhiteSpace(FilePath))
                 {
-                    ExplorerHelper.OpenInExplorer(FilePath);
+                    Shell32Api.OpenFolderAndSelect(FilePath);
                 }
             }
             catch (Exception ex)
@@ -1134,14 +1136,6 @@ namespace Greenshot.Recipes.Views
             // The title bar in the colors of the theme, it follows theme changes from now on
             WindowFrameTheme.Attach(this);
         }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-        private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-        private static extern bool BringWindowToTop(IntPtr hWnd);
 
         private void OnCloseClicked(object sender, RoutedEventArgs e)
         {

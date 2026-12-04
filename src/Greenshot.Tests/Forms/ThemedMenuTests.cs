@@ -20,13 +20,13 @@
  */
 
 using System;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Dapplo.Windows.User32;
 using Greenshot.Base.Wpf;
 using Xunit;
 
@@ -35,9 +35,6 @@ namespace Greenshot.Tests.Forms
     [Collection(TestCollections.WpfThemeState)]
     public class ThemedMenuTests
     {
-        [DllImport("user32.dll")]
-        private static extern bool IsWindow(IntPtr hwnd);
-
         [Fact]
         public void MenuAction_RunsWhenTheMenuWindowIsGone()
         {
@@ -50,7 +47,7 @@ namespace Greenshot.Tests.Forms
                     IntPtr menuWindow = IntPtr.Zero;
                     bool? menuWindowExistedInAction = null;
                     // Like "Save as" in the destination picker: the action shows a dialog, which must not belong to the menu
-                    var item = ThemedMenu.CreateItem("Save as", null, () => menuWindowExistedInAction = IsWindow(menuWindow));
+                    var item = ThemedMenu.CreateItem("Save as", null, () => menuWindowExistedInAction = User32Api.IsWindow(menuWindow));
                     menu.Items.Add(item);
                     ThemedMenu.ShowAtCursor(menu);
                     // Waits for the menu window, not a fixed time: with the other tests running in parallel it can take longer
