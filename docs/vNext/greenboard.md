@@ -34,7 +34,8 @@ applications* in the pointer mode.
 ## Keys
 
 The keys are the ones of [ZoomIt](https://learn.microsoft.com/sysinternals/downloads/zoomit). Where ZoomIt has nothing, they are
-the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 shows them all on the screen.
+the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 shows them all on the screen. The table lists
+the keys of the Greenshot baseline; the key map below changes them.
 
 | Key | |
 |---|---|
@@ -79,6 +80,29 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 
 Every key also has a button on the bar, and its tooltip names the key. To write text, click where it goes, type, and press Enter
 or Esc to finish (Shift+Enter starts a new line).
+
+### Key map
+
+Settings > Plugins > GreenBoard lists every action with its keys. At the top you pick the baseline, the keys to start from:
+
+- **Greenshot:** the keys of the table above.
+- **ZoomIt:** W is the whiteboard and K the blackboard, each again for the desktop; no key cycles the boards and none mirrors the
+  window you were in (Shift+W still lists the windows).
+- **PowerPoint:** like the slide show, B or . is the black screen and W or , the white one, each again for the desktop. B is no
+  longer the blue pen (2 still picks blue), . no longer the emoji (the . of the number pad still is), and no key mirrors the
+  window you were in.
+
+The keys of the baseline are locked. Unlock a row with its lock, then press the new key; the row shows it in bold, as your own.
+The ✕ button leaves the action without a key, the ↺ button and locking it again bring back the key of the baseline, and "Reset
+all keys" all of them. F1 and Esc can't be changed, they are the way to the keys and the way out.
+
+A key which two actions have is marked red, with the other action in its tooltip. Settings can still be saved; GreenBoard then
+gives the key to the action listed first and leaves it out for the other (the log says which). F1 and the tooltips of the bar
+always show the keys in use.
+
+In greenshot.ini the baseline is `KeyBaseline` and your own keys are `KeyOverrides` of the `[GreenBoard]` section, only the
+actions you changed, e.g. `KeyOverrides=pen="Ctrl+P, Q",board=` (an empty value is no key). Changes count from the next time
+GreenBoard opens.
 
 ## The bar
 

@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System.Collections.Generic;
 using System.ComponentModel;
 using Dapplo.Ini.Attributes;
 using Dapplo.Ini.Interfaces;
@@ -63,6 +64,13 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("True when a mirrored window shows only its content, without title bar and frame")]
     [DefaultValue(true)]
     bool MirrorContentOnly { get; set; }
+
+    [Description("The keys to start from: Greenshot, ZoomIt or PowerPoint (Settings > Plugins > GreenBoard)")]
+    [DefaultValue("Greenshot")]
+    string KeyBaseline { get; set; }
+
+    [Description("The keys you changed, as action=keys (e.g. pen=\"Ctrl+P, Q\"), an empty value for no key; the other actions keep the keys of KeyBaseline")]
+    Dictionary<string, string> KeyOverrides { get; set; }
 }
 
 /// <summary>

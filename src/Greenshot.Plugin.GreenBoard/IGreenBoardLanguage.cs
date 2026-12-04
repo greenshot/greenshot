@@ -46,14 +46,14 @@ namespace Greenshot.Plugin.GreenBoard
         string Title { get; }
 
         /// <summary>
-        /// Pen (P)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Pen { get; }
+        string PenKeys { get; }
 
         /// <summary>
-        /// Highlighter (H)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Highlighter { get; }
+        string HighlighterKeys { get; }
 
         /// <summary>
         /// Line (L)
@@ -76,9 +76,9 @@ namespace Greenshot.Plugin.GreenBoard
         string Ellipse { get; }
 
         /// <summary>
-        /// Text (T)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Text { get; }
+        string TextKeys { get; }
 
         /// <summary>
         /// Colour {0} ({1})
@@ -126,24 +126,24 @@ namespace Greenshot.Plugin.GreenBoard
         string ColorWhite { get; }
 
         /// <summary>
-        /// Pointer: the clicks go to the applications below (Space)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Pointer { get; }
+        string PointerKeys { get; }
 
         /// <summary>
-        /// Undo (Ctrl+Z)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Undo { get; }
+        string UndoKeys { get; }
 
         /// <summary>
-        /// Clear all (Delete)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Clear { get; }
+        string ClearKeys { get; }
 
         /// <summary>
-        /// Next monitor (M)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string NextMonitor { get; }
+        string NextMonitorKeys { get; }
 
         /// <summary>
         /// Keys (F1)
@@ -161,9 +161,9 @@ namespace Greenshot.Plugin.GreenBoard
         string PointerHint { get; }
 
         /// <summary>
-        /// Drawing. Space for the pointer, F1 for the keys, Esc closes.
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string DrawHint { get; }
+        string DrawHintKeys { get; }
 
 
 
@@ -173,14 +173,14 @@ namespace Greenshot.Plugin.GreenBoard
 
 
         /// <summary>
-        /// Select and move (S)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Select { get; }
+        string SelectKeys { get; }
 
         /// <summary>
-        /// Hide the mouse cursor while drawing (C)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string HideCursor { get; }
+        string HideCursorKeys { get; }
 
         /// <summary>
         /// Thickness {0}
@@ -193,9 +193,9 @@ namespace Greenshot.Plugin.GreenBoard
         string TextSizeHint { get; }
 
         /// <summary>
-        /// Mouse cursor hidden while drawing, C shows it again
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string CursorHiddenHint { get; }
+        string CursorHiddenHintKeys { get; }
 
         /// <summary>
         /// Mouse cursor shown
@@ -204,14 +204,14 @@ namespace Greenshot.Plugin.GreenBoard
 
 
         /// <summary>
-        /// Emoji (I)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Emoji { get; }
+        string EmojiKeys { get; }
 
         /// <summary>
-        /// Stamp (K)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Stamp { get; }
+        string StampKeys { get; }
 
         /// <summary>
         /// No stamps: the Stamps plugin isn't there or its folder is empty
@@ -224,24 +224,24 @@ namespace Greenshot.Plugin.GreenBoard
         string EditStamps { get; }
 
         /// <summary>
-        /// Spotlight around the mouse (F), Ctrl+mouse wheel sizes it
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Spotlight { get; }
+        string SpotlightKeys { get; }
 
         /// <summary>
-        /// Numbered step (N): each click places the next number
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Step { get; }
+        string StepKeys { get; }
 
         /// <summary>
-        /// Shown when the element spotlight turns on
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string SpotlightElementHint { get; }
+        string SpotlightElementHintKeys { get; }
 
         /// <summary>
-        /// Snapping on or off (Shift+S), hold Alt to draw without it
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Snapping { get; }
+        string SnappingKeys { get; }
 
         /// <summary>
         /// Shown when snapping turns on
@@ -254,9 +254,9 @@ namespace Greenshot.Plugin.GreenBoard
         string SnappingOffHint { get; }
 
         /// <summary>
-        /// Tooltip of the grip: drag it, right click for the layout
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string MoveBarLayout { get; }
+        string MoveBarLayoutKeys { get; }
 
         /// <summary>
         /// Bar layout: one row
@@ -274,9 +274,9 @@ namespace Greenshot.Plugin.GreenBoard
         string BarBlock { get; }
 
         /// <summary>
-        /// Your own colour (9)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string CustomColor { get; }
+        string CustomColorKeys { get; }
 
         /// <summary>
         /// Pick your own colour
@@ -284,19 +284,19 @@ namespace Greenshot.Plugin.GreenBoard
         string PickColor { get; }
 
         /// <summary>
-        /// Board button (K): whiteboard, blackboard, desktop in turn
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Board { get; }
+        string BoardKeys { get; }
 
         /// <summary>
-        /// Spotlight on: Ctrl+mouse wheel sizes it, F turns it off
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string SpotlightHint { get; }
+        string SpotlightHintKeys { get; }
 
         /// <summary>
-        /// Clock and timer (W)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Clock { get; }
+        string ClockKeys { get; }
 
         /// <summary>
         /// Clock and timer
@@ -371,14 +371,14 @@ namespace Greenshot.Plugin.GreenBoard
         string ClockUntilNext { get; }
 
         /// <summary>
-        /// Camera or capture card as the background (V), right click picks the device
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string CaptureCard { get; }
+        string CaptureCardKeys { get; }
 
         /// <summary>
-        /// Tooltip of the Window button: mirror a window as the background (Shift+W)
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string MirrorWindow { get; }
+        string MirrorWindowKeys { get; }
 
         /// <summary>
         /// The menu of the Window button when there is no window to mirror
@@ -391,9 +391,9 @@ namespace Greenshot.Plugin.GreenBoard
         string MirrorContentOnly { get; }
 
         /// <summary>
-        /// {0} (the window title) is mirrored as the background, V shows the desktop again
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string MirrorHint { get; }
+        string MirrorHintKeys { get; }
 
         /// <summary>
         /// The window {0} can't be mirrored
@@ -401,9 +401,9 @@ namespace Greenshot.Plugin.GreenBoard
         string MirrorFailed { get; }
 
         /// <summary>
-        /// {0} is the background, V shows the desktop again
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string CaptureCardHint { get; }
+        string CaptureCardHintKeys { get; }
 
         /// <summary>
         /// The camera or capture card {0} can't be opened
@@ -443,14 +443,14 @@ namespace Greenshot.Plugin.GreenBoard
 
 
         /// <summary>
-        /// Laser pointer button
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Laser { get; }
+        string LaserKeys { get; }
 
         /// <summary>
-        /// Laser pointer switched on
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string LaserHint { get; }
+        string LaserHintKeys { get; }
 
         /// <summary>
         /// Laser pointer switched off
@@ -492,6 +492,31 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help (F1): what the key does
         /// </summary>
         string KeyColorNumber { get; }
+
+        /// <summary>
+        /// Key map: the pen in a colour, {0} the colour
+        /// </summary>
+        string MapPenColor { get; }
+
+        /// <summary>
+        /// Key map: the highlighter in a colour, {0} the colour
+        /// </summary>
+        string MapHighlighterColor { get; }
+
+        /// <summary>
+        /// Key map: a colour, {0} the colour
+        /// </summary>
+        string MapColor { get; }
+
+        /// <summary>
+        /// Key help: the whiteboard
+        /// </summary>
+        string KeyWhiteboard { get; }
+
+        /// <summary>
+        /// Key help: the blackboard
+        /// </summary>
+        string KeyBlackboard { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
@@ -669,14 +694,14 @@ namespace Greenshot.Plugin.GreenBoard
         string KeyCtrlWheel { get; }
 
         /// <summary>
-        /// The frozen zoom
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Zoom { get; }
+        string ZoomKeys { get; }
 
         /// <summary>
-        /// The frozen zoom
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string ZoomStartHint { get; }
+        string ZoomStartHintKeys { get; }
 
         /// <summary>
         /// The frozen zoom
@@ -709,19 +734,19 @@ namespace Greenshot.Plugin.GreenBoard
         string KeyBreak { get; }
 
         /// <summary>
-        /// Freeze and export
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Freeze { get; }
+        string FreezeKeys { get; }
 
         /// <summary>
-        /// Freeze and export
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string FreezeHint { get; }
+        string FreezeHintKeys { get; }
 
         /// <summary>
-        /// Freeze and export
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string ExportDestination { get; }
+        string ExportDestinationKeys { get; }
 
         /// <summary>
         /// Freeze and export
@@ -749,19 +774,19 @@ namespace Greenshot.Plugin.GreenBoard
         string KeyDestination { get; }
 
         /// <summary>
-        /// Blur pen tooltip
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Blur { get; }
+        string BlurKeys { get; }
 
         /// <summary>
-        /// Redact box tooltip
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string Redact { get; }
+        string RedactKeys { get; }
 
         /// <summary>
-        /// Hint when the blur pen froze the monitor
+        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string BlurFrozenHint { get; }
+        string BlurFrozenHintKeys { get; }
 
         /// <summary>
         /// Key help: blur pen
