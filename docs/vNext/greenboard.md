@@ -94,7 +94,7 @@ A right click on the bar picks its layout, and GreenBoard remembers it:
 - **Row:** one long row, at the bottom of the monitor (it wraps on a narrow monitor).
 - **Column:** one column, for the side of a monitor.
 - **Block:** a compact block, e.g. on your own screen next to the presentation.
-- **Show names:** a short name under each button, in every layout, until you switch it off again.
+- **Show names** (on by default): a short name under each button, in every layout. Switch it off for the smaller bar with only the icons; GreenBoard remembers it.
 
 Most buttons use the icons of Windows (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10), e.g. the share icon
 for the export to the destination window.

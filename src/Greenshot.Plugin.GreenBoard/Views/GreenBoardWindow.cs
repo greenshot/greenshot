@@ -167,7 +167,7 @@ public sealed class GreenBoardWindow : Window
     private readonly List<Button> _colorButtons = new List<Button>();
     // The buttons with a symbol, and their short names for the bar with names
     private readonly List<(Button Button, string Symbol, string Label)> _labelled = new List<(Button, string, string)>();
-    private bool _barNames = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.BarNames ?? false;
+    private bool _barNames = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.BarNames ?? true;
     private Button _pointerButton;
     // Where the mouse and the keys go: GreenBoard (green) or the applications below (amber)
     private Border _inputIndicator;
@@ -3859,8 +3859,10 @@ public sealed class GreenBoardWindow : Window
             button.Content = icon;
             return;
         }
+        // The icon in a box of the same height for every button: icons and symbols come from fonts with other line heights, the
+        // names stay on one line
         var stack = new StackPanel { Margin = new Thickness(3, 0, 3, 0) };
-        stack.Children.Add(icon);
+        stack.Children.Add(new Border { Height = 24, Child = icon });
         stack.Children.Add(new TextBlock
         {
             Text = label,
