@@ -160,12 +160,12 @@ aren't visible.
 ## Whiteboard, blackboard, camera
 
 - **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
-- **V (▣ button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
+- **V (Camera button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
   and format you used last for a capture from a camera or capture card, when that format fits the monitor; otherwise with the
   best format which fits (a 4K picture on a 1080p monitor is only work). With more than one device, V and the button let you
   pick one; right-click the button to pick another device later.
 - **Sound:** the sound of the device (e.g. the HDMI audio of a capture card) plays on your speakers while it is the background.
-  Right-click the ▣ button to switch it off or change its volume; GreenBoard remembers both. Windows has to allow desktop apps
+  Right-click the Camera button to switch it off or change its volume; GreenBoard remembers both. Windows has to allow desktop apps
   to use the microphone (Settings > Privacy & security > Microphone), because the sound arrives as an audio input.
 - While a camera, capture card, whiteboard or blackboard covers the desktop there is no pointer (Space, Ctrl+A): your clicks
   would go to applications you can't see. Esc shows the desktop again.
