@@ -284,14 +284,9 @@ namespace Greenshot.Plugin.GreenBoard
         string PickColor { get; }
 
         /// <summary>
-        /// Whiteboard button (W)
+        /// Board button (K): whiteboard, blackboard, desktop in turn
         /// </summary>
-        string Whiteboard { get; }
-
-        /// <summary>
-        /// Blackboard button (K)
-        /// </summary>
-        string Blackboard { get; }
+        string Board { get; }
 
         /// <summary>
         /// Spotlight on: Ctrl+mouse wheel sizes it, F turns it off
@@ -379,6 +374,31 @@ namespace Greenshot.Plugin.GreenBoard
         /// Camera or capture card as the background (V), right click picks the device
         /// </summary>
         string CaptureCard { get; }
+
+        /// <summary>
+        /// Tooltip of the Window button: mirror a window as the background (Shift+W)
+        /// </summary>
+        string MirrorWindow { get; }
+
+        /// <summary>
+        /// The menu of the Window button when there is no window to mirror
+        /// </summary>
+        string MirrorNone { get; }
+
+        /// <summary>
+        /// Menu item: a mirrored window without its title bar and frame
+        /// </summary>
+        string MirrorContentOnly { get; }
+
+        /// <summary>
+        /// {0} (the window title) is mirrored as the background, V shows the desktop again
+        /// </summary>
+        string MirrorHint { get; }
+
+        /// <summary>
+        /// The window {0} can't be mirrored
+        /// </summary>
+        string MirrorFailed { get; }
 
         /// <summary>
         /// {0} is the background, V shows the desktop again
@@ -541,17 +561,22 @@ namespace Greenshot.Plugin.GreenBoard
         /// <summary>
         /// Key help (F1): what the key does
         /// </summary>
-        string KeyWhiteboard { get; }
-
-        /// <summary>
-        /// Key help (F1): what the key does
-        /// </summary>
-        string KeyBlackboard { get; }
+        string KeyBoard { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
         /// </summary>
         string KeyCaptureCard { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyMirrorWindow { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyMirrorActive { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
@@ -869,19 +894,19 @@ namespace Greenshot.Plugin.GreenBoard
         string LabelClock { get; }
 
         /// <summary>
-        /// Name under a button when the bar shows names: Whiteboard
+        /// Name under a button when the bar shows names: Board
         /// </summary>
-        string LabelWhiteboard { get; }
-
-        /// <summary>
-        /// Name under a button when the bar shows names: Blackboard
-        /// </summary>
-        string LabelBlackboard { get; }
+        string LabelBoard { get; }
 
         /// <summary>
         /// Name under a button when the bar shows names: Camera
         /// </summary>
         string LabelCamera { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Window (to mirror)
+        /// </summary>
+        string LabelWindow { get; }
 
         /// <summary>
         /// Name under a button when the bar shows names: Share

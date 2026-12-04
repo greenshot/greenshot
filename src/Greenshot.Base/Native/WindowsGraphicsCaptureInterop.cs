@@ -853,7 +853,7 @@ namespace Greenshot.Base.Native
             return true;
         }
 
-        private static bool TryGetExtendedFrameBounds(IntPtr window, out NativeRect bounds)
+        internal static bool TryGetExtendedFrameBounds(IntPtr window, out NativeRect bounds)
         {
             var result = DwmApi.DwmGetWindowAttribute(window, DwmWindowAttributes.ExtendedFrameBounds, out bounds, Marshal.SizeOf(typeof(NativeRect)));
             return result.Succeeded() && bounds.Width > 0 && bounds.Height > 0;

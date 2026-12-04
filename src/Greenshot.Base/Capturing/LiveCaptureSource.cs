@@ -26,6 +26,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Structs;
 using Greenshot.Base.Hdr;
 using Greenshot.Base.Native;
 using Greenshot.Base.Native.DirectX;
@@ -62,6 +64,8 @@ namespace Greenshot.Base.Capturing
         private readonly string _description;
         private readonly Func<GraphicsCaptureItem> _createItem;
         private readonly Func<IntPtr> _getMonitor;
+        // A window of which only the content (client area) is shown, without title bar and frame
+        private readonly IntPtr _contentOf;
         private CaptureRequest _request;
         private GraphicsCaptureItem _item;
         private ID3D11Device _device;
@@ -83,11 +87,12 @@ namespace Greenshot.Base.Capturing
         private float _peakInNits;
         private bool _disposed;
 
-        private LiveCaptureSource(Func<GraphicsCaptureItem> createItem, Func<IntPtr> getMonitor, string description)
+        private LiveCaptureSource(Func<GraphicsCaptureItem> createItem, Func<IntPtr> getMonitor, string description, IntPtr contentOf = default)
         {
             _createItem = createItem;
             _getMonitor = getMonitor;
             _description = description;
+            _contentOf = contentOf;
         }
 
         /// <summary>
@@ -100,8 +105,10 @@ namespace Greenshot.Base.Capturing
         /// </summary>
         /// <param name="window">The window or one of its child windows (its top-level window is captured)</param>
         /// <param name="includeCursor">true to have the mouse cursor in the picture</param>
+        /// <param name="contentOnly">true for only the content of the window (its client area), without title bar and frame.
+        /// Applications which draw their own title bar (e.g. browsers) have it in their content.</param>
         /// <returns>LiveCaptureSource, null when Windows Graphics Capture can't capture it</returns>
-        public static Task<LiveCaptureSource> StartForWindowAsync(IntPtr window, bool includeCursor = false)
+        public static Task<LiveCaptureSource> StartForWindowAsync(IntPtr window, bool includeCursor = false, bool contentOnly = false)
         {
             if (window == IntPtr.Zero)
             {
@@ -109,7 +116,8 @@ namespace Greenshot.Base.Capturing
             }
             var root = GetAncestor(window, GetAncestorRoot);
             var topLevel = root == IntPtr.Zero ? window : root;
-            return StartAsync(new LiveCaptureSource(() => CreateCaptureItemForWindow(topLevel), () => HdrDisplayInfo.GetMonitorForWindow(topLevel), $"live window {topLevel}"), includeCursor);
+            return StartAsync(new LiveCaptureSource(() => CreateCaptureItemForWindow(topLevel), () => HdrDisplayInfo.GetMonitorForWindow(topLevel), $"live window {topLevel}",
+                contentOnly ? topLevel : IntPtr.Zero), includeCursor);
         }
 
         /// <summary>
@@ -291,15 +299,22 @@ namespace Greenshot.Base.Capturing
                 texture.GetDesc(out D3D11_TEXTURE2D_DESC desc);
                 int width = desc.Width;
                 int height = desc.Height;
-                EnsureSharedTexture(width, height);
+                var content = ContentArea(width, height);
+                EnsureSharedTexture(content.Width, content.Height);
+                var picture = texture;
                 if (_request.IsHdr)
                 {
                     ToneMap(texture, width, height);
-                    _context.CopyResource(_sharedTexture, _sdrTexture);
+                    picture = _sdrTexture;
+                }
+                if (content.Width == width && content.Height == height)
+                {
+                    _context.CopyResource(_sharedTexture, picture);
                 }
                 else
                 {
-                    _context.CopyResource(_sharedTexture, texture);
+                    var box = new D3D11_BOX((uint)content.Left, (uint)content.Top, (uint)content.Right, (uint)content.Bottom);
+                    _context.CopySubresourceRegion(_sharedTexture, 0, 0, 0, 0, picture, 0, ref box);
                 }
                 SharedFrameInterop.Flush(_context);
                 _hasFrame = true;
@@ -316,20 +331,56 @@ namespace Greenshot.Base.Capturing
             }
         }
 
+        /// <summary>
+        /// The part of the frame which is shown: all of it, or the content of the window without title bar and frame
+        /// </summary>
+        private Rectangle ContentArea(int width, int height)
+        {
+            var all = new Rectangle(0, 0, width, height);
+            if (_contentOf == IntPtr.Zero)
+            {
+                return all;
+            }
+            // The capture of a top-level window covers its visible frame (the extended frame bounds)
+            var info = WindowInfo.Create();
+            if (!User32Api.GetWindowInfo(_contentOf, ref info) || !TryGetExtendedFrameBounds(_contentOf, out var frame))
+            {
+                return all;
+            }
+            var client = info.ClientBounds;
+            var content = new Rectangle(client.X - frame.X, client.Y - frame.Y, client.Width, client.Height);
+            content.Intersect(all);
+            return content.Width > 0 && content.Height > 0 ? content : all;
+        }
+
         private void EnsureSharedTexture(int width, int height)
         {
             if (_sharedTexture != null && _size.Width == width && _size.Height == height)
             {
                 return;
             }
-            ReleaseTextures();
+            ReleaseShared();
             _sharedTexture = SharedFrameInterop.CreateSharedTexture(_device, width, height, out _sharedHandle);
-            if (_request.IsHdr)
-            {
-                _sdrTexture = HdrToneMapper.CreateSdrTarget(_device, width, height);
-            }
             _size = new NativeSize(width, height);
             _sharedVersion++;
+        }
+
+        /// <summary>
+        /// The target of the tone mapper in the size of the whole frame
+        /// </summary>
+        private void EnsureSdrTexture(int width, int height)
+        {
+            if (_sdrTexture != null)
+            {
+                _sdrTexture.GetDesc(out D3D11_TEXTURE2D_DESC desc);
+                if (desc.Width == width && desc.Height == height)
+                {
+                    return;
+                }
+                Marshal.ReleaseComObject(_sdrTexture);
+                _sdrTexture = null;
+            }
+            _sdrTexture = HdrToneMapper.CreateSdrTarget(_device, width, height);
         }
 
         /// <summary>
@@ -348,6 +399,7 @@ namespace Greenshot.Base.Capturing
             float whiteLevel = _whiteLevel.Next(_measuredWhiteLevel, _sinceFrame.IsRunning ? _sinceFrame.Elapsed : TimeSpan.Zero);
             _sinceFrame.Restart();
             _toneMapper ??= new HdrToneMapper(_device);
+            EnsureSdrTexture(width, height);
             _toneMapper.ToneMapInto(hdrTexture, _sdrTexture, whiteLevel, _peakInNits, area);
         }
 
@@ -372,16 +424,21 @@ namespace Greenshot.Base.Capturing
 
         private void ReleaseTextures()
         {
+            ReleaseShared();
+            if (_sdrTexture != null)
+            {
+                Marshal.ReleaseComObject(_sdrTexture);
+                _sdrTexture = null;
+            }
+        }
+
+        private void ReleaseShared()
+        {
             if (_sharedTexture != null)
             {
                 Marshal.ReleaseComObject(_sharedTexture);
                 _sharedTexture = null;
                 _sharedHandle = IntPtr.Zero;
-            }
-            if (_sdrTexture != null)
-            {
-                Marshal.ReleaseComObject(_sdrTexture);
-                _sdrTexture = null;
             }
             _hasFrame = false;
         }

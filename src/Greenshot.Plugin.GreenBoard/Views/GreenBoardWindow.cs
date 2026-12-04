@@ -131,8 +131,10 @@ public sealed class GreenBoardWindow : Window
     private readonly List<List<UIElement>> _barGroups = new List<List<UIElement>>();
     private UIElement _grip;
     private GreenBoardBarLayout _barLayout = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.BarLayout ?? GreenBoardBarLayout.Row;
-    private Button _whiteButton;
-    private Button _blackButton;
+    private Button _boardButton;
+    // The application window which was active before GreenBoard took the keys (when it opened, or when drawing went on after the
+    // pointer mode): W mirrors it
+    private IntPtr _activeWindow;
     // Your own colour: after the palette (9), picked with the colour picker of the editor
     private Color? _customColor = ParseColor(IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.CustomColor);
     private Button _customColorButton;
@@ -177,6 +179,7 @@ public sealed class GreenBoardWindow : Window
     private readonly Ellipse _tip;
     private Button _cursorButton;
     private Button _cardButton;
+    private Button _windowButton;
     private Button _monitorButton;
 
     // The emoji tool: the emoji which a click places, picked in the emoji picker of the editor (colour emoji with Twemoji)
@@ -236,6 +239,10 @@ public sealed class GreenBoardWindow : Window
     private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
     private readonly Border _cardBackground;
     private CaptureDeviceSource _cardSource;
+    // A window mirrored as the background (Windows Graphics Capture), instead of a camera or capture card
+    private LiveCaptureSource _windowSource;
+    private IntPtr _mirroredWindow;
+    private string _mirroredTitle;
     private CaptureDeviceSound _cardSound;
     private bool _cardStarting;
 
@@ -476,7 +483,9 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
+        var active = WindowHelper.GetActiveWindow();
         _current = new GreenBoardWindow(display.Bounds);
+        _current._activeWindow = active?.Handle ?? IntPtr.Zero;
         _current.Show();
         _current.Activate();
         _current.ShowHint(_current._texts.DrawHint);
@@ -800,6 +809,11 @@ public sealed class GreenBoardWindow : Window
         {
             // The clicks would go to the applications under a picture of them
             Unfreeze();
+        }
+        else
+        {
+            // Drawing again: the application used in the pointer mode is the one W mirrors
+            RememberActiveWindow();
         }
         CommitText();
         Select(null);
@@ -1842,9 +1856,10 @@ public sealed class GreenBoardWindow : Window
         Add(Key.E, ModifierKeys.None, () => _texts.KeyClear, ClearAll);
         Add(Key.Delete, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
         Add(Key.Back, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
-        Add(Key.W, ModifierKeys.None, () => _texts.KeyWhiteboard, () => ToggleBoard(Brushes.White));
-        Add(Key.K, ModifierKeys.None, () => _texts.KeyBlackboard, () => ToggleBoard(Brushes.Black));
+        Add(Key.K, ModifierKeys.None, () => _texts.KeyBoard, NextBoard);
         Add(Key.V, ModifierKeys.None, () => _texts.KeyCaptureCard, () => _ = ToggleCardAsync(null));
+        Add(Key.W, ModifierKeys.None, () => _texts.KeyMirrorActive, MirrorActiveWindow);
+        Add(Key.W, ModifierKeys.Shift, () => _texts.KeyMirrorWindow, OpenWindowList);
         Add(Key.Space, ModifierKeys.None, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.Space, () => SetPointer(true)));
         Add(Key.A, ModifierKeys.Control, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.A, () => SetPointer(true)));
         Add(Key.C, ModifierKeys.None, () => _texts.KeyCursor, ToggleCursor);
@@ -1923,9 +1938,10 @@ public sealed class GreenBoardWindow : Window
     {
         int width = _monitorBounds.Width;
         int height = _monitorBounds.Height;
-        if (_cardSource != null)
+        ILiveFrameSource live = (ILiveFrameSource)_cardSource ?? _windowSource;
+        if (live != null)
         {
-            using var frame = await _cardSource.GetFrameAsync();
+            using var frame = await live.GetFrameAsync();
             if (frame == null)
             {
                 return null;
@@ -2354,9 +2370,9 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// A camera, capture card, whiteboard or blackboard covers the desktop
+    /// A camera, capture card, mirrored window, whiteboard or blackboard covers the desktop
     /// </summary>
-    private bool HasBackground => _cardSource != null || _cardStarting || _board.Visibility == Visibility.Visible;
+    private bool HasBackground => _cardSource != null || _windowSource != null || _cardStarting || _board.Visibility == Visibility.Visible;
 
     private void RemoveBackground()
     {
@@ -2365,15 +2381,21 @@ public sealed class GreenBoardWindow : Window
         UpdateToolbar();
     }
 
-    private void ToggleBoard(Brush brush)
+    /// <summary>
+    /// K or the Board button: the whiteboard, then the blackboard, then the desktop again
+    /// </summary>
+    private void NextBoard()
     {
-        bool show = _board.Visibility != Visibility.Visible || !ReferenceEquals(_board.Background, brush);
-        if (show)
+        bool board = _board.Visibility == Visibility.Visible;
+        if (board && ReferenceEquals(_board.Background, Brushes.Black))
         {
-            StopCard();
+            _board.Visibility = Visibility.Collapsed;
+            UpdateToolbar();
+            return;
         }
-        _board.Background = brush;
-        _board.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        StopCard();
+        _board.Background = board ? Brushes.Black : Brushes.White;
+        _board.Visibility = Visibility.Visible;
         UpdateToolbar();
     }
 
@@ -2910,8 +2932,12 @@ public sealed class GreenBoardWindow : Window
         }
     }
 
+    /// <summary>
+    /// The camera, capture card or mirrored window is no longer the background
+    /// </summary>
     private void StopCard()
     {
+        StopWindow();
         var source = _cardSource;
         if (source == null)
         {
@@ -2927,13 +2953,76 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// The device was unplugged or another application took it
+    /// A window mirrored over the whole monitor (scaled with its aspect ratio kept), with the mouse cursor so you can point in it on your own
+    /// monitor. Clicks on the mirror don't reach the window.
+    /// </summary>
+    private async Task MirrorWindowAsync(IntPtr window, string title)
+    {
+        if (_cardStarting)
+        {
+            return;
+        }
+        StopCard();
+        SetPointer(false);
+        _cardStarting = true;
+        try
+        {
+            bool contentOnly = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.MirrorContentOnly != false;
+            var source = await LiveCaptureSource.StartForWindowAsync(window, includeCursor: true, contentOnly: contentOnly);
+            if (source == null)
+            {
+                ShowHint(string.Format(_texts.MirrorFailed, title));
+                return;
+            }
+            if (!IsLoaded)
+            {
+                source.Dispose();
+                return;
+            }
+            _windowSource = source;
+            _mirroredWindow = window;
+            _mirroredTitle = title;
+            _windowSource.Closed += OnCardClosed;
+            _cardImage.CaptureSource = _windowSource;
+            _cardBackground.Visibility = Visibility.Visible;
+            _board.Visibility = Visibility.Collapsed;
+            ShowHint(string.Format(_texts.MirrorHint, title));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Mirroring window {window} failed: {ex.Message}");
+            ShowHint(string.Format(_texts.MirrorFailed, title));
+        }
+        finally
+        {
+            _cardStarting = false;
+            UpdateToolbar();
+        }
+    }
+
+    private void StopWindow()
+    {
+        var source = _windowSource;
+        if (source == null)
+        {
+            return;
+        }
+        _windowSource = null;
+        source.Closed -= OnCardClosed;
+        _cardImage.CaptureSource = null;
+        _cardBackground.Visibility = Visibility.Collapsed;
+        source.Dispose();
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The device was unplugged or another application took it, or the mirrored window closed
     /// </summary>
     private void OnCardClosed(object sender, EventArgs e)
     {
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (ReferenceEquals(sender, _cardSource))
+            if (ReferenceEquals(sender, _cardSource) || ReferenceEquals(sender, _windowSource))
             {
                 StopCard();
             }
@@ -2980,7 +3069,8 @@ public sealed class GreenBoardWindow : Window
     private void OnCardMenuOpening(object sender, ContextMenuEventArgs e) => _ = FillCardMenuAsync(null);
 
     /// <summary>
-    /// V or the button with several cameras or capture cards: they are offered to pick one
+    /// V or the button: the cameras, capture cards and windows are offered to pick one. With only one camera or capture card and no
+    /// window to mirror, that one starts.
     /// </summary>
     /// <returns>true when the picker is open</returns>
     private async Task<bool> OpenCardPickerAsync()
@@ -3095,6 +3185,136 @@ public sealed class GreenBoardWindow : Window
         volumeRow.Children.Add(new TextBlock { Text = _texts.CaptureCardVolume, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
         volumeRow.Children.Add(volume);
         menu.Items.Add(new MenuItem { Header = volumeRow, StaysOpenOnClick = true });
+    }
+
+    /// <summary>
+    /// The windows which can be mirrored: the application windows which aren't minimized (those send no pictures), not GreenBoard's own
+    /// </summary>
+    private IEnumerable<IInteropWindow> MirrorableWindows()
+    {
+        if (!LiveCaptureSource.IsSupported)
+        {
+            return Enumerable.Empty<IInteropWindow>();
+        }
+        var own = new WindowInteropHelper(this).Handle;
+        var bar = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        return WindowHelper.GetTopLevelWindows()
+            .Where(window => window.Handle != own && window.Handle != bar && !window.IsMinimized() && !string.IsNullOrEmpty(window.GetCaption()));
+    }
+
+    /// <summary>
+    /// The application window which is in front now, unless it is GreenBoard itself
+    /// </summary>
+    private void RememberActiveWindow()
+    {
+        var active = WindowHelper.GetActiveWindow();
+        if (active == null)
+        {
+            return;
+        }
+        var own = IsLoaded ? new WindowInteropHelper(this).Handle : IntPtr.Zero;
+        var bar = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        if (active.Handle != own && active.Handle != bar)
+        {
+            _activeWindow = active.Handle;
+        }
+    }
+
+    /// <summary>
+    /// W: the window which was active before GreenBoard is mirrored, W again shows the desktop. Without such a window, the list.
+    /// </summary>
+    private void MirrorActiveWindow()
+    {
+        if (_windowSource != null)
+        {
+            StopCard();
+            return;
+        }
+        var window = _activeWindow == IntPtr.Zero ? null : MirrorableWindows().FirstOrDefault(w => w.Handle == _activeWindow);
+        if (window == null)
+        {
+            OpenWindowList();
+            return;
+        }
+        _ = MirrorWindowAsync(window.Handle, window.GetCaption());
+    }
+
+    /// <summary>
+    /// Shift+W or the Window button: the windows are offered to pick one
+    /// </summary>
+    private void OpenWindowList()
+    {
+        var menu = _windowButton.ContextMenu;
+        FillWindowMenu(menu);
+        // Over its button, or in the middle of the monitor when the bar isn't shown
+        bool onButton = _windowButton.IsVisible;
+        menu.PlacementTarget = onButton ? _windowButton : _surface;
+        menu.Placement = onButton ? PlacementMode.Top : PlacementMode.Center;
+        void Reset(object sender, RoutedEventArgs e)
+        {
+            menu.Closed -= Reset;
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            menu.ClearValue(ContextMenu.PlacementProperty);
+        }
+        menu.Closed += Reset;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>
+    /// The windows to mirror, and whether title bar and frame are left out
+    /// </summary>
+    private void FillWindowMenu(ContextMenu windowMenu)
+    {
+        windowMenu.Items.Clear();
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        var contentOnly = new MenuItem { Header = _texts.MirrorContentOnly, IsCheckable = true, IsChecked = configuration?.MirrorContentOnly != false, StaysOpenOnClick = true };
+        contentOnly.Click += (_, _) =>
+        {
+            if (configuration != null)
+            {
+                configuration.MirrorContentOnly = contentOnly.IsChecked;
+            }
+            if (_windowSource != null)
+            {
+                // Shown again with or without title bar and frame
+                _ = MirrorWindowAsync(_mirroredWindow, _mirroredTitle);
+            }
+        };
+        windowMenu.Items.Add(contentOnly);
+        windowMenu.Items.Add(new System.Windows.Controls.Separator());
+        var mirrored = _windowSource == null ? IntPtr.Zero : _mirroredWindow;
+        foreach (var window in MirrorableWindows())
+        {
+            string title = window.GetCaption();
+            var handle = window.Handle;
+            var item = new MenuItem
+            {
+                Header = new TextBlock { Text = title, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis },
+                IsChecked = handle == mirrored
+            };
+            AutomationProperties.SetName(item, title);
+            try
+            {
+                using var icon = window.GetDisplayIcon(false);
+                if (icon != null)
+                {
+                    item.Icon = new Image { Source = icon.ToBitmapSource(), Width = 16, Height = 16 };
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"No icon for window {handle}: {ex.Message}");
+            }
+            item.Click += (_, _) =>
+            {
+                _ = MirrorWindowAsync(handle, title);
+            };
+            windowMenu.Items.Add(item);
+        }
+        if (windowMenu.Items.Count == 2)
+        {
+            windowMenu.Items.Add(new MenuItem { Header = _texts.MirrorNone, IsEnabled = false });
+        }
     }
 
     /// <summary>
@@ -3529,15 +3749,17 @@ public sealed class GreenBoardWindow : Window
 
         // Background
         Group();
-        _whiteButton = ToolbarButton("◻", _texts.Whiteboard, _texts.LabelWhiteboard, () => ToggleBoard(Brushes.White));
-        AddButton(_whiteButton);
-        _blackButton = ToolbarButton("◼", _texts.Blackboard, _texts.LabelBlackboard, () => ToggleBoard(Brushes.Black));
-        AddButton(_blackButton);
+        _boardButton = ToolbarButton("◩", _texts.Board, _texts.LabelBoard, NextBoard);
+        AddButton(_boardButton);
         _cardButton = ToolbarButton(BarIcon.Video, _texts.CaptureCard, _texts.LabelCamera, () => _ = ToggleCardAsync(null));
         // Right click: pick the camera or capture card
         _cardButton.ContextMenuOpening += OnCardMenuOpening;
         _cardButton.ContextMenu = new ContextMenu();
         AddButton(_cardButton);
+        _windowButton = ToolbarButton(BarIcon.TaskView, _texts.MirrorWindow, _texts.LabelWindow, OpenWindowList);
+        _windowButton.ContextMenu = new ContextMenu();
+        _windowButton.ContextMenuOpening += (_, _) => FillWindowMenu(_windowButton.ContextMenu);
+        AddButton(_windowButton);
 
         // Out and away
         Group();
@@ -3804,6 +4026,7 @@ public sealed class GreenBoardWindow : Window
         internal const string Pause = "\uE769";
         internal const string Stopwatch = "\uE916";
         internal const string Video = "\uE714";
+        internal const string TaskView = "\uE7C4";
         internal const string Share = "\uE72D";
         internal const string TVMonitor = "\uE7F4";
         internal const string KeyboardClassic = "\uE765";
@@ -3950,6 +4173,10 @@ public sealed class GreenBoardWindow : Window
         {
             _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
         }
+        if (_windowButton != null)
+        {
+            _windowButton.Background = _windowSource != null ? selected : Brushes.Transparent;
+        }
         if (_freezeButton != null)
         {
             _freezeButton.Background = _frozenOn ? selected : Brushes.Transparent;
@@ -3966,11 +4193,9 @@ public sealed class GreenBoardWindow : Window
         {
             _spotlightButton.Background = _spotlightOn || _spotElementOn ? selected : Brushes.Transparent;
         }
-        if (_whiteButton != null)
+        if (_boardButton != null)
         {
-            bool board = _board.Visibility == Visibility.Visible;
-            _whiteButton.Background = board && ReferenceEquals(_board.Background, Brushes.White) ? selected : Brushes.Transparent;
-            _blackButton.Background = board && ReferenceEquals(_board.Background, Brushes.Black) ? selected : Brushes.Transparent;
+            _boardButton.Background = _board.Visibility == Visibility.Visible ? selected : Brushes.Transparent;
         }
         if (_snapButton != null)
         {
