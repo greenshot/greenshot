@@ -284,14 +284,9 @@ namespace Greenshot.Plugin.GreenBoard
         string PickColor { get; }
 
         /// <summary>
-        /// Whiteboard button (W)
+        /// Board button (K): whiteboard, blackboard, desktop in turn
         /// </summary>
-        string Whiteboard { get; }
-
-        /// <summary>
-        /// Blackboard button (K)
-        /// </summary>
-        string Blackboard { get; }
+        string Board { get; }
 
         /// <summary>
         /// Spotlight on: Ctrl+mouse wheel sizes it, F turns it off
@@ -566,12 +561,7 @@ namespace Greenshot.Plugin.GreenBoard
         /// <summary>
         /// Key help (F1): what the key does
         /// </summary>
-        string KeyWhiteboard { get; }
-
-        /// <summary>
-        /// Key help (F1): what the key does
-        /// </summary>
-        string KeyBlackboard { get; }
+        string KeyBoard { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
@@ -582,6 +572,11 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help (F1): what the key does
         /// </summary>
         string KeyMirrorWindow { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyMirrorActive { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
@@ -899,14 +894,9 @@ namespace Greenshot.Plugin.GreenBoard
         string LabelClock { get; }
 
         /// <summary>
-        /// Name under a button when the bar shows names: Whiteboard
+        /// Name under a button when the bar shows names: Board
         /// </summary>
-        string LabelWhiteboard { get; }
-
-        /// <summary>
-        /// Name under a button when the bar shows names: Blackboard
-        /// </summary>
-        string LabelBlackboard { get; }
+        string LabelBoard { get; }
 
         /// <summary>
         /// Name under a button when the bar shows names: Camera

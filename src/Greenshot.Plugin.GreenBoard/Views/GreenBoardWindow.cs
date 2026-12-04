@@ -131,8 +131,10 @@ public sealed class GreenBoardWindow : Window
     private readonly List<List<UIElement>> _barGroups = new List<List<UIElement>>();
     private UIElement _grip;
     private GreenBoardBarLayout _barLayout = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.BarLayout ?? GreenBoardBarLayout.Row;
-    private Button _whiteButton;
-    private Button _blackButton;
+    private Button _boardButton;
+    // The application window which was active before GreenBoard took the keys (when it opened, or when drawing went on after the
+    // pointer mode): W mirrors it
+    private IntPtr _activeWindow;
     // Your own colour: after the palette (9), picked with the colour picker of the editor
     private Color? _customColor = ParseColor(IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.CustomColor);
     private Button _customColorButton;
@@ -481,7 +483,9 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
+        var active = WindowHelper.GetActiveWindow();
         _current = new GreenBoardWindow(display.Bounds);
+        _current._activeWindow = active?.Handle ?? IntPtr.Zero;
         _current.Show();
         _current.Activate();
         _current.ShowHint(_current._texts.DrawHint);
@@ -805,6 +809,11 @@ public sealed class GreenBoardWindow : Window
         {
             // The clicks would go to the applications under a picture of them
             Unfreeze();
+        }
+        else
+        {
+            // Drawing again: the application used in the pointer mode is the one W mirrors
+            RememberActiveWindow();
         }
         CommitText();
         Select(null);
@@ -1847,10 +1856,10 @@ public sealed class GreenBoardWindow : Window
         Add(Key.E, ModifierKeys.None, () => _texts.KeyClear, ClearAll);
         Add(Key.Delete, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
         Add(Key.Back, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
-        Add(Key.W, ModifierKeys.None, () => _texts.KeyWhiteboard, () => ToggleBoard(Brushes.White));
-        Add(Key.K, ModifierKeys.None, () => _texts.KeyBlackboard, () => ToggleBoard(Brushes.Black));
+        Add(Key.K, ModifierKeys.None, () => _texts.KeyBoard, NextBoard);
         Add(Key.V, ModifierKeys.None, () => _texts.KeyCaptureCard, () => _ = ToggleCardAsync(null));
-        Add(Key.W, ModifierKeys.Shift, () => _texts.KeyMirrorWindow, ToggleMirror);
+        Add(Key.W, ModifierKeys.None, () => _texts.KeyMirrorActive, MirrorActiveWindow);
+        Add(Key.W, ModifierKeys.Shift, () => _texts.KeyMirrorWindow, OpenWindowList);
         Add(Key.Space, ModifierKeys.None, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.Space, () => SetPointer(true)));
         Add(Key.A, ModifierKeys.Control, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.A, () => SetPointer(true)));
         Add(Key.C, ModifierKeys.None, () => _texts.KeyCursor, ToggleCursor);
@@ -2372,15 +2381,21 @@ public sealed class GreenBoardWindow : Window
         UpdateToolbar();
     }
 
-    private void ToggleBoard(Brush brush)
+    /// <summary>
+    /// K or the Board button: the whiteboard, then the blackboard, then the desktop again
+    /// </summary>
+    private void NextBoard()
     {
-        bool show = _board.Visibility != Visibility.Visible || !ReferenceEquals(_board.Background, brush);
-        if (show)
+        bool board = _board.Visibility == Visibility.Visible;
+        if (board && ReferenceEquals(_board.Background, Brushes.Black))
         {
-            StopCard();
+            _board.Visibility = Visibility.Collapsed;
+            UpdateToolbar();
+            return;
         }
-        _board.Background = brush;
-        _board.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        StopCard();
+        _board.Background = board ? Brushes.Black : Brushes.White;
+        _board.Visibility = Visibility.Visible;
         UpdateToolbar();
     }
 
@@ -3188,15 +3203,47 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// Shift+W or the Window button: a mirrored window goes away, else the windows are offered to pick one
+    /// The application window which is in front now, unless it is GreenBoard itself
     /// </summary>
-    private void ToggleMirror()
+    private void RememberActiveWindow()
+    {
+        var active = WindowHelper.GetActiveWindow();
+        if (active == null)
+        {
+            return;
+        }
+        var own = IsLoaded ? new WindowInteropHelper(this).Handle : IntPtr.Zero;
+        var bar = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        if (active.Handle != own && active.Handle != bar)
+        {
+            _activeWindow = active.Handle;
+        }
+    }
+
+    /// <summary>
+    /// W: the window which was active before GreenBoard is mirrored, W again shows the desktop. Without such a window, the list.
+    /// </summary>
+    private void MirrorActiveWindow()
     {
         if (_windowSource != null)
         {
             StopCard();
             return;
         }
+        var window = _activeWindow == IntPtr.Zero ? null : MirrorableWindows().FirstOrDefault(w => w.Handle == _activeWindow);
+        if (window == null)
+        {
+            OpenWindowList();
+            return;
+        }
+        _ = MirrorWindowAsync(window.Handle, window.GetCaption());
+    }
+
+    /// <summary>
+    /// Shift+W or the Window button: the windows are offered to pick one
+    /// </summary>
+    private void OpenWindowList()
+    {
         var menu = _windowButton.ContextMenu;
         FillWindowMenu(menu);
         // Over its button, or in the middle of the monitor when the bar isn't shown
@@ -3702,16 +3749,14 @@ public sealed class GreenBoardWindow : Window
 
         // Background
         Group();
-        _whiteButton = ToolbarButton("◻", _texts.Whiteboard, _texts.LabelWhiteboard, () => ToggleBoard(Brushes.White));
-        AddButton(_whiteButton);
-        _blackButton = ToolbarButton("◼", _texts.Blackboard, _texts.LabelBlackboard, () => ToggleBoard(Brushes.Black));
-        AddButton(_blackButton);
+        _boardButton = ToolbarButton("◩", _texts.Board, _texts.LabelBoard, NextBoard);
+        AddButton(_boardButton);
         _cardButton = ToolbarButton(BarIcon.Video, _texts.CaptureCard, _texts.LabelCamera, () => _ = ToggleCardAsync(null));
         // Right click: pick the camera or capture card
         _cardButton.ContextMenuOpening += OnCardMenuOpening;
         _cardButton.ContextMenu = new ContextMenu();
         AddButton(_cardButton);
-        _windowButton = ToolbarButton(BarIcon.TaskView, _texts.MirrorWindow, _texts.LabelWindow, ToggleMirror);
+        _windowButton = ToolbarButton(BarIcon.TaskView, _texts.MirrorWindow, _texts.LabelWindow, OpenWindowList);
         _windowButton.ContextMenu = new ContextMenu();
         _windowButton.ContextMenuOpening += (_, _) => FillWindowMenu(_windowButton.ContextMenu);
         AddButton(_windowButton);
@@ -4148,11 +4193,9 @@ public sealed class GreenBoardWindow : Window
         {
             _spotlightButton.Background = _spotlightOn || _spotElementOn ? selected : Brushes.Transparent;
         }
-        if (_whiteButton != null)
+        if (_boardButton != null)
         {
-            bool board = _board.Visibility == Visibility.Visible;
-            _whiteButton.Background = board && ReferenceEquals(_board.Background, Brushes.White) ? selected : Brushes.Transparent;
-            _blackButton.Background = board && ReferenceEquals(_board.Background, Brushes.Black) ? selected : Brushes.Transparent;
+            _boardButton.Background = _board.Visibility == Visibility.Visible ? selected : Brushes.Transparent;
         }
         if (_snapButton != null)
         {

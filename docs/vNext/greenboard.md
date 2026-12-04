@@ -54,11 +54,12 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | Ctrl+Z | undo (ZoomIt) |
 | E | clear all (ZoomIt, PowerPoint) |
 | Delete | remove the selection, without one clear all |
-| W, K | whiteboard, blackboard (ZoomIt); the same key again shows the desktop |
+| K | whiteboard, blackboard and the desktop in turn |
 | C or Ctrl+H | hide the mouse cursor while drawing (Ctrl+H in PowerPoint), a dot in the colour and thickness shows where you draw |
 | Space or Ctrl+A | pointer (Ctrl+A shows the pointer in PowerPoint); not while a camera, capture card, whiteboard or blackboard covers the desktop |
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
-| Shift+W | mirror a window as the background: pick it from the list, Shift+W again for the desktop |
+| W | mirror the window you were in as the background, W again for the desktop |
+| Shift+W | pick a window from a list to mirror as the background |
 | Ctrl+L | laser pointer (PowerPoint): a red dot instead of the mouse cursor, also in the pointer mode |
 | F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
 | Shift+F | element spotlight: everything darker except the button, field or text under the mouse, the circle where there is none |
@@ -160,12 +161,14 @@ aren't visible.
 
 ## Whiteboard, blackboard, camera, window
 
-- **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
+- **K (Board button):** a white board over the desktop, to sketch on a clean surface; K again makes it black, once more shows the desktop.
 - **V (Camera button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
   and format you used last for a capture from a camera or capture card, when that format fits the monitor; otherwise with the
   best format which fits (a 4K picture on a 1080p monitor is only work). With more than one device, V and the button let you
   pick one; right-click the button to pick another device later.
-- **Shift+W (Window button):** pick a window from the list and it fills the monitor, as large as it fits, and you draw on it. Keep the window
+- **W, Shift+W (Window button):** W mirrors the window you were in before GreenBoard took the keys (when it opened, or when you
+  came back from the pointer mode); without one it shows the list. Shift+W and the button show the list of windows. The window
+  fills the monitor, as large as it fits, and you draw on it; W again shows the desktop. Keep the window
   on your own monitor and work in it there: the mirror shows what you do, including the mouse cursor, while the audience sees
   only the window. **Without title bar and frame** (on by default, remembered, at the top of the list) leaves out what Windows draws around the
   content; applications which draw their own title bar (most browsers) keep it. Clicks on the mirror don't reach the window. A
