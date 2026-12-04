@@ -80,7 +80,9 @@ the keys of the Greenshot baseline; the key map below changes them or starts fro
 | F1 | the keys, in the same panel as the capture window |
 | Esc | end the region, the selection, the zoom or the freeze; else the desktop again when a camera, capture card, whiteboard or blackboard covers it; else close GreenBoard (the drawings are gone) |
 
-Every key also has a button on the bar, and its tooltip names the key. To write text, click where it goes, type, and press Enter
+Every key also has a button on the bar, and its tooltip names the key. The keys (F1) and the hints show on the monitor with the
+mouse, in a window of their own which, like the bar, is in no screen share, recording or capture: they are for you, not the
+audience (a beamer still shows them when you are on its monitor). To write text, click where it goes, type, and press Enter
 or Esc to finish (Shift+Enter starts a new line).
 
 ### Key map
@@ -122,11 +124,14 @@ situation.
 
 ### Behavior
 
-Above the keys, Settings > Plugins > GreenBoard has three options (in greenshot.ini, `[GreenBoard]`):
+Above the keys, Settings > Plugins > GreenBoard has these options (in greenshot.ini, `[GreenBoard]`):
 
 - **Zoom like ZoomIt** (`ZoomFollowsUntilClick`, off): the view of the zoom follows the mouse until a click, the next press draws,
   and a right click lets the view follow again (and the wheel or ↑ ↓ zoom). Off, you draw at once and the view follows the mouse
   between the strokes.
+- **Live zoom of the monitor with the mouse** (`ZoomMonitorWithMouse`, on): with the mouse on another monitor, e.g. your own
+  screen, the live zoom shows that monitor on GreenBoard's monitor, so the audience sees what you do there enlarged, with the mouse
+  cursor. GreenBoard's drawings belong to its own monitor and are hidden meanwhile; they come back with the mouse.
 - **Length of a break** (`BreakMinutes`, 0): the minutes of a break, like ZoomIt's 10; 0 is a break until the next full or half hour.
 - **Hide the break when you switch to another window** (`BreakHidesWhenLeft`, off): like ZoomIt, Alt+Tab hides the break and its
   countdown goes on; the GreenBoard hotkey shows it again. Off, the break stays over the monitor, e.g. while you work on another
@@ -256,6 +261,8 @@ On a frozen monitor (Shift+Z), with a whiteboard, blackboard, camera or mirrored
 magnifier, Z zooms a still picture instead: Greenshot's capture of the monitor without GreenBoard, where video of browsers and
 protected video can be black, as in a screenshot. Shift+Z while zoomed freezes the zoom where it is (ZoomIt's Ctrl+1 in the
 LiveZoom); the frozen zoom in one step has no key of its own in the Greenshot keys (ZoomIt's Ctrl+1).
+
+With the mouse on another monitor the live zoom shows that monitor (see Behavior above).
 
 With *Zoom like ZoomIt* in the settings the view follows the mouse until a click and a right click lets it follow again, see
 Behavior above.

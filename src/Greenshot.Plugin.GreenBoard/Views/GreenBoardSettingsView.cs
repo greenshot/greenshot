@@ -53,6 +53,8 @@ public sealed class GreenBoardSettingsView : UserControl
         };
         var zoomFollows = new CheckBox { Content = texts.SettingZoomFollowsUntilClick, Margin = new Thickness(0, 0, 0, 6) };
         zoomFollows.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(IGreenBoardConfiguration.ZoomFollowsUntilClick)) { Mode = BindingMode.TwoWay });
+        var zoomMouseMonitor = new CheckBox { Content = texts.SettingZoomMonitorWithMouse, Margin = new Thickness(0, 0, 0, 6) };
+        zoomMouseMonitor.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(IGreenBoardConfiguration.ZoomMonitorWithMouse)) { Mode = BindingMode.TwoWay });
         var breakHides = new CheckBox { Content = texts.SettingBreakHides, Margin = new Thickness(0, 0, 0, 6) };
         breakHides.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(IGreenBoardConfiguration.BreakHidesWhenLeft)) { Mode = BindingMode.TwoWay });
         var breakMinutes = new TextBox { Width = 60, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -65,6 +67,7 @@ public sealed class GreenBoardSettingsView : UserControl
             {
                 new TextBlock { Text = texts.LabelBehavior, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) },
                 zoomFollows,
+                zoomMouseMonitor,
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakLabel, breakMinutes } },
                 breakHides,
                 new TextBlock { Text = texts.LabelKeys, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },

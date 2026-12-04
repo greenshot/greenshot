@@ -1127,5 +1127,10 @@ namespace Greenshot.Plugin.GreenBoard
         /// Settings: the break hides when another window is activated
         /// </summary>
         string SettingBreakHides { get; }
+
+        /// <summary>
+        /// Settings: the live zoom shows the monitor with the mouse
+        /// </summary>
+        string SettingZoomMonitorWithMouse { get; }
     }
 }

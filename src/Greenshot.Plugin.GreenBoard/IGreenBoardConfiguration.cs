@@ -76,6 +76,10 @@ public interface IGreenBoardConfiguration : IIniSection
     [DefaultValue(false)]
     bool ZoomFollowsUntilClick { get; set; }
 
+    [Description("True when the live zoom shows the monitor with the mouse, also when it is another one than GreenBoard's: the presenter zooms into their own screen for the audience")]
+    [DefaultValue(true)]
+    bool ZoomMonitorWithMouse { get; set; }
+
     [Description("The length of a break in minutes, 0 for a break until the next full or half hour")]
     [DefaultValue(0)]
     int BreakMinutes { get; set; }

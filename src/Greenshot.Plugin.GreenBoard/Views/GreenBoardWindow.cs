@@ -188,6 +188,12 @@ public sealed class GreenBoardWindow : Window
     // The designation of Greenshot's OCR destination, the text goes to the clipboard
     private const string OcrDesignation = "Windows10OCR";
     private readonly KeyHelpView _help;
+    // The keys (F1) and the hints are for the presenter: a window of their own on the monitor with the mouse, in no screen share,
+    // recording or capture
+    private Window _presenterWindow;
+    private SeeThroughWindow _presenterSeeThrough;
+    // The live zoom shows another monitor (the one with the mouse, setting ZoomMonitorWithMouse): the drawings belong to this one
+    private bool _zoomingElsewhere;
     // The first time: GreenBoard is a beta feature, gone with the first click or key
     private Border _notice;
     private readonly TextBlock _hint;
@@ -466,8 +472,7 @@ public sealed class GreenBoardWindow : Window
         _breakCover.Child = _breakTitle;
         _surface.Children.Add(_breakCover);
         _surface.Children.Add(_clock);
-        _surface.Children.Add(_help);
-        _surface.Children.Add(_hint);
+        CreatePresenterWindow();
         ShowNoticeTheFirstTime();
         Content = _surface;
 
@@ -581,6 +586,7 @@ public sealed class GreenBoardWindow : Window
         CompositionTarget.Rendering -= FollowMouse;
         SystemCursor.Show();
         StopMagnifier();
+        _presenterWindow?.Close();
         if (_recording != null)
         {
             // The video is kept, the window can't say where it went anymore
@@ -930,10 +936,22 @@ public sealed class GreenBoardWindow : Window
         _laser.Visibility = _laserOn && onMonitor && !overBar ? Visibility.Visible : Visibility.Collapsed;
         if (!onMonitor)
         {
+            if (_magnifier != null && !_zoomHeld && _keyConfiguration?.ZoomMonitorWithMouse != false)
+            {
+                ZoomElsewhere(cursor);
+            }
             _magnifier?.Refresh();
             return;
         }
         var position = PointFromScreen(new Point(cursor.X, cursor.Y));
+        if (_zoomingElsewhere)
+        {
+            // Back on this monitor: its drawings again
+            _zoomingElsewhere = false;
+            _stage.Visibility = Visibility.Visible;
+            _magnifier?.ShowCursor(false);
+            _followedAt = null;
+        }
         if (_magnifier != null)
         {
             // The live zoom follows the mouse also over the applications (pointer mode), not while a stroke is drawn
@@ -1308,6 +1326,7 @@ public sealed class GreenBoardWindow : Window
     {
         _hint.Text = text;
         _hint.Visibility = Visibility.Visible;
+        PlacePresenterWindow();
         _hintTimer.Stop();
         _hintTimer.Start();
     }
@@ -2738,6 +2757,33 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
+    /// The live zoom of the monitor with the mouse, shown on GreenBoard's monitor (setting ZoomMonitorWithMouse): the presenter
+    /// zooms into their own screen for the audience. The drawings belong to GreenBoard's monitor, they are hidden meanwhile; the
+    /// magnifier shows the mouse cursor, so the audience sees where it is.
+    /// </summary>
+    private void ZoomElsewhere(NativePoint cursor)
+    {
+        var display = DisplayInfo.AllDisplayInfos.FirstOrDefault(d => d.Bounds.Contains(cursor));
+        if (display == null)
+        {
+            return;
+        }
+        if (!_zoomingElsewhere)
+        {
+            _zoomingElsewhere = true;
+            _stage.Visibility = Visibility.Hidden;
+            _magnifier.ShowCursor(true);
+        }
+        var source = display.Bounds;
+        int width = (int)Math.Round(_monitorBounds.Width / _zoom);
+        int height = (int)Math.Round(_monitorBounds.Height / _zoom);
+        // As on this monitor: the point under the mouse is where it is on its monitor, at the edge you see the edge
+        int x = cursor.X - (int)Math.Round((cursor.X - source.X) * (double)width / source.Width);
+        int y = cursor.Y - (int)Math.Round((cursor.Y - source.Y) * (double)height / source.Height);
+        _magnifier.Show(new NativeRect(x, y, width, height), _zoom);
+    }
+
+    /// <summary>
     /// The magnifier of the live zoom is gone; true when there was one
     /// </summary>
     private bool StopMagnifier()
@@ -2749,6 +2795,11 @@ public sealed class GreenBoardWindow : Window
         _magnifier.Dispose();
         _magnifier = null;
         _followedAt = null;
+        if (_zoomingElsewhere)
+        {
+            _zoomingElsewhere = false;
+            _stage.Visibility = Visibility.Visible;
+        }
         UpdateFollowing();
         return true;
     }
@@ -4363,6 +4414,68 @@ public sealed class GreenBoardWindow : Window
             _help.Show(_texts.Title, HelpRows(), 16);
         }
         _help.Visibility = _help.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        PlacePresenterWindow();
+    }
+
+    /// <summary>
+    /// The window of the keys and the hints: click-through, never active, left out of screen shares, recordings and captures
+    /// </summary>
+    private void CreatePresenterWindow()
+    {
+        _hint.Margin = new Thickness(0, 0, 0, 8);
+        _help.VerticalAlignment = VerticalAlignment.Top;
+        var content = new StackPanel { Children = { _hint, _help } };
+        _presenterWindow = new Window
+        {
+            Owner = this,
+            Title = _texts.Title,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = false,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Topmost = true,
+            Background = Brushes.Transparent,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -32000,
+            Top = -32000,
+            Content = content
+        };
+        _presenterWindow.SourceInitialized += (_, _) =>
+        {
+            _presenterSeeThrough = SeeThroughWindow.Apply(_presenterWindow, excludeFromCapture: true);
+            _presenterSeeThrough.IsClickThrough = true;
+            _presenterSeeThrough.TakesNoFocus = true;
+            var handle = new WindowInteropHelper(_presenterWindow).Handle;
+            var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
+            User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
+        };
+        // Its size changes with the text: it stays in the middle
+        _presenterWindow.SizeChanged += (_, _) => PlacePresenterWindow();
+        _presenterWindow.Closed += (_, _) => _presenterSeeThrough?.Dispose();
+        Loaded += (_, _) => _presenterWindow.Show();
+    }
+
+    /// <summary>
+    /// The keys and hints on the monitor with the mouse, in the middle (only a hint: near the top)
+    /// </summary>
+    private void PlacePresenterWindow()
+    {
+        var handle = _presenterWindow == null ? IntPtr.Zero : new WindowInteropHelper(_presenterWindow).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+        var cursor = User32Api.GetCursorLocation();
+        var monitor = DisplayInfo.AllDisplayInfos.FirstOrDefault(display => display.Bounds.Contains(cursor))?.Bounds ?? _monitorBounds;
+        var size = InteropWindowFactory.CreateFor(handle).GetInfo().Bounds;
+        int x = monitor.X + (monitor.Width - size.Width) / 2;
+        int y = _help.Visibility == Visibility.Visible ? monitor.Y + (monitor.Height - size.Height) / 2 : monitor.Y + monitor.Height / 25;
+        if (size.X != x || size.Y != y)
+        {
+            User32Api.SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, WindowPos.SWP_NOSIZE | WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
+        }
     }
 
     private Border CreateToolbar()

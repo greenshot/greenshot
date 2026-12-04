@@ -44,6 +44,8 @@ internal sealed class LiveMagnifier : IDisposable
     private static readonly ILog Log = LogManager.GetLogger(typeof(LiveMagnifier));
     private const string MagnifierClass = "Magnifier";
     private const int MaxExcluded = 2;
+    // MS_SHOWMAGNIFIEDCURSOR
+    private const uint MagnifiedCursorStyle = 0x0001;
 
     private readonly HwndSource _host;
     private readonly IntPtr _magnifier;
@@ -129,6 +131,21 @@ internal sealed class LiveMagnifier : IDisposable
             MagnificationApi.MagSetWindowSource(_magnifier, new NativeMethods.Rect { Left = source.Left, Top = source.Top, Right = source.Right, Bottom = source.Bottom });
         }
         Refresh();
+    }
+
+    /// <summary>
+    /// The mouse cursor in the enlarged picture (MS_SHOWMAGNIFIEDCURSOR), for a zoom of another monitor; on the same monitor the real
+    /// cursor is where it points
+    /// </summary>
+    public void ShowCursor(bool show)
+    {
+        var style = (WindowStyleFlags)User32Api.GetWindowLongWrapper(_magnifier, WindowLongIndex.GWL_STYLE);
+        var changed = show ? style | (WindowStyleFlags)MagnifiedCursorStyle : style & ~(WindowStyleFlags)MagnifiedCursorStyle;
+        if (changed != style)
+        {
+            User32Api.SetWindowLongWrapper(_magnifier, WindowLongIndex.GWL_STYLE, new IntPtr((long)changed));
+            Refresh();
+        }
     }
 
     /// <summary>
