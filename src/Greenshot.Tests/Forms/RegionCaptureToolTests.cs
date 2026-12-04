@@ -167,10 +167,24 @@ public class RegionCaptureToolTests
         MoveTo(tool, host, 100, 100);
         tool.OnMouseDown();
         MoveTo(tool, host, 110, 110);
-        MoveTo(tool, host, 100, 101);
+        MoveTo(tool, host, 100, 104);
         tool.OnMouseUp();
 
-        Assert.Equal(new NativeRect(100, 100, 1, 2), host.Accepted);
+        Assert.Equal(new NativeRect(100, 100, 1, 5), host.Accepted);
+    }
+
+    [Fact]
+    public void Drag_BackToAtMostFourPixels_IsAClick()
+    {
+        var (tool, host) = Create();
+        MoveTo(tool, host, 100, 100);
+        tool.OnMouseDown();
+        MoveTo(tool, host, 110, 110);
+        MoveTo(tool, host, 101, 101);
+        tool.OnMouseUp();
+
+        Assert.Null(host.Accepted);
+        Assert.False(host.IsSelectionVisible);
     }
 
     [Fact]

@@ -38,10 +38,15 @@ namespace Greenshot.Capturing.Tools
         /// </summary>
         private const int DragDistance = 3;
 
+        /// <summary>
+        /// A captured area has to have more pixels than this, e.g. 1x5 or 2x3, smaller areas are taken as a click
+        /// </summary>
+        private const int MinimumPixels = 4;
+
         private NativePoint _start;
 
         /// <summary>
-        /// True once the cursor moved further than <see cref="DragDistance"/> from the start, after that any size counts, also 1 pixel
+        /// True once the cursor moved further than <see cref="DragDistance"/> from the start, after that any size with more than <see cref="MinimumPixels"/> pixels counts, also 1 pixel wide
         /// </summary>
         private bool _dragged;
 
@@ -138,9 +143,10 @@ namespace Greenshot.Capturing.Tools
         private void EndSelection()
         {
             IsSelecting = false;
-            if (_dragged)
+            var captured = CapturedArea;
+            if (_dragged && (long)captured.Width * captured.Height > MinimumPixels)
             {
-                AcceptSelection(CapturedArea);
+                AcceptSelection(captured);
             }
             else if (!OnClick())
             {
