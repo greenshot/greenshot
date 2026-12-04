@@ -696,11 +696,6 @@ namespace Greenshot.Plugin.GreenBoard
         /// <summary>
         /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
         /// </summary>
-        string ZoomKeys { get; }
-
-        /// <summary>
-        /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
-        /// </summary>
         string ZoomStartHintKeys { get; }
 
         /// <summary>
@@ -727,11 +722,6 @@ namespace Greenshot.Plugin.GreenBoard
         /// The title on the break screen
         /// </summary>
         string ClockBreakTitle { get; }
-
-        /// <summary>
-        /// Key help: Ctrl+Shift+3 starts a break
-        /// </summary>
-        string KeyBreak { get; }
 
         /// <summary>
         /// The tooltip or hint, {0} (and {1}) the keys of now (key map)
@@ -1027,5 +1017,115 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help: a right click does what Esc does (ZoomIt)
         /// </summary>
         string KeyClickClose { get; }
+
+        /// <summary>
+        /// Key help: zoom into the live monitor, on a frozen monitor into its picture
+        /// </summary>
+        string KeyLiveZoom { get; }
+
+        /// <summary>
+        /// Key help: zoom in while the view follows the mouse
+        /// </summary>
+        string KeyZoomIn { get; }
+
+        /// <summary>
+        /// Key help: zoom out while the view follows the mouse
+        /// </summary>
+        string KeyZoomOut { get; }
+
+        /// <summary>
+        /// Key help: draw on the live monitor (ZoomIt's LiveDraw)
+        /// </summary>
+        string KeyLiveDraw { get; }
+
+        /// <summary>
+        /// Key help: record a video of the monitor
+        /// </summary>
+        string KeyRecord { get; }
+
+        /// <summary>
+        /// Key help: record a video of a region
+        /// </summary>
+        string KeyRecordRegion { get; }
+
+        /// <summary>
+        /// Key help: record a video of the window under the mouse
+        /// </summary>
+        string KeyRecordWindow { get; }
+
+        /// <summary>
+        /// Key help: a break with a countdown, its length in the settings
+        /// </summary>
+        string KeyBreakTimer { get; }
+
+        /// <summary>
+        /// Key help: a minute more for the break
+        /// </summary>
+        string KeyBreakLonger { get; }
+
+        /// <summary>
+        /// Key help: a minute less for the break
+        /// </summary>
+        string KeyBreakShorter { get; }
+
+        /// <summary>
+        /// Key help: the wheel on a break
+        /// </summary>
+        string KeyBreakWheel { get; }
+
+        /// <summary>
+        /// Hint: the live zoom started, {0} the keys which end it
+        /// </summary>
+        string LiveZoomHintKeys { get; }
+
+        /// <summary>
+        /// Tooltip of the zoom button, {0} its keys
+        /// </summary>
+        string ZoomButtonKeys { get; }
+
+        /// <summary>
+        /// Tooltip of the record button, {0} its keys
+        /// </summary>
+        string RecordKeys { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Record
+        /// </summary>
+        string LabelRecord { get; }
+
+        /// <summary>
+        /// Hint: drag around the region to record
+        /// </summary>
+        string RecordRegionHint { get; }
+
+        /// <summary>
+        /// Hint: the video is saved, {0} the file
+        /// </summary>
+        string RecordingSavedHint { get; }
+
+        /// <summary>
+        /// Hint: the video can't be recorded, {0} why
+        /// </summary>
+        string RecordingFailed { get; }
+
+        /// <summary>
+        /// Settings: the heading of the behaviour options
+        /// </summary>
+        string LabelBehavior { get; }
+
+        /// <summary>
+        /// Settings: ZoomIt's zoom, the view follows the mouse until a click
+        /// </summary>
+        string SettingZoomFollowsUntilClick { get; }
+
+        /// <summary>
+        /// Settings: the length of a break in minutes
+        /// </summary>
+        string SettingBreakMinutes { get; }
+
+        /// <summary>
+        /// Settings: the break hides when another window is activated
+        /// </summary>
+        string SettingBreakHides { get; }
     }
 }

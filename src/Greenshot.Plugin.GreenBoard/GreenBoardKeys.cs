@@ -30,9 +30,8 @@ using Greenshot.Plugin.GreenBoard.Recipes;
 namespace Greenshot.Plugin.GreenBoard;
 
 /// <summary>
-/// The actions of GreenBoard which have keys, and the baselines to start from: Greenshot (ZoomIt's keys, PowerPoint's Ctrl keys of
-/// the slide show where ZoomIt has nothing, and GreenBoard's own), ZoomIt and PowerPoint. The ids are the names in the ini
-/// (KeyOverrides), they stay the same over versions.
+/// The actions of GreenBoard which have keys, and the baselines to start from: Greenshot (its own keys, one for each action), ZoomIt
+/// and PowerPoint. The ids are the names in the ini (KeyOverrides), they stay the same over versions.
 /// </summary>
 internal static class GreenBoardKeys
 {
@@ -67,11 +66,20 @@ internal static class GreenBoardKeys
     internal const string SnapSmaller = "snap.smaller";
     internal const string Freeze = "freeze";
     internal const string Zoom = "zoom";
+    internal const string LiveZoom = "zoom.live";
+    internal const string ZoomIn = "zoom.in";
+    internal const string ZoomOut = "zoom.out";
+    internal const string LiveDraw = "draw.live";
+    internal const string Record = "record";
+    internal const string RecordRegion = "record.region";
+    internal const string RecordWindow = "record.window";
     internal const string Copy = "copy";
     internal const string Save = "save";
     internal const string Destination = "destination";
     internal const string Clock = "clock";
     internal const string Break = "break";
+    internal const string BreakLonger = "break.longer";
+    internal const string BreakShorter = "break.shorter";
     internal const string Monitor = "monitor";
     internal const string BarMonitor = "bar.monitor";
     internal const string HoldLine = "hold.line";
@@ -88,6 +96,7 @@ internal static class GreenBoardKeys
     internal const string WheelSize = "wheel.size";
     internal const string WheelZoom = "wheel.zoom";
     internal const string WheelSpotlight = "wheel.spotlight";
+    internal const string WheelBreak = "wheel.break";
     internal const string ClickClose = "click.close";
     internal const string Help = "help";
     internal const string Close = "close";
@@ -153,8 +162,9 @@ internal static class GreenBoardKeys
             new KeyMapAction(Emoji, () => texts.KeyEmoji),
             new KeyMapAction(Stamp, () => texts.KeyStamp),
             new KeyMapAction(Select, () => texts.KeySelect),
-            new KeyMapAction(Thicker, () => texts.KeyThicker),
-            new KeyMapAction(Thinner, () => texts.KeyThinner),
+            // While typing: the size of the text. The same keys can zoom while zoomed, or change the time of the break.
+            new KeyMapAction(Thicker, () => texts.KeyThicker, scope: "draw"),
+            new KeyMapAction(Thinner, () => texts.KeyThinner, scope: "draw"),
             new KeyMapAction(Undo, () => texts.KeyUndo),
             new KeyMapAction(Clear, () => texts.KeyClear),
             new KeyMapAction(Delete, () => texts.KeyDeleteSelection),
@@ -176,15 +186,24 @@ internal static class GreenBoardKeys
             new KeyMapAction(SnapLarger, () => texts.KeySnapLarger),
             new KeyMapAction(SnapSmaller, () => texts.KeySnapSmaller),
             new KeyMapAction(Freeze, () => texts.KeyFreeze),
+            new KeyMapAction(LiveZoom, () => texts.KeyLiveZoom),
             new KeyMapAction(Zoom, () => texts.KeyZoom),
+            new KeyMapAction(ZoomIn, () => texts.KeyZoomIn, scope: "zoom"),
+            new KeyMapAction(ZoomOut, () => texts.KeyZoomOut, scope: "zoom"),
+            new KeyMapAction(LiveDraw, () => texts.KeyLiveDraw),
             new KeyMapAction(Copy, () => texts.KeyCopy),
             new KeyMapAction(Save, () => texts.KeySave),
             new KeyMapAction(Destination, () => texts.KeyDestination),
             new KeyMapAction(RegionCopy, () => texts.KeyRegionCopy),
             new KeyMapAction(RegionSave, () => texts.KeyRegionSave),
             new KeyMapAction(RegionText, () => texts.KeyRegionText),
+            new KeyMapAction(Record, () => texts.KeyRecord),
+            new KeyMapAction(RecordRegion, () => texts.KeyRecordRegion),
+            new KeyMapAction(RecordWindow, () => texts.KeyRecordWindow),
             new KeyMapAction(Clock, () => texts.KeyClock),
-            new KeyMapAction(Break, () => texts.KeyBreak),
+            new KeyMapAction(Break, () => texts.KeyBreakTimer),
+            new KeyMapAction(BreakLonger, () => texts.KeyBreakLonger, scope: "break"),
+            new KeyMapAction(BreakShorter, () => texts.KeyBreakShorter, scope: "break"),
             new KeyMapAction(Monitor, () => texts.KeyMonitor),
             new KeyMapAction(BarMonitor, () => texts.KeyBarMonitor),
             // The wheel: the thickness (or the size of the text) while drawing, the zoom while zoomed, the spotlight
@@ -192,6 +211,8 @@ internal static class GreenBoardKeys
             new KeyMapAction(WheelZoom, () => texts.KeyZoomWheel, input: KeyMouse.Wheel, scope: "zoom"),
             // While the spotlight is on its wheel comes first
             new KeyMapAction(WheelSpotlight, () => texts.KeyCtrlWheel, input: KeyMouse.Wheel, scope: "spotlight"),
+            // On a break the wheel changes its time
+            new KeyMapAction(WheelBreak, () => texts.KeyBreakWheel, input: KeyMouse.Wheel, scope: "break"),
             new KeyMapAction(ClickClose, () => texts.KeyClickClose, input: KeyMouse.RightClick),
             // The way to the keys and the way out stay where they are
             new KeyMapAction(Help, () => texts.KeyHelp, isFixed: true),
@@ -215,7 +236,8 @@ internal static class GreenBoardKeys
         Enumerable.Range(0, 6).SelectMany(i => new[] { PenColor(i), HighlighterColor(i) }).Concat(new[]
         {
             HoldLine, HoldRectangle, HoldEllipse, HoldArrow, Text, TextRight, Blur, Thicker, Thinner, Undo, Clear, Whiteboard, Blackboard,
-            CenterCursor, Copy, Save, RegionCopy, RegionSave, RegionText, Zoom, WheelSize, WheelZoom, Break, ClickClose, Close
+            CenterCursor, Copy, Save, RegionCopy, RegionSave, RegionText, Zoom, LiveZoom, ZoomIn, ZoomOut, LiveDraw, Record, RecordRegion,
+            RecordWindow, WheelSize, WheelZoom, Break, BreakLonger, BreakShorter, WheelBreak, ClickClose, Close
         });
 
     /// <summary>
@@ -230,7 +252,7 @@ internal static class GreenBoardKeys
     private static IReadOnlyList<KeyMapBaseline> _baselines;
 
     /// <summary>
-    /// The keys of GreenBoard: ZoomIt's, PowerPoint's Ctrl keys of the slide show where ZoomIt has nothing, and its own
+    /// The keys of GreenBoard: one key for each action, Shift with a key is a variant of its action
     /// </summary>
     internal static KeyMapBaseline Greenshot => _greenshot ??= CreateGreenshot();
 
@@ -258,6 +280,11 @@ internal static class GreenBoardKeys
             // The + and - of the number pad work the same (GreenBoardWindow.OnKey)
             [Thicker] = Keys(K(Key.OemPlus)),
             [Thinner] = Keys(K(Key.OemMinus)),
+            // The wheel zooms, + and - stay the thickness while zoomed; on a break they change its time
+            [ZoomIn] = Keys(),
+            [ZoomOut] = Keys(),
+            [BreakLonger] = Keys(K(Key.OemPlus)),
+            [BreakShorter] = Keys(K(Key.OemMinus)),
             [Undo] = Keys(K(Key.Z, ModifierKeys.Control)),
             [Delete] = Keys(K(Key.Delete)),
             [Clear] = Keys(K(Key.Delete, ModifierKeys.Control)),
@@ -276,9 +303,16 @@ internal static class GreenBoardKeys
             [Snapping] = Keys(K(Key.A)),
             [SnapLarger] = Keys(K(Key.PageUp)),
             [SnapSmaller] = Keys(K(Key.PageDown)),
-            // Freeze is the zoom without enlarging
-            [Zoom] = Keys(K(Key.Z)),
+            // Z zooms the live screen, on a frozen screen (Shift+Z) the frozen picture; the frozen zoom in one step has no key
+            [LiveZoom] = Keys(K(Key.Z)),
+            [Zoom] = Keys(),
             [Freeze] = Keys(K(Key.Z, ModifierKeys.Shift)),
+            // GreenBoard draws on the live screen anyway, the freeze ends with its own key
+            [LiveDraw] = Keys(),
+            // A video of the monitor, Shift a region, Alt the window under the mouse (like ZoomIt's Ctrl+5)
+            [Record] = Keys(K(Key.R)),
+            [RecordRegion] = Keys(K(Key.R, ModifierKeys.Shift)),
+            [RecordWindow] = Keys(K(Key.R, ModifierKeys.Alt)),
             [Copy] = Keys(K(Key.C, ModifierKeys.Control)),
             [Save] = Keys(K(Key.S, ModifierKeys.Control)),
             [Destination] = Keys(K(Key.D, ModifierKeys.Control)),
@@ -293,6 +327,7 @@ internal static class GreenBoardKeys
             [WheelSize] = Keys(Wheel()),
             [WheelZoom] = Keys(Wheel()),
             [WheelSpotlight] = Keys(Wheel(ModifierKeys.Control)),
+            [WheelBreak] = Keys(Wheel()),
             [Help] = Keys(K(Key.F1)),
             [Close] = Keys(K(Key.Escape))
         };
@@ -338,8 +373,13 @@ internal static class GreenBoardKeys
             [Text] = Keys(K(Key.T)),
             [TextRight] = Keys(K(Key.T, ModifierKeys.Shift)),
             [Blur] = Keys(K(Key.X)),
+            // Up and Down: the zoom while the view follows the mouse, the thickness (or text size) while drawing, the time of a break
             [Thicker] = Keys(K(Key.Up)),
             [Thinner] = Keys(K(Key.Down)),
+            [ZoomIn] = Keys(K(Key.Up)),
+            [ZoomOut] = Keys(K(Key.Down)),
+            [BreakLonger] = Keys(K(Key.Up)),
+            [BreakShorter] = Keys(K(Key.Down)),
             [Undo] = Keys(K(Key.Z, ModifierKeys.Control)),
             [Clear] = Keys(K(Key.E)),
             [Whiteboard] = Keys(K(Key.W)),
@@ -355,10 +395,16 @@ internal static class GreenBoardKeys
             [RegionSave] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Shift), K(Key.S, ModifierKeys.Control | ModifierKeys.Shift)),
             [RegionText] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Alt)),
             [Zoom] = Keys(K(Key.D1, ModifierKeys.Control)),
+            [LiveZoom] = Keys(K(Key.D4, ModifierKeys.Control)),
+            [LiveDraw] = Keys(K(Key.D4, ModifierKeys.Control | ModifierKeys.Shift)),
+            [Record] = Keys(K(Key.D5, ModifierKeys.Control)),
+            [RecordRegion] = Keys(K(Key.D5, ModifierKeys.Control | ModifierKeys.Shift)),
+            [RecordWindow] = Keys(K(Key.D5, ModifierKeys.Control | ModifierKeys.Alt)),
             [Break] = Keys(K(Key.D3, ModifierKeys.Control)),
             [WheelSize] = Keys(Wheel(ModifierKeys.Control)),
             [WheelZoom] = Keys(Wheel()),
             [WheelSpotlight] = Keys(Wheel(ModifierKeys.Alt)),
+            [WheelBreak] = Keys(Wheel(ModifierKeys.Control)),
             [ClickClose] = Keys(new KeyMapChord(Key.None, ModifierKeys.None, KeyMouse.RightClick))
         };
         // The pen colours R, G, B, Y, O, P, Shift with them the highlighter

@@ -22,14 +22,16 @@
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
 
 /// <summary>
-/// The settings of GreenBoard: its keys, starting from a baseline (Greenshot, ZoomIt or PowerPoint) with the user's own changes.
-/// It writes into the draft of the settings window, so Cancel throws the changes away.
+/// The settings of GreenBoard: how the zoom and the break behave, and its keys, starting from a baseline (Greenshot, ZoomIt or
+/// PowerPoint) with the user's own changes. It writes into the draft of the settings window, so Cancel throws the changes away.
 /// </summary>
 public sealed class GreenBoardSettingsView : UserControl
 {
@@ -49,12 +51,23 @@ public sealed class GreenBoardSettingsView : UserControl
             configuration.KeyBaseline = editor.BaselineId;
             configuration.KeyOverrides = new Dictionary<string, string>(editor.Overrides);
         };
+        var zoomFollows = new CheckBox { Content = texts.SettingZoomFollowsUntilClick, Margin = new Thickness(0, 0, 0, 6) };
+        zoomFollows.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(IGreenBoardConfiguration.ZoomFollowsUntilClick)) { Mode = BindingMode.TwoWay });
+        var breakHides = new CheckBox { Content = texts.SettingBreakHides, Margin = new Thickness(0, 0, 0, 6) };
+        breakHides.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(IGreenBoardConfiguration.BreakHidesWhenLeft)) { Mode = BindingMode.TwoWay });
+        var breakMinutes = new TextBox { Width = 60, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        breakMinutes.SetBinding(TextBox.TextProperty, new Binding(nameof(IGreenBoardConfiguration.BreakMinutes)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        var breakLabel = new Label { Content = texts.SettingBreakMinutes, Target = breakMinutes, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         Content = new StackPanel
         {
             Margin = new Thickness(8),
             Children =
             {
-                new TextBlock { Text = texts.LabelKeys, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) },
+                new TextBlock { Text = texts.LabelBehavior, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) },
+                zoomFollows,
+                new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakLabel, breakMinutes } },
+                breakHides,
+                new TextBlock { Text = texts.LabelKeys, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },
                 editor
             }
         };

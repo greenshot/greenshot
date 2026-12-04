@@ -71,6 +71,18 @@ public interface IGreenBoardConfiguration : IIniSection
 
     [Description("The keys you changed, as action=keys (e.g. pen=\"Ctrl+P, Q\"), an empty value for no key; the other actions keep the keys of KeyBaseline")]
     Dictionary<string, string> KeyOverrides { get; set; }
+
+    [Description("True for the zoom of ZoomIt: the view follows the mouse until a click starts drawing, a right click lets it follow again. False: you draw at once, the view follows the mouse between the strokes")]
+    [DefaultValue(false)]
+    bool ZoomFollowsUntilClick { get; set; }
+
+    [Description("The length of a break in minutes, 0 for a break until the next full or half hour")]
+    [DefaultValue(0)]
+    int BreakMinutes { get; set; }
+
+    [Description("True when the break hides when you switch to another window (Alt+Tab, like ZoomIt), the GreenBoard hotkey shows it again")]
+    [DefaultValue(false)]
+    bool BreakHidesWhenLeft { get; set; }
 }
 
 /// <summary>

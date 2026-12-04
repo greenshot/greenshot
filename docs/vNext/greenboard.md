@@ -49,7 +49,7 @@ the keys of the Greenshot baseline; the key map below changes them or starts fro
 | Ctrl+Shift+K | stamp (the key of the Stamps panel in the editor): pick one of the stamps of the Stamps plugin (beta), each click places it; its size follows the thickness. *Edit stamps...* at the top opens the stamps of the Stamps plugin in a window to add, name and delete them |
 | S | select: drag a drawing, text or emoji to move it; the wheel sizes a selected text or emoji |
 | N | numbered step: each click places the next number (1, 2, 3, ...), on a button or field at its corner |
-| Mouse wheel, + and - | thicker or thinner (also the + and - of the number pad); the wheel sets the size of the text you type or have selected |
+| Mouse wheel, + and - | thicker or thinner (also the + and - of the number pad); they set the size of the text you type (the wheel) or have selected. While zoomed the wheel zooms; on a break they give a minute more or less |
 | Ctrl+Z | undo |
 | Delete | remove the selected drawing |
 | Ctrl+Delete | clear all |
@@ -66,14 +66,15 @@ the keys of the Greenshot baseline; the key map below changes them or starts fro
 | Shift+F | element spotlight: everything darker except the button, field or text under the mouse, the circle where there is none |
 | A | snapping on or off (GreenBoard remembers it); hold Alt while drawing to draw without it once |
 | Page up, Page down | snap to the larger or smaller part under the mouse (the window, a group, a button) |
-| Z | frozen zoom: the monitor stands still and is enlarged twice around the mouse, the wheel zooms (up to 8x), the view follows the mouse; the drawings are enlarged with it and stay on what they mark. Z or Esc for the live monitor |
-| Shift+Z | freeze: the monitor stands still without enlarging, the drawings stay on it; Shift+Z again for the live monitor |
+| Z | zoom: the live monitor is enlarged twice around the mouse while the applications keep running, the wheel zooms up to 8x, the view follows the mouse; the drawings are enlarged with it and stay on what they mark. On a frozen monitor (Shift+Z) it zooms the frozen picture. Z or Esc ends it |
+| Shift+Z | freeze: the monitor stands still, the drawings stay on it; also while zoomed. Shift+Z again for the live monitor |
 | Ctrl+C, Ctrl+S | copy, save the monitor with the drawings; Ctrl+S saves like Greenshot's file settings, without a dialog |
 | Ctrl+Shift+C, Ctrl+Shift+S | drag around a region: it goes with the drawings to the clipboard, to a file |
 | Ctrl+Shift+O | the text of a region (OCR) to the clipboard |
 | Ctrl+D | export: the monitor with the drawings in the destination window, to pick the editor, a file, an upload, ... The editor gets the drawings as elements |
 | Ctrl+T | clock and timer: one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
-| Ctrl+B | break until the next full or half hour: the monitor covered, the countdown large in the middle; Esc or a click ends it |
+| Ctrl+B | break: the monitor covered, the countdown large in the middle, until the next full or half hour or for the minutes of the settings; + and - (or the wheel) a minute more or less; Esc or a click ends it |
+| R, Shift+R, Alt+R | record a video of the monitor, of a region (drag around it), of the window under the mouse; the drawings are in it, the bar isn't. The same key again stops it, the video goes to Videos\Greenshot |
 | M | GreenBoard to the next monitor (the bar goes along when it was on the same monitor) |
 | Shift+M | the bar to the next monitor, e.g. your own screen |
 | F1 | the keys, in the same panel as the capture window |
@@ -89,9 +90,13 @@ against snapping), the mouse wheel (thickness, zoom, spotlight) and a right clic
 
 - **Greenshot:** the keys of the table above.
 - **ZoomIt:** ZoomIt's keys wherever ZoomIt has the action: R, G, B, Y, O, P the pen colours and Shift with them the highlighter,
-  T and Shift+T text, X blur, ↑ and ↓ the thickness, Ctrl+mouse wheel too, Ctrl+Z, E clear all, W whiteboard, K blackboard (each
-  again for the desktop), Space centres the mouse cursor, Ctrl+C, Ctrl+S, Ctrl+6, Ctrl+Shift+C, Ctrl+Shift+6, Ctrl+Shift+S,
-  Ctrl+Alt+6 for the regions, Ctrl+1 zoom, Ctrl+3 break, a right click leaves like Esc. The pointer is Ctrl+A (ZoomIt has none).
+  T and Shift+T text, X blur, ↑ and ↓ the thickness (while typing the size of the text), Ctrl+mouse wheel too, Ctrl+Z, E clear
+  all, W whiteboard, K blackboard (each again for the desktop), Space centres the mouse cursor, Ctrl+C, Ctrl+S, Ctrl+6,
+  Ctrl+Shift+C, Ctrl+Shift+6, Ctrl+Shift+S, Ctrl+Alt+6 for the regions, Ctrl+1 the frozen zoom (in the live zoom it freezes it),
+  Ctrl+4 live zoom, Ctrl+Shift+4 draw on the live monitor, the mouse wheel and ↑ ↓ zoom while the view follows the mouse,
+  Ctrl+5, Ctrl+Shift+5, Ctrl+Alt+5 record the monitor, a region, the window under the mouse, Ctrl+3 break (↑ ↓ and Ctrl+wheel
+  its time), a right click leaves like Esc. The pointer is Ctrl+A (ZoomIt has none). ZoomIt's keys work while GreenBoard is open,
+  they don't open it.
 - **PowerPoint:** the keys of the slide show: Ctrl+P pen, Ctrl+I highlighter, Ctrl+A pointer, E clear all, Ctrl+H hide the
   cursor, Ctrl+L laser, Ctrl+M hide the drawings, B or . the black screen, W or , the white one (each again for the desktop).
 
@@ -110,6 +115,22 @@ always show the keys in use.
 In greenshot.ini the baseline is `KeyBaseline` and your own keys are `KeyOverrides` of the `[GreenBoard]` section, only the
 actions you changed, e.g. `KeyOverrides=pen="Ctrl+P, Q",board=` (an empty value is no key). Changes count from the next time
 GreenBoard opens.
+
+One key can do one thing for each situation: the thickness while drawing, the zoom while the view of the zoom follows the mouse,
+the time of a break during a break (ZoomIt's ↑ and ↓, Greenshot's + and - for the thickness and the break). The key map only marks keys which clash in the same
+situation.
+
+### Behavior
+
+Above the keys, Settings > Plugins > GreenBoard has three options (in greenshot.ini, `[GreenBoard]`):
+
+- **Zoom like ZoomIt** (`ZoomFollowsUntilClick`, off): the view of the zoom follows the mouse until a click, the next press draws,
+  and a right click lets the view follow again (and the wheel or ↑ ↓ zoom). Off, you draw at once and the view follows the mouse
+  between the strokes.
+- **Length of a break** (`BreakMinutes`, 0): the minutes of a break, like ZoomIt's 10; 0 is a break until the next full or half hour.
+- **Hide the break when you switch to another window** (`BreakHidesWhenLeft`, off): like ZoomIt, Alt+Tab hides the break and its
+  countdown goes on; the GreenBoard hotkey shows it again. Off, the break stays over the monitor, e.g. while you work on another
+  monitor.
 
 ## The bar
 
@@ -144,7 +165,7 @@ The buttons are in groups, and a group stays together when the bar wraps:
 | Options | snapping, hide the cursor, undo, clear |
 | Present | laser, spotlight, zoom, freeze, clock |
 | Background | whiteboard, blackboard, camera, window |
-| Out | export, next monitor (only with more than one monitor), keys, close |
+| Out | record, export, next monitor (only with more than one monitor), keys, close |
 
 **Your own colour:** the + after the colours opens the colour picker of the editor, with its pipette. The colour gets a dot
 of its own (key 9), and GreenBoard remembers it.
@@ -224,13 +245,27 @@ aren't visible.
 
 ## Zoom
 
-Z (⊕ button) freezes the monitor and enlarges it twice around the mouse, like ZoomIt's zoom. The mouse wheel zooms in and out
-(up to 8x), the view follows the mouse: the point under the mouse is the point of the monitor which is there, at the edge of the
-monitor you see the edge. While you draw or move something, the view stays. You draw on the enlarged picture, and the drawings
-(also the ones from before) are enlarged with it, so they stay on what they mark, also back on the live monitor. Z or Esc
-(after the selection) goes back to the live monitor, the pointer mode does too. Up and down or + and - set the thickness while
-zoomed, the wheel zooms. The picture is Greenshot's capture of the monitor, without GreenBoard: video of browsers and protected
-video can be black in it, as in a screenshot.
+Z (⊕ button) enlarges the monitor twice around the mouse, like ZoomIt's LiveZoom: the applications keep running, videos play, and
+in the pointer mode you use the applications enlarged. The mouse wheel zooms in and out (up to 8x), + and - stay the thickness, the view follows
+the mouse: the point under the mouse is the point of the monitor which is there, at the edge of the monitor you see the edge.
+While you draw or move something, the view stays. You draw on the enlarged monitor, and the drawings (also the ones from before)
+are enlarged with it, so they stay on what they mark, also after the zoom. Z or Esc (after the selection) ends the zoom.
+The live zoom is the Windows magnifier in a window right below GreenBoard, like in ZoomIt, so screen shares and recordings show it.
+
+On a frozen monitor (Shift+Z), with a whiteboard, blackboard, camera or mirrored window as the background, or where Windows has no
+magnifier, Z zooms a still picture instead: Greenshot's capture of the monitor without GreenBoard, where video of browsers and
+protected video can be black, as in a screenshot. Shift+Z while zoomed freezes the zoom where it is (ZoomIt's Ctrl+1 in the
+LiveZoom); the frozen zoom in one step has no key of its own in the Greenshot keys (ZoomIt's Ctrl+1).
+
+With *Zoom like ZoomIt* in the settings the view follows the mouse until a click and a right click lets it follow again, see
+Behavior above.
+
+## Recording
+
+R (⏺ button) records a video of the monitor GreenBoard is on, Shift+R of a region (drag around it), Alt+R of the window under the
+mouse (the part of the monitor it covers), like ZoomIt's Ctrl+5. The drawings, the zoom, the laser and the spotlight are in the
+video, the bar isn't. The same key (or the button) stops it, the button is red while it records. The video is an MP4 in
+Videos\Greenshot, the hint shows its name; closing GreenBoard stops and keeps it.
 
 ## Blur pen and redact box
 
@@ -267,7 +302,8 @@ Ctrl+T (◷ button) opens the clock settings:
 - While a countdown runs, −5, +5 and +10 minutes change it.
 - **Break** (the checkbox at the top, like ZoomIt's break timer): the monitor is covered and the clock is three times as large in
   the middle under "Break", e.g. for a break in a workshop. It is in screen shares, so a remote audience sees it too.
-  Ctrl+Shift+3 starts a break until the next full or half hour in one key. Esc, a click or *Hide* ends the break.
+  Ctrl+B starts a break in one key: until the next full or half hour, or for the minutes in the settings. + and - (ZoomIt: ↑ ↓)
+  and the mouse wheel give it a minute more or less. Esc, a click or *Hide* ends the break.
 
 The clock is a round card in the top right corner. Drag it to move it. The ring runs with the seconds. During a countdown it
 empties, green first, then orange in the last fifth (at most the last two minutes), then red in the last 30 seconds. At zero it
@@ -277,7 +313,7 @@ pulses and counts on in red (+1:23).
 
 - When ZoomIt runs at the same time, its global hotkeys (Ctrl+1 to Ctrl+8 by default) take those keys before GreenBoard gets them,
   which matters for the ZoomIt baseline.
-- The zoom is frozen, there's no live zoom yet.
+- ZoomIt's keys work only while GreenBoard is open; they don't open GreenBoard from anywhere (its hotkey does).
 - The drawings are gone when GreenBoard closes.
 - Popups opened from the bar (emoji, stamps, clock settings) are in screen shares. Only the bar itself is left out.
 
@@ -289,6 +325,11 @@ so Chromium based browsers keep playing video under it.
 
 The bar is a window of its own, made with `SeeThroughWindow.Apply(excludeFromCapture: true)`. In the pointer mode, the laser hides
 the cursor with the Magnification API (`MagShowSystemCursor`), and the cursor comes back when Greenshot exits.
+
+The live zoom (`LiveMagnifier`) is a click-through, layered tool window right below GreenBoard with a magnifier control
+(`WC_MAGNIFIER`) which leaves GreenBoard and the bar out (`MagSetWindowFilterList`), the same way ZoomIt's LiveZoom works. Every
+frame it gets the source rectangle of the zoom (`MagSetWindowSource`, `MagSetWindowTransform`) and repaints. A recording is
+Greenshot's `WindowsGraphicsCaptureVideoService` of the monitor or a region.
 
 Snapping reads the UI Automation tree of the window under GreenBoard with Dapplo.Windows.Automation
 (`UiAutomationAreas.FindAreasAsync`) in the background and keeps it for 3 seconds (`ElementSnapper`). Snapped drawings follow

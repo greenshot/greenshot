@@ -217,6 +217,27 @@ namespace Greenshot.Tests.GreenBoard
         }
 
         [Fact]
+        public void ZoomItBaseline_HasZoomItsKeysForEveryFunction()
+        {
+            var zoomIt = GreenBoardKeys.Baselines[1];
+            // Up and Down: the zoom while the view follows the mouse, else the thickness, on a break its time (one key, three scopes)
+            foreach (var id in new[] { GreenBoardKeys.Thicker, GreenBoardKeys.ZoomIn, GreenBoardKeys.BreakLonger })
+            {
+                Assert.Equal(new[] { new KeyMapChord(Key.Up) }, zoomIt.KeysOf(id));
+            }
+            Assert.Equal(new[] { new KeyMapChord(Key.D4, ModifierKeys.Control) }, zoomIt.KeysOf(GreenBoardKeys.LiveZoom));
+            Assert.Equal(new[] { new KeyMapChord(Key.D4, ModifierKeys.Control | ModifierKeys.Shift) }, zoomIt.KeysOf(GreenBoardKeys.LiveDraw));
+            Assert.Equal(new[] { new KeyMapChord(Key.D5, ModifierKeys.Control) }, zoomIt.KeysOf(GreenBoardKeys.Record));
+            Assert.Equal(new[] { new KeyMapChord(Key.D5, ModifierKeys.Control | ModifierKeys.Shift) }, zoomIt.KeysOf(GreenBoardKeys.RecordRegion));
+            Assert.Equal(new[] { new KeyMapChord(Key.D5, ModifierKeys.Control | ModifierKeys.Alt) }, zoomIt.KeysOf(GreenBoardKeys.RecordWindow));
+            Assert.Equal(new[] { new KeyMapChord(Key.None, ModifierKeys.Control, KeyMouse.Wheel) }, zoomIt.KeysOf(GreenBoardKeys.WheelBreak));
+            // R is the red pen there, not the recording of Greenshot's keys
+            Assert.Equal(new[] { new KeyMapChord(Key.R) }, zoomIt.KeysOf(GreenBoardKeys.PenColor(0)));
+            Assert.Equal(new[] { new KeyMapChord(Key.R) }, GreenBoardKeys.Greenshot.KeysOf(GreenBoardKeys.Record));
+            Assert.Equal(new[] { new KeyMapChord(Key.Z) }, GreenBoardKeys.Greenshot.KeysOf(GreenBoardKeys.LiveZoom));
+        }
+
+        [Fact]
         public void FindBaseline_UnknownIdIsTheFirst()
         {
             Assert.Equal("Greenshot", KeyMap.FindBaseline(GreenBoardKeys.Baselines, "nothing").Id);
