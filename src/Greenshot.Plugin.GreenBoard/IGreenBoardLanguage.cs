@@ -376,14 +376,19 @@ namespace Greenshot.Plugin.GreenBoard
         string ClockUntilNext { get; }
 
         /// <summary>
-        /// Camera, capture card or window as the background (V), right click picks one
+        /// Camera or capture card as the background (V), right click picks the device
         /// </summary>
-        string LiveBackground { get; }
+        string CaptureCard { get; }
 
         /// <summary>
-        /// The submenu with the windows to mirror
+        /// Tooltip of the Window button: mirror a window as the background (Shift+W)
         /// </summary>
         string MirrorWindow { get; }
+
+        /// <summary>
+        /// The menu of the Window button when there is no window to mirror
+        /// </summary>
+        string MirrorNone { get; }
 
         /// <summary>
         /// Menu item: a mirrored window without its title bar and frame
@@ -571,7 +576,12 @@ namespace Greenshot.Plugin.GreenBoard
         /// <summary>
         /// Key help (F1): what the key does
         /// </summary>
-        string KeyLiveBackground { get; }
+        string KeyCaptureCard { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyMirrorWindow { get; }
 
         /// <summary>
         /// Key help (F1): what the key does
@@ -902,6 +912,11 @@ namespace Greenshot.Plugin.GreenBoard
         /// Name under a button when the bar shows names: Camera
         /// </summary>
         string LabelCamera { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Window (to mirror)
+        /// </summary>
+        string LabelWindow { get; }
 
         /// <summary>
         /// Name under a button when the bar shows names: Share

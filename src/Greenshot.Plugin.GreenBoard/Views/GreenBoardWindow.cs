@@ -177,6 +177,7 @@ public sealed class GreenBoardWindow : Window
     private readonly Ellipse _tip;
     private Button _cursorButton;
     private Button _cardButton;
+    private Button _windowButton;
     private Button _monitorButton;
 
     // The emoji tool: the emoji which a click places, picked in the emoji picker of the editor (colour emoji with Twemoji)
@@ -370,7 +371,7 @@ public sealed class GreenBoardWindow : Window
         };
 
         _cardBackground = new Border { Background = Brushes.Black, Child = _cardImage, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-        AutomationProperties.SetName(_cardImage, _texts.LiveBackground);
+        AutomationProperties.SetName(_cardImage, _texts.CaptureCard);
         _surface.Children.Add(_cardBackground);
         _surface.Children.Add(_board);
         _spotBrush = new RadialGradientBrush
@@ -1848,7 +1849,8 @@ public sealed class GreenBoardWindow : Window
         Add(Key.Back, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
         Add(Key.W, ModifierKeys.None, () => _texts.KeyWhiteboard, () => ToggleBoard(Brushes.White));
         Add(Key.K, ModifierKeys.None, () => _texts.KeyBlackboard, () => ToggleBoard(Brushes.Black));
-        Add(Key.V, ModifierKeys.None, () => _texts.KeyLiveBackground, () => _ = ToggleCardAsync(null));
+        Add(Key.V, ModifierKeys.None, () => _texts.KeyCaptureCard, () => _ = ToggleCardAsync(null));
+        Add(Key.W, ModifierKeys.Shift, () => _texts.KeyMirrorWindow, ToggleMirror);
         Add(Key.Space, ModifierKeys.None, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.Space, () => SetPointer(true)));
         Add(Key.A, ModifierKeys.Control, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.A, () => SetPointer(true)));
         Add(Key.C, ModifierKeys.None, () => _texts.KeyCursor, ToggleCursor);
@@ -2861,7 +2863,7 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
-        if ((_cardSource != null || _windowSource != null) && device == null)
+        if (_cardSource != null && device == null)
         {
             StopCard();
             return;
@@ -3059,7 +3061,7 @@ public sealed class GreenBoardWindow : Window
     private async Task<bool> OpenCardPickerAsync()
     {
         var devices = await FindCardsAsync();
-        if ((devices.Count < 2 && !MirrorableWindows().Any()) || !IsLoaded)
+        if (devices.Count < 2 || !IsLoaded)
         {
             return false;
         }
@@ -3110,12 +3112,10 @@ public sealed class GreenBoardWindow : Window
         if (devices.Count == 0)
         {
             menu.Items.Add(new MenuItem { Header = _texts.CaptureCardNone, IsEnabled = false });
-            menu.Items.Add(new System.Windows.Controls.Separator());
-            menu.Items.Add(CreateWindowMenu());
             return;
         }
-        // The one shown, else the one used last (none while a window is mirrored)
-        string current = _windowSource != null ? null : _cardSource?.Device.Id ?? IniConfigRegistry.GetSection<ICoreConfiguration>()?.CaptureDevice;
+        // The one shown, else the one used last
+        string current = _cardSource?.Device.Id ?? IniConfigRegistry.GetSection<ICoreConfiguration>()?.CaptureDevice;
         foreach (var info in devices)
         {
             var item = new MenuItem { Header = info.Name, IsChecked = string.Equals(current, info.Id, StringComparison.OrdinalIgnoreCase) };
@@ -3123,8 +3123,6 @@ public sealed class GreenBoardWindow : Window
             item.Click += (_, _) => _ = ToggleCardAsync(id);
             menu.Items.Add(item);
         }
-        menu.Items.Add(new System.Windows.Controls.Separator());
-        menu.Items.Add(CreateWindowMenu());
         menu.Items.Add(new System.Windows.Controls.Separator());
         var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
         var soundItem = new MenuItem { Header = _texts.CaptureCardSound, IsCheckable = true, IsChecked = configuration?.CaptureCardSound != false, StaysOpenOnClick = true };
@@ -3190,11 +3188,37 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// The submenu with the windows to mirror, and whether title bar and frame are left out
+    /// Shift+W or the Window button: a mirrored window goes away, else the windows are offered to pick one
     /// </summary>
-    private MenuItem CreateWindowMenu()
+    private void ToggleMirror()
     {
-        var windowMenu = new MenuItem { Header = _texts.MirrorWindow };
+        if (_windowSource != null)
+        {
+            StopCard();
+            return;
+        }
+        var menu = _windowButton.ContextMenu;
+        FillWindowMenu(menu);
+        // Over its button, or in the middle of the monitor when the bar isn't shown
+        bool onButton = _windowButton.IsVisible;
+        menu.PlacementTarget = onButton ? _windowButton : _surface;
+        menu.Placement = onButton ? PlacementMode.Top : PlacementMode.Center;
+        void Reset(object sender, RoutedEventArgs e)
+        {
+            menu.Closed -= Reset;
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            menu.ClearValue(ContextMenu.PlacementProperty);
+        }
+        menu.Closed += Reset;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>
+    /// The windows to mirror, and whether title bar and frame are left out
+    /// </summary>
+    private void FillWindowMenu(ContextMenu windowMenu)
+    {
+        windowMenu.Items.Clear();
         var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
         var contentOnly = new MenuItem { Header = _texts.MirrorContentOnly, IsCheckable = true, IsChecked = configuration?.MirrorContentOnly != false, StaysOpenOnClick = true };
         contentOnly.Click += (_, _) =>
@@ -3240,8 +3264,10 @@ public sealed class GreenBoardWindow : Window
             };
             windowMenu.Items.Add(item);
         }
-        windowMenu.IsEnabled = windowMenu.Items.Count > 2;
-        return windowMenu;
+        if (windowMenu.Items.Count == 2)
+        {
+            windowMenu.Items.Add(new MenuItem { Header = _texts.MirrorNone, IsEnabled = false });
+        }
     }
 
     /// <summary>
@@ -3680,11 +3706,15 @@ public sealed class GreenBoardWindow : Window
         AddButton(_whiteButton);
         _blackButton = ToolbarButton("◼", _texts.Blackboard, _texts.LabelBlackboard, () => ToggleBoard(Brushes.Black));
         AddButton(_blackButton);
-        _cardButton = ToolbarButton(BarIcon.Video, _texts.LiveBackground, _texts.LabelCamera, () => _ = ToggleCardAsync(null));
+        _cardButton = ToolbarButton(BarIcon.Video, _texts.CaptureCard, _texts.LabelCamera, () => _ = ToggleCardAsync(null));
         // Right click: pick the camera or capture card
         _cardButton.ContextMenuOpening += OnCardMenuOpening;
         _cardButton.ContextMenu = new ContextMenu();
         AddButton(_cardButton);
+        _windowButton = ToolbarButton(BarIcon.TaskView, _texts.MirrorWindow, _texts.LabelWindow, ToggleMirror);
+        _windowButton.ContextMenu = new ContextMenu();
+        _windowButton.ContextMenuOpening += (_, _) => FillWindowMenu(_windowButton.ContextMenu);
+        AddButton(_windowButton);
 
         // Out and away
         Group();
@@ -3951,6 +3981,7 @@ public sealed class GreenBoardWindow : Window
         internal const string Pause = "\uE769";
         internal const string Stopwatch = "\uE916";
         internal const string Video = "\uE714";
+        internal const string TaskView = "\uE7C4";
         internal const string Share = "\uE72D";
         internal const string TVMonitor = "\uE7F4";
         internal const string KeyboardClassic = "\uE765";
@@ -4095,7 +4126,11 @@ public sealed class GreenBoardWindow : Window
         }
         if (_cardButton != null)
         {
-            _cardButton.Background = _cardSource != null || _windowSource != null ? selected : Brushes.Transparent;
+            _cardButton.Background = _cardSource != null ? selected : Brushes.Transparent;
+        }
+        if (_windowButton != null)
+        {
+            _windowButton.Background = _windowSource != null ? selected : Brushes.Transparent;
         }
         if (_freezeButton != null)
         {
