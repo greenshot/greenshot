@@ -106,6 +106,8 @@ public sealed class GreenBoardWindow : Window
     private readonly IGreenBoardLanguage _texts = Texts.Get<IGreenBoardLanguage>();
     private readonly Grid _surface = new Grid { Background = Brushes.Transparent };
     private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
+    // The shape which is being drawn, above the finished ones: those stay a cached picture while it changes, see UpdateInkCache
+    private readonly Canvas _drawingLayer = new Canvas { IsHitTestVisible = false };
     private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
 
     // The frozen zoom (Ctrl+1, like ZoomIt): a capture of the monitor under the drawings, both enlarged together, so the drawings
@@ -226,6 +228,7 @@ public sealed class GreenBoardWindow : Window
     private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
     private readonly Border _cardBackground;
     private CaptureDeviceSource _cardSource;
+    private CaptureDeviceSound _cardSound;
     private bool _cardStarting;
 
     // A whiteboard or blackboard instead of the desktop (W and K, like ZoomIt)
@@ -239,6 +242,16 @@ public sealed class GreenBoardWindow : Window
     private double _thickness = 4;
 
     // The shape which is drawn while the mouse button is down
+    private readonly Point[] _mousePoints = new Point[64];
+    // The stroke being drawn, in pieces, see StartStroke
+    private const int StrokePiecePoints = 64;
+    private Canvas _strokeLayer;
+    private Canvas _strokePieces;
+    private RenderTargetBitmap _strokeBitmap;
+    private Polyline _strokePiece;
+    private Brush _strokeBrush;
+    // The shortest distance between two points of a stroke (device independent pixels), see AddStrokePoint
+    private const double MinStrokeStep = 1.5;
     private Point _start;
     private Shape _drawing;
     private Tool _drawingTool;
@@ -398,6 +411,7 @@ public sealed class GreenBoardWindow : Window
         };
         _stage.Children.Add(_frozen);
         _stage.Children.Add(_ink);
+        _stage.Children.Add(_drawingLayer);
         _snapFrame.Stroke = new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43));
         _snapLayer.Children.Add(_snapFrame);
         _stage.Children.Add(_snapLayer);
@@ -417,6 +431,7 @@ public sealed class GreenBoardWindow : Window
 
         _surface.MouseLeftButtonDown += OnMouseDown;
         _surface.MouseMove += OnMouseMove;
+        _surface.StylusMove += OnStylusMove;
         _surface.MouseLeftButtonUp += OnMouseUp;
         _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
         _surface.MouseLeave += (_, _) =>
@@ -429,6 +444,8 @@ public sealed class GreenBoardWindow : Window
         Loaded += (_, _) => ShowBar();
         // The release goes elsewhere now, no reason to wait for it
         Deactivated += (_, _) => RunPendingKey(_pendingKey);
+        // The DPI of the monitor is known once the window is there
+        Loaded += (_, _) => UpdateInkCache();
         UpdateToolbar();
     }
 
@@ -476,6 +493,7 @@ public sealed class GreenBoardWindow : Window
         base.OnDpiChanged(oldDpi, newDpi);
         // WPF resized the window for the new DPI, it has to cover the monitor again
         PlaceWindow();
+        UpdateInkCache();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -740,6 +758,11 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
+        if (pointer && HasBackground)
+        {
+            ShowHint(_texts.BackgroundNoPointer);
+            return;
+        }
         if (pointer)
         {
             // The clicks would go to the applications under a picture of them
@@ -841,7 +864,7 @@ public sealed class GreenBoardWindow : Window
         }
         _spotElementChecked = now;
         // While zoomed the elements aren't where the applications are: the circle
-        var bounds = _zoom > 1 ? null : _snapper.BoundsAt(cursor, 0);
+        var bounds = _zoom > 1 || HasBackground ? null : _snapper.BoundsAt(cursor, 0);
         if (bounds is not { } element)
         {
             _spotElement.Visibility = Visibility.Collapsed;
@@ -1237,7 +1260,14 @@ public sealed class GreenBoardWindow : Window
                 e.Handled = true;
                 return;
         }
-        _ink.Children.Add(_drawing);
+        if (_drawing is Polyline stroke)
+        {
+            StartStroke(stroke);
+        }
+        else
+        {
+            _drawingLayer.Children.Add(_drawing);
+        }
         UpdateDrawing(_start);
         _surface.CaptureMouse();
         e.Handled = true;
@@ -1339,7 +1369,15 @@ public sealed class GreenBoardWindow : Window
             UpdateSnap(position, SnapsToElements(_tool));
             return;
         }
-        if (_drawing != null)
+        if (_drawing is Polyline polyline)
+        {
+            // A pen (or touch) adds its points in OnStylusMove
+            if (e.StylusDevice == null)
+            {
+                AddMousePoints(polyline, position);
+            }
+        }
+        else if (_drawing != null)
         {
             // The tip of an arrow snaps to the part it points at
             UpdateSnap(position, _drawingTool == Tool.Arrow);
@@ -1352,6 +1390,138 @@ public sealed class GreenBoardWindow : Window
             offset.Y += position.Y - _moveLast.Y;
             _moveLast = position;
             UpdateSelectionBox();
+        }
+    }
+
+    /// <summary>
+    /// Windows merges mouse moves while the program is busy: the points between the last two moves are added too,
+    /// else a quick curve becomes a straight line
+    /// </summary>
+    private void AddMousePoints(Polyline polyline, Point position)
+    {
+        // Newest first, from this move back to the previous one, including this one
+        int count = Mouse.GetIntermediatePoints(_ink, _mousePoints);
+        if (count <= 0)
+        {
+            AddStrokePoint(polyline, position);
+            return;
+        }
+        for (int i = count - 1; i >= 0; i--)
+        {
+            AddStrokePoint(polyline, _mousePoints[i]);
+        }
+    }
+
+    /// <summary>
+    /// A pen, highlighter or blur stroke while it is drawn: the stroke itself (with all points) only joins the drawings when it ends.
+    /// Until then pieces of it are shown: each finished piece is painted once into a picture of the monitor, only the last piece (at
+    /// most <see cref="StrokePiecePoints"/> points) is drawn again. Otherwise a long stroke is built and drawn completely again for
+    /// every point and every frame of a live picture, and the frames stutter; a cache of all pieces would be built again from all of
+    /// them for every new piece. While zoomed the pieces stay shapes, a picture would be blurred. The pieces are opaque in a layer
+    /// with the transparency of the highlighter, so where they overlap it isn't darker, like in one stroke.
+    /// </summary>
+    private void StartStroke(Polyline stroke)
+    {
+        var brush = stroke.Stroke;
+        double opacity = 1;
+        if (brush is SolidColorBrush solid && solid.Color.A < 255)
+        {
+            opacity = solid.Color.A / 255.0;
+            brush = new SolidColorBrush(Color.FromRgb(solid.Color.R, solid.Color.G, solid.Color.B));
+        }
+        _strokeBrush = brush;
+        _strokeLayer = new Canvas { Opacity = opacity };
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int width = (int)Math.Ceiling(_stage.ActualWidth * dpi.DpiScaleX);
+        int height = (int)Math.Ceiling(_stage.ActualHeight * dpi.DpiScaleY);
+        if (!_zoomed && width > 0 && height > 0)
+        {
+            _strokeBitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            _strokeLayer.Children.Add(new Image { Source = _strokeBitmap, Width = _stage.ActualWidth, Height = _stage.ActualHeight, IsHitTestVisible = false });
+        }
+        else
+        {
+            _strokePieces = new Canvas();
+            _strokeLayer.Children.Add(_strokePieces);
+        }
+        _strokePiece = NewStrokePiece(stroke);
+        foreach (var point in stroke.Points)
+        {
+            _strokePiece.Points.Add(point);
+        }
+        _strokeLayer.Children.Add(_strokePiece);
+        _drawingLayer.Children.Add(_strokeLayer);
+    }
+
+    private Polyline NewStrokePiece(Polyline stroke) => new Polyline
+    {
+        Stroke = _strokeBrush,
+        StrokeThickness = stroke.StrokeThickness,
+        StrokeLineJoin = stroke.StrokeLineJoin,
+        StrokeStartLineCap = stroke.StrokeStartLineCap,
+        StrokeEndLineCap = stroke.StrokeEndLineCap
+    };
+
+    private void EndStroke()
+    {
+        _drawingLayer.Children.Clear();
+        _strokeLayer = null;
+        _strokePieces = null;
+        _strokeBitmap = null;
+        _strokePiece = null;
+        _strokeBrush = null;
+    }
+
+    /// <summary>
+    /// A point of a stroke, unless it is very close to the last one: a pen sends a hundred and more points per second, most of them
+    /// next to each other.
+    /// </summary>
+    private void AddStrokePoint(Polyline polyline, Point point)
+    {
+        var points = polyline.Points;
+        if (points.Count > 0 && (points[points.Count - 1] - point).LengthSquared < MinStrokeStep * MinStrokeStep)
+        {
+            return;
+        }
+        points.Add(point);
+        if (_strokePiece == null)
+        {
+            return;
+        }
+        _strokePiece.Points.Add(point);
+        if (_strokePiece.Points.Count < StrokePiecePoints)
+        {
+            return;
+        }
+        // The piece is finished: painted into the picture (or added to the pieces), the next one starts where it ends
+        _strokeLayer.Children.Remove(_strokePiece);
+        if (_strokeBitmap != null)
+        {
+            _strokePiece.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            _strokePiece.Arrange(new Rect(new Size(_strokeBitmap.Width, _strokeBitmap.Height)));
+            _strokeBitmap.Render(_strokePiece);
+        }
+        else
+        {
+            _strokePieces.Children.Add(_strokePiece);
+        }
+        _strokePiece = NewStrokePiece(polyline);
+        _strokePiece.Points.Add(point);
+        _strokeLayer.Children.Add(_strokePiece);
+    }
+
+    /// <summary>
+    /// A pen or a finger: every point it sent since the last move, also those collected while the program was busy
+    /// </summary>
+    private void OnStylusMove(object sender, StylusEventArgs e)
+    {
+        if (e.InAir || _drawing is not Polyline polyline)
+        {
+            return;
+        }
+        foreach (var point in e.GetStylusPoints(_ink))
+        {
+            AddStrokePoint(polyline, point.ToPoint());
         }
     }
 
@@ -1371,19 +1541,20 @@ public sealed class GreenBoardWindow : Window
         var end = e.GetPosition(_ink);
         UpdateDrawing(end);
         bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && _drawingTool != Tool.Blur && (end - _start).Length < 3;
+        // Finished: it joins the other drawings
+        _drawingLayer.Children.Remove(_drawing);
+        EndStroke();
         if (tooSmall && _snapAtDown is { } snapped && _drawing is Rectangle or Ellipse)
         {
             // A click without dragging: the shape around the part under the mouse
+            _ink.Children.Add(_drawing);
             FitAround(_drawing, snapped);
             _drawn.Add(_drawing);
             Follow(_drawing, _start);
         }
-        else if (tooSmall)
+        else if (!tooSmall)
         {
-            _ink.Children.Remove(_drawing);
-        }
-        else
-        {
+            _ink.Children.Add(_drawing);
             _drawn.Add(_drawing);
             // An arrow whose tip snapped to a part goes along with it
             if (_drawingTool == Tool.Arrow && _snapRect is { } part && part.Contains(end) && !part.Contains(_start))
@@ -1394,12 +1565,34 @@ public sealed class GreenBoardWindow : Window
         _drawing = null;
     }
 
+    /// <summary>
+    /// The finished drawings as one cached picture on the graphics card: a live picture (camera, capture card) redraws the window for
+    /// every frame, without the cache every stroke would be drawn again each time, a long highlighter stroke costs a lot. The cache
+    /// is only made again when a drawing changes. Not while zoomed: the cache would have to be up to 8 times larger, and the frozen
+    /// picture doesn't redraw anything.
+    /// </summary>
+    private void UpdateInkCache()
+    {
+        if (_zoomed)
+        {
+            _ink.CacheMode = null;
+            return;
+        }
+        // In pixels of the monitor, else the cache is blurred on a monitor with more than 96 DPI
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        if (_ink.CacheMode is BitmapCache cache && Math.Abs(cache.RenderAtScale - scale) < 0.001)
+        {
+            return;
+        }
+        _ink.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = false };
+    }
+
     private void UpdateDrawing(Point point)
     {
         switch (_drawing)
         {
             case Polyline polyline:
-                polyline.Points.Add(point);
+                AddStrokePoint(polyline, point);
                 break;
             case Line line:
                 line.X2 = point.X;
@@ -1657,6 +1850,11 @@ public sealed class GreenBoardWindow : Window
             {
                 EndBreak();
             }
+            else if (HasBackground)
+            {
+                // The desktop again, so you see what is there
+                RemoveBackground();
+            }
             else
             {
                 ActOnRelease(Key.Escape, Close);
@@ -1817,6 +2015,7 @@ public sealed class GreenBoardWindow : Window
         }
         _zoomed = true;
         _zoom = 2;
+        UpdateInkCache();
         FollowZoom(Mouse.GetPosition(_surface));
         UpdateResolutions();
         UpdateToolbar();
@@ -1847,6 +2046,7 @@ public sealed class GreenBoardWindow : Window
         _zoomed = false;
         _zoom = 1;
         _zoomTransform.Matrix = Matrix.Identity;
+        UpdateInkCache();
         UpdateResolutions();
         UpdateSelectionBox();
         UpdateToolbar();
@@ -2120,8 +2320,17 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// A white or black board over the desktop (or the camera), the same key again shows the desktop
+    /// A camera, capture card, whiteboard or blackboard covers the desktop
     /// </summary>
+    private bool HasBackground => _cardSource != null || _cardStarting || _board.Visibility == Visibility.Visible;
+
+    private void RemoveBackground()
+    {
+        StopCard();
+        _board.Visibility = Visibility.Collapsed;
+        UpdateToolbar();
+    }
+
     private void ToggleBoard(Brush brush)
     {
         bool show = _board.Visibility != Visibility.Visible || !ReferenceEquals(_board.Background, brush);
@@ -2171,7 +2380,7 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void Follow(UIElement element, Point point)
     {
-        if (!_snapOn)
+        if (!_snapOn || HasBackground)
         {
             return;
         }
@@ -2287,9 +2496,14 @@ public sealed class GreenBoardWindow : Window
 
     /// <summary>
     /// The part of the application under the point, in the units of the drawings, null when UI Automation knows none (yet)
+    /// or a background covers the applications
     /// </summary>
     private Rect? ElementAt(Point point, int level)
     {
+        if (HasBackground)
+        {
+            return null;
+        }
         var bounds = _snapper.BoundsAt(InkToScreen(point), level);
         return bounds is { } found ? ScreenToInk(found) : null;
     }
@@ -2613,7 +2827,14 @@ public sealed class GreenBoardWindow : Window
             StopCard();
             return;
         }
+        if (device == null && await OpenCardPickerAsync())
+        {
+            // Several devices: the pick starts one
+            return;
+        }
         StopCard();
+        // The clicks of the pointer would go to the applications under the picture
+        SetPointer(false);
         var coreConfiguration = IniConfigRegistry.GetSection<ICoreConfiguration>();
         bool sameDevice = device == null || string.Equals(device, coreConfiguration?.CaptureDevice, StringComparison.OrdinalIgnoreCase);
         device ??= coreConfiguration?.CaptureDevice;
@@ -2621,7 +2842,8 @@ public sealed class GreenBoardWindow : Window
         _cardStarting = true;
         try
         {
-            var source = await CaptureDeviceSource.StartAsync(device, format);
+            // No more pixels than the monitor shows: a 4K picture on a smaller monitor is only work for every frame
+            var source = await CaptureDeviceSource.StartAsync(device, format, largest: new NativeSize(_monitorBounds.Width, _monitorBounds.Height));
             if (!IsLoaded)
             {
                 // GreenBoard was closed while the device started
@@ -2634,6 +2856,10 @@ public sealed class GreenBoardWindow : Window
             _cardBackground.Visibility = Visibility.Visible;
             _board.Visibility = Visibility.Collapsed;
             ShowHint(string.Format(_texts.CaptureCardHint, _cardSource.Device.Name));
+            if (IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.CaptureCardSound != false)
+            {
+                _ = StartCardSoundAsync(source);
+            }
         }
         catch (CaptureDeviceException ex)
         {
@@ -2658,6 +2884,7 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         _cardSource = null;
+        StopCardSound();
         source.Closed -= OnCardClosed;
         _cardImage.CaptureSource = null;
         _cardBackground.Visibility = Visibility.Collapsed;
@@ -2679,21 +2906,98 @@ public sealed class GreenBoardWindow : Window
         }));
     }
 
-    private void OnCardMenuOpening(object sender, ContextMenuEventArgs e) => _ = FillCardMenuAsync();
-
-    private async Task FillCardMenuAsync()
+    /// <summary>
+    /// Play the sound of the device while it is the background, when it has one
+    /// </summary>
+    private async Task StartCardSoundAsync(CaptureDeviceSource source)
     {
-        var menu = _cardButton.ContextMenu;
-        menu.Items.Clear();
-        menu.Items.Add(new MenuItem { Header = _texts.CaptureCardSearching, IsEnabled = false });
-        IReadOnlyList<CaptureDeviceInfo> devices;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        double volume = Math.Max(0, Math.Min(100, configuration?.CaptureCardVolume ?? 100)) / 100.0;
+        CaptureDeviceSound sound;
         try
         {
-            devices = await CaptureDeviceInfo.FindAllAsync();
+            // null: the device has no sound (e.g. a webcam without microphone)
+            sound = await CaptureDeviceSound.StartAsync(source.Device, volume);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Playing the sound of '{source.Device.Name}' failed: {ex.Message}");
+            if (ReferenceEquals(source, _cardSource))
+            {
+                ShowHint(string.Format(_texts.CaptureCardSoundFailed, source.Device.Name));
+            }
+            return;
+        }
+        if (!ReferenceEquals(source, _cardSource) || _cardSound != null)
+        {
+            // The card was switched off (or the sound started twice) meanwhile
+            sound?.Dispose();
+            return;
+        }
+        _cardSound = sound;
+    }
+
+    private void StopCardSound()
+    {
+        _cardSound?.Dispose();
+        _cardSound = null;
+    }
+
+    private void OnCardMenuOpening(object sender, ContextMenuEventArgs e) => _ = FillCardMenuAsync(null);
+
+    /// <summary>
+    /// V or the button with several cameras or capture cards: they are offered to pick one
+    /// </summary>
+    /// <returns>true when the picker is open</returns>
+    private async Task<bool> OpenCardPickerAsync()
+    {
+        var devices = await FindCardsAsync();
+        if (devices.Count < 2 || !IsLoaded)
+        {
+            return false;
+        }
+        await FillCardMenuAsync(devices);
+        var menu = _cardButton.ContextMenu;
+        // Over its button, or in the middle of the monitor when the bar isn't shown
+        bool onButton = _cardButton.IsVisible;
+        menu.PlacementTarget = onButton ? _cardButton : _surface;
+        menu.Placement = onButton ? PlacementMode.Top : PlacementMode.Center;
+        void Reset(object sender, RoutedEventArgs e)
+        {
+            // A right click opens it at the mouse again
+            menu.Closed -= Reset;
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            menu.ClearValue(ContextMenu.PlacementProperty);
+        }
+        menu.Closed += Reset;
+        menu.IsOpen = true;
+        return true;
+    }
+
+    private static async Task<IReadOnlyList<CaptureDeviceInfo>> FindCardsAsync()
+    {
+        try
+        {
+            return await CaptureDeviceInfo.FindAllAsync();
         }
         catch (Exception)
         {
-            devices = Array.Empty<CaptureDeviceInfo>();
+            return Array.Empty<CaptureDeviceInfo>();
+        }
+    }
+
+    /// <summary>
+    /// The devices to pick from, then the sound: on or off, and its volume
+    /// </summary>
+    /// <param name="devices">The devices, null to look for them</param>
+    private async Task FillCardMenuAsync(IReadOnlyList<CaptureDeviceInfo> devices)
+    {
+        var menu = _cardButton.ContextMenu;
+        if (devices == null)
+        {
+            menu.Items.Clear();
+            menu.Items.Add(new MenuItem { Header = _texts.CaptureCardSearching, IsEnabled = false });
+            devices = await FindCardsAsync();
         }
         menu.Items.Clear();
         if (devices.Count == 0)
@@ -2701,13 +3005,62 @@ public sealed class GreenBoardWindow : Window
             menu.Items.Add(new MenuItem { Header = _texts.CaptureCardNone, IsEnabled = false });
             return;
         }
+        // The one shown, else the one used last
+        string current = _cardSource?.Device.Id ?? IniConfigRegistry.GetSection<ICoreConfiguration>()?.CaptureDevice;
         foreach (var info in devices)
         {
-            var item = new MenuItem { Header = info.Name, IsChecked = _cardSource?.Device.Id == info.Id };
+            var item = new MenuItem { Header = info.Name, IsChecked = string.Equals(current, info.Id, StringComparison.OrdinalIgnoreCase) };
             string id = info.Id;
             item.Click += (_, _) => _ = ToggleCardAsync(id);
             menu.Items.Add(item);
         }
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        var soundItem = new MenuItem { Header = _texts.CaptureCardSound, IsCheckable = true, IsChecked = configuration?.CaptureCardSound != false, StaysOpenOnClick = true };
+        soundItem.Click += (_, _) =>
+        {
+            if (configuration != null)
+            {
+                configuration.CaptureCardSound = soundItem.IsChecked;
+            }
+            if (!soundItem.IsChecked)
+            {
+                StopCardSound();
+            }
+            else if (_cardSource != null && _cardSound == null)
+            {
+                _ = StartCardSoundAsync(_cardSource);
+            }
+        };
+        menu.Items.Add(soundItem);
+        var volume = new Slider
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Width = 140,
+            SmallChange = 5,
+            LargeChange = 10,
+            IsMoveToPointEnabled = true,
+            Value = Math.Max(0, Math.Min(100, configuration?.CaptureCardVolume ?? 100)),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(volume, _texts.CaptureCardVolume);
+        volume.ValueChanged += (_, e) =>
+        {
+            int value = (int)Math.Round(e.NewValue);
+            if (configuration != null)
+            {
+                configuration.CaptureCardVolume = value;
+            }
+            if (_cardSound != null)
+            {
+                _cardSound.Volume = value / 100.0;
+            }
+        };
+        var volumeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        volumeRow.Children.Add(new TextBlock { Text = _texts.CaptureCardVolume, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+        volumeRow.Children.Add(volume);
+        menu.Items.Add(new MenuItem { Header = volumeRow, StaysOpenOnClick = true });
     }
 
     /// <summary>

@@ -53,7 +53,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | Delete | remove the selection, without one clear all |
 | W, K | whiteboard, blackboard (ZoomIt); the same key again shows the desktop |
 | C or Ctrl+H | hide the mouse cursor while drawing (Ctrl+H in PowerPoint), a dot in the colour and thickness shows where you draw |
-| Space or Ctrl+A | pointer (Ctrl+A shows the pointer in PowerPoint) |
+| Space or Ctrl+A | pointer (Ctrl+A shows the pointer in PowerPoint); not while a camera, capture card, whiteboard or blackboard covers the desktop |
 | V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
 | Ctrl+L | laser pointer (PowerPoint): a red dot instead of the mouse cursor, also in the pointer mode |
 | F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
@@ -70,7 +70,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | M | GreenBoard to the next monitor (the bar goes along when it was on the same monitor) |
 | Shift+M | the bar to the next monitor, e.g. your own screen |
 | F1 | the keys, in the same panel as the capture window |
-| Esc | end the selection, without one close GreenBoard (the drawings are gone) (ZoomIt) |
+| Esc | end the selection; else the desktop again when a camera, capture card, whiteboard or blackboard covers it; else close GreenBoard (the drawings are gone) (ZoomIt) |
 
 Every key also has a button on the bar, and its tooltip names the key. To write text, click where it goes, type, and press Enter
 or Esc to finish (Shift+Enter starts a new line).
@@ -147,12 +147,21 @@ share. To keep something hidden, don't scroll, or use the frozen monitor (L).
 
 Applications which don't tell Windows about their parts (some games, remote desktops, pictures of a screen) only have the
 window to snap to. On the frozen monitor the parts are those of the live applications, so they fit as long as nothing moved.
+While the whiteboard, blackboard, camera or capture card covers the monitor, nothing snaps: the applications underneath
+aren't visible.
 
 ## Whiteboard, blackboard, camera
 
 - **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
 - **V (▣ button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
-  and format you used last for a capture from a camera or capture card. Right-click the button to pick another device.
+  and format you used last for a capture from a camera or capture card, when that format fits the monitor; otherwise with the
+  best format which fits (a 4K picture on a 1080p monitor is only work). With more than one device, V and the button let you
+  pick one; right-click the button to pick another device later.
+- **Sound:** the sound of the device (e.g. the HDMI audio of a capture card) plays on your speakers while it is the background.
+  Right-click the ▣ button to switch it off or change its volume; GreenBoard remembers both. Windows has to allow desktop apps
+  to use the microphone (Settings > Privacy & security > Microphone), because the sound arrives as an audio input.
+- While a camera, capture card, whiteboard or blackboard covers the desktop there is no pointer (Space, Ctrl+A): your clicks
+  would go to applications you can't see. Esc shows the desktop again.
 
 ## Emoji, stamps and QR codes
 

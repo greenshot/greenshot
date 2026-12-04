@@ -50,6 +50,10 @@ namespace Greenshot.Base.Wpf
         private IntPtr _surface;
         private int _surfaceVersion = -1;
         private int _presentPending;
+        // A frame waits at most this long (ms) for the input to pause, about two frames at 30 fps
+        private const long MaxWait = 66;
+        private long _pendingSince;
+        private int _forcedPending;
         private bool _disposed;
 
         public LiveCaptureImage()
@@ -86,19 +90,34 @@ namespace Greenshot.Base.Wpf
         }
 
         /// <summary>
-        /// A frame arrived on a thread of the pool: show it on the UI thread, at most one waits (frames between are skipped)
+        /// A frame arrived on a thread of the pool: show it on the UI thread, at most one waits (frames between are skipped).
+        /// With the priority of input the mouse and pen messages which are waiting go first: drawing on a live picture stays smooth.
+        /// But a pen sends its input without a pause, then the frame would wait as long as it draws: after <see cref="MaxWait"/>
+        /// a frame goes ahead of the input.
         /// </summary>
         private void OnFrameArrived(object sender, EventArgs e)
         {
+            long now = Environment.TickCount;
             if (Interlocked.Exchange(ref _presentPending, 1) == 1)
             {
+                if (now - Interlocked.Read(ref _pendingSince) > MaxWait && Interlocked.Exchange(ref _forcedPending, 1) == 0)
+                {
+                    _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(PresentPending));
+                }
                 return;
             }
-            _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
-            {
-                Interlocked.Exchange(ref _presentPending, 0);
-                Present();
-            }));
+            Interlocked.Exchange(ref _pendingSince, now);
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(PresentPending));
+        }
+
+        /// <summary>
+        /// The waiting frame, from either request: the other one finds nothing new and shows the same texture again
+        /// </summary>
+        private void PresentPending()
+        {
+            Interlocked.Exchange(ref _forcedPending, 0);
+            Interlocked.Exchange(ref _presentPending, 0);
+            Present();
         }
 
         private void Present()
