@@ -123,6 +123,8 @@ public sealed class GreenBoardWindow : Window
     private bool _freezing;
     // The live zoom (ZoomIt's LiveZoom): the magnifier below GreenBoard shows the running monitor enlarged, null without
     private LiveMagnifier _magnifier;
+    private bool _magnifierStarting;
+    private Task _magnifierStopping = Task.CompletedTask;
     private Point? _followedAt;
     // ZoomIt's zoom (setting ZoomFollowsUntilClick): the view stands still from the click which starts drawing until a right click
     private bool _zoomHeld;
@@ -940,7 +942,6 @@ public sealed class GreenBoardWindow : Window
             {
                 ZoomElsewhere(cursor);
             }
-            _magnifier?.Refresh();
             return;
         }
         var position = PointFromScreen(new Point(cursor.X, cursor.Y));
@@ -955,13 +956,10 @@ public sealed class GreenBoardWindow : Window
         if (_magnifier != null)
         {
             // The live zoom follows the mouse also over the applications (pointer mode), not while a stroke is drawn
+            // It paints on its own thread, one picture per frame of the screen
             if (!_zoomHeld && position != _followedAt && Mouse.LeftButton != MouseButtonState.Pressed)
             {
                 FollowZoom(position);
-            }
-            else
-            {
-                _magnifier.Refresh();
             }
         }
         if (_laserOn)
@@ -2480,6 +2478,10 @@ public sealed class GreenBoardWindow : Window
         bool fromLiveZoom = StopMagnifier();
         try
         {
+            if (fromLiveZoom)
+            {
+                await _magnifierStopping;
+            }
             using var background = await CaptureBackgroundAsync();
             if (background == null || !IsLoaded)
             {
@@ -2634,7 +2636,26 @@ public sealed class GreenBoardWindow : Window
         }
         var own = new WindowInteropHelper(this).Handle;
         var bar = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
-        _magnifier = LiveMagnifier.Start(_monitorBounds, own, own, bar);
+        if (_magnifierStarting)
+        {
+            return;
+        }
+        _magnifierStarting = true;
+        try
+        {
+            _magnifier = await LiveMagnifier.StartAsync(_monitorBounds, own, own, bar);
+        }
+        finally
+        {
+            _magnifierStarting = false;
+        }
+        if (_magnifier != null && (_zoomed || !IsLoaded))
+        {
+            // Meanwhile zoomed otherwise or closed
+            _magnifier.Dispose();
+            _magnifier = null;
+            return;
+        }
         if (_magnifier == null)
         {
             // Without the Windows magnifier the frozen zoom
@@ -2792,7 +2813,7 @@ public sealed class GreenBoardWindow : Window
         {
             return false;
         }
-        _magnifier.Dispose();
+        _magnifierStopping = _magnifier.StopAsync();
         _magnifier = null;
         _followedAt = null;
         if (_zoomingElsewhere)
