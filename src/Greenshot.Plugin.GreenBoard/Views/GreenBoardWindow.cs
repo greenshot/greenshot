@@ -4427,7 +4427,6 @@ public sealed class GreenBoardWindow : Window
         var content = new StackPanel { Children = { _hint, _help } };
         _presenterWindow = new Window
         {
-            Owner = this,
             Title = _texts.Title,
             WindowStyle = WindowStyle.None,
             ResizeMode = ResizeMode.NoResize,
@@ -4454,7 +4453,12 @@ public sealed class GreenBoardWindow : Window
         // Its size changes with the text: it stays in the middle
         _presenterWindow.SizeChanged += (_, _) => PlacePresenterWindow();
         _presenterWindow.Closed += (_, _) => _presenterSeeThrough?.Dispose();
-        Loaded += (_, _) => _presenterWindow.Show();
+        Loaded += (_, _) =>
+        {
+            // A window can only own others once it has been shown
+            _presenterWindow.Owner = this;
+            _presenterWindow.Show();
+        };
     }
 
     /// <summary>
