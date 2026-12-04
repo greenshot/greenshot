@@ -34,11 +34,16 @@ namespace Greenshot.Capturing.Tools
     public class RegionCaptureTool : CaptureTool
     {
         /// <summary>
-        /// Smaller selections are taken as a click
+        /// The cursor has to move further than this from the start, in either direction, before the selection counts as a drag and not as a click
         /// </summary>
-        private const int MinimumSize = 3;
+        private const int DragDistance = 3;
 
         private NativePoint _start;
+
+        /// <summary>
+        /// True once the cursor moved further than <see cref="DragDistance"/> from the start, after that any size counts, also 1 pixel
+        /// </summary>
+        private bool _dragged;
 
         public override CaptureMode Mode => CaptureMode.Region;
 
@@ -108,9 +113,11 @@ namespace Greenshot.Capturing.Tools
             {
                 var cursor = Host.CursorPosition;
                 Selection = new NativeRect(cursor.X, cursor.Y, _start.X - cursor.X, _start.Y - cursor.Y).Normalize();
-                Host.ShowSelection(Selection);
-                // The selection includes the pixel under the cursor
-                Host.ShowLabels(Selection, new NativeSize(Selection.Width + 1, Selection.Height + 1));
+                _dragged |= Selection.Width > DragDistance || Selection.Height > DragDistance;
+                // Shown as captured: including the pixel under the cursor, so a 1 pixel wide selection is visible too
+                var captured = CapturedArea;
+                Host.ShowSelection(captured);
+                Host.ShowLabels(captured, captured.Size);
             }
             else if (Host.IsSelectionVisible && !Host.IsSelectionAnimating)
             {
@@ -123,6 +130,7 @@ namespace Greenshot.Capturing.Tools
         private void StartSelection()
         {
             _start = Host.CursorPosition;
+            _dragged = false;
             IsSelecting = true;
             OnMouseMove();
         }
@@ -130,16 +138,20 @@ namespace Greenshot.Capturing.Tools
         private void EndSelection()
         {
             IsSelecting = false;
-            if (Selection.Width > MinimumSize && Selection.Height > MinimumSize)
+            if (_dragged)
             {
-                // The selection includes the pixel under the cursor
-                AcceptSelection(new NativeRect(Selection.Left, Selection.Top, Selection.Width + 1, Selection.Height + 1));
+                AcceptSelection(CapturedArea);
             }
             else if (!OnClick())
             {
                 OnMouseMove();
             }
         }
+
+        /// <summary>
+        /// The selection including the pixel under the cursor
+        /// </summary>
+        private NativeRect CapturedArea => new NativeRect(Selection.Left, Selection.Top, Selection.Width + 1, Selection.Height + 1);
 
         /// <summary>
         /// The mouse was released without selecting a region
