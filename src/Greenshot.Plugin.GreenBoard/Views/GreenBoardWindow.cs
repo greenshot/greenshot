@@ -4587,12 +4587,11 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(_grip);
         for (int i = 0; i < _barGroups.Count; i++)
         {
-            var group = new StackPanel { Orientation = column ? Orientation.Vertical : Orientation.Horizontal };
-            if (block)
-            {
-                group.Margin = new Thickness(0, 1, 8, 1);
-            }
-            else
+            // In a block a group wraps too: with the names under the buttons the drawing tools are wider than the block
+            Panel group = block
+                ? new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 8, 1) }
+                : new StackPanel { Orientation = column ? Orientation.Vertical : Orientation.Horizontal };
+            if (!block)
             {
                 group.Children.Add(column
                     ? new Border { Height = 1, Width = 26, Margin = new Thickness(5, 4, 5, 4), Background = Brushes.Gray }
@@ -4627,6 +4626,14 @@ public sealed class GreenBoardWindow : Window
             _ => width
         };
         panel.MaxHeight = _barLayout == GreenBoardBarLayout.Column ? height : double.PositiveInfinity;
+        if (_barLayout == GreenBoardBarLayout.Block)
+        {
+            foreach (var group in panel.Children.OfType<WrapPanel>())
+            {
+                // The margin of the group stays inside the block
+                group.MaxWidth = panel.MaxWidth - 8;
+            }
+        }
     }
 
     private static void Detach(UIElement element)
