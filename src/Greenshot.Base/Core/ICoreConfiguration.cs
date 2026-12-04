@@ -354,6 +354,10 @@ namespace Greenshot.Base.Core
         [PolicyCategory(PolicyCategories.Common)]
         List<string> AllowedDestinations { get; set; }
 
+        [Description("The order of the destinations in the menus, the picker and the settings, by designation. Empty: the order the destinations ask for. Destinations which aren't listed are put in at their own position.")]
+        [NotAdministrable]
+        List<string> DestinationOrder { get; set; }
+
         [Description("SHA-256 of plugins which aren't signed like Greenshot.exe, allowed to load. The user adds them by answering the question, an administrator can list them in greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]
         List<string> PluginApprovedHashes { get; set; }

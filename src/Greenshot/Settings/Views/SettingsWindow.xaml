@@ -702,7 +702,8 @@
                                               AutomationProperties.Name="{wpf:Text Settings.DestinationSendTo}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <WrapPanel/>
+                                            <!-- Down the columns first, the order of the destinations reads 1, 2, 3 in the first column -->
+                                            <wpf:ColumnFirstPanel/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemContainerStyle>
@@ -750,14 +751,24 @@
 
                         <GroupBox Header="{wpf:Text Settings.DestinationOffered}">
                             <StackPanel>
-                                <TextBlock Text="{wpf:Text Settings.DestinationOfferedHint}" TextWrapping="Wrap" Margin="5,0,5,8"
+                                <TextBlock Text="{wpf:Text Settings.DestinationOfferedHint}" TextWrapping="Wrap" Margin="5,0,5,2"
                                            Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"/>
-                                <!-- One tile per destination: ticked it is offered; a lock when the administrator decides, "Not loaded" for a plugin which isn't loaded -->
-                                <ItemsControl ItemsSource="{Binding Destinations}" Margin="5,0,0,0" Focusable="False"
-                                              AutomationProperties.Name="{wpf:Text Settings.DestinationOffered}">
+                                <TextBlock Text="{wpf:Text Settings.DestinationOrderHint}" TextWrapping="Wrap" Margin="5,0,5,8"
+                                           Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"/>
+                                <!-- One tile per destination: ticked it is offered; a lock when the administrator decides, "Not loaded" for a plugin which isn't loaded.
+                                     The order of the tiles is the order of the menus, the picker and the destination window (DestinationOrder): drag a tile, or Alt+arrow keys -->
+                                <ItemsControl x:Name="OfferedDestinationsList" ItemsSource="{Binding Destinations}" Margin="5,0,0,0" Focusable="False"
+                                              AutomationProperties.Name="{wpf:Text Settings.DestinationOffered}"
+                                              AutomationProperties.HelpText="{wpf:Text Settings.DestinationOrderHint}"
+                                              AllowDrop="True"
+                                              PreviewKeyDown="OfferedDestinations_PreviewKeyDown"
+                                              PreviewMouseLeftButtonDown="OfferedDestinations_PreviewMouseLeftButtonDown"
+                                              PreviewMouseMove="OfferedDestinations_PreviewMouseMove"
+                                              DragOver="OfferedDestinations_DragOver"
+                                              Drop="OfferedDestinations_Drop">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <WrapPanel/>
+                                            <wpf:ColumnFirstPanel/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
@@ -767,17 +778,33 @@
                                                     Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
-                                                    <CheckBox IsChecked="{Binding IsAllowed, Mode=TwoWay}" IsEnabled="{Binding CanChangeAllowed}"
+                                                    <!-- The place in the order, not for a destination which isn't registered -->
+                                                    <TextBlock Grid.Column="0" Text="{Binding Position, StringFormat={}{0}.}" MinWidth="20" Margin="0,0,4,0"
+                                                               TextAlignment="Right" VerticalAlignment="Center"
+                                                               Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Position}" Value="0">
+                                                                        <Setter Property="Visibility" Value="Hidden"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <CheckBox Grid.Column="1" IsChecked="{Binding IsAllowed, Mode=TwoWay}" IsEnabled="{Binding CanChangeAllowed}"
                                                               ToolTip="{Binding Description}" ToolTipService.ShowOnDisabled="True"
                                                               AutomationProperties.Name="{Binding Description, TargetNullValue=''}"
                                                               AutomationProperties.HelpText="{wpf:Text Settings.DestinationOffered}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Image Source="{Binding IconSource}" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                             <StackPanel VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" MaxWidth="160"/>
+                                                                <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" MaxWidth="125"/>
                                                                 <TextBlock Text="{wpf:Text Settings.DestinationNotLoaded}" FontSize="{wpf:FontSize 11}"
                                                                            Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}">
                                                                     <TextBlock.Style>
@@ -795,7 +822,7 @@
                                                         </StackPanel>
                                                     </CheckBox>
                                                     <!-- The administrator decides, see greenshot-fixed.ini -->
-                                                    <TextBlock Grid.Column="1" Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                    <TextBlock Grid.Column="2" Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" Margin="6,0,0,0"
                                                                ToolTip="{wpf:Text Settings.SetByAdministrator}"
                                                                AutomationProperties.Name="{wpf:Text Settings.SetByAdministrator}"
                                                                Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}">
@@ -810,6 +837,26 @@
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
+                                                    <!-- One place up / down; not a tab stop, the keyboard uses Alt and the arrow keys on the tile -->
+                                                    <StackPanel Grid.Column="3" Margin="4,0,0,0" VerticalAlignment="Center">
+                                                        <StackPanel.Style>
+                                                            <Style TargetType="StackPanel">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Position}" Value="0">
+                                                                        <Setter Property="Visibility" Value="Hidden"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </StackPanel.Style>
+                                                        <Button Content="&#xE70E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{wpf:FontSize 8}"
+                                                                Style="{StaticResource SecondaryTextButtonStyle}" Margin="0" Padding="3,1" Focusable="False"
+                                                                IsEnabled="{Binding CanMoveUp}" Click="DestinationTileMoveUp_Click"
+                                                                ToolTip="{wpf:Text Settings.DestinationMoveUp}" AutomationProperties.Name="{wpf:Text Settings.DestinationMoveUp}"/>
+                                                        <Button Content="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{wpf:FontSize 8}"
+                                                                Style="{StaticResource SecondaryTextButtonStyle}" Margin="0" Padding="3,1" Focusable="False"
+                                                                IsEnabled="{Binding CanMoveDown}" Click="DestinationTileMoveDown_Click"
+                                                                ToolTip="{wpf:Text Settings.DestinationMoveDown}" AutomationProperties.Name="{wpf:Text Settings.DestinationMoveDown}"/>
+                                                    </StackPanel>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -818,6 +865,8 @@
                                 <!-- Which destinations can be used, greenshot-fixed.ini makes it a restriction -->
                                 <DockPanel Margin="5,0,5,5" LastChildFill="False">
                                     <Button DockPanel.Dock="Right" Content="{wpf:Text Settings.BlockDestinations}" Style="{StaticResource SecondaryButtonStyle}" Click="AdministratorSettings_Click"/>
+                                    <Button DockPanel.Dock="Right" Content="{wpf:Text Settings.DestinationOrderReset}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                                            IsEnabled="{Binding CanResetDestinationOrder}" Click="DestinationOrderReset_Click"/>
                                     <TextBlock DockPanel.Dock="Left" Text="{wpf:Text Settings.SetByAdministrator}" VerticalAlignment="Center" TextWrapping="Wrap"
                                                Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"
                                                Visibility="{Binding AreDestinationExclusionsFixed, Converter={StaticResource BooleanToVisibilityConverter}}"/>
