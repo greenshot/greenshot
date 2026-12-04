@@ -4494,10 +4494,16 @@ public sealed class GreenBoardWindow : Window
         }
         var cursor = User32Api.GetCursorLocation();
         var monitor = DisplayInfo.AllDisplayInfos.FirstOrDefault(display => display.Bounds.Contains(cursor))?.Bounds ?? _monitorBounds;
-        var size = InteropWindowFactory.CreateFor(handle).GetInfo().Bounds;
-        int x = monitor.X + (monitor.Width - size.Width) / 2;
-        int y = _help.Visibility == Visibility.Visible ? monitor.Y + (monitor.Height - size.Height) / 2 : monitor.Y + monitor.Height / 25;
-        if (size.X != x || size.Y != y)
+        // The size it gets with the new text: when the size changes, the window itself is resized only after this
+        _presenterWindow.UpdateLayout();
+        var dpi = VisualTreeHelper.GetDpi(_presenterWindow);
+        var content = (FrameworkElement)_presenterWindow.Content;
+        int width = (int)Math.Ceiling(content.ActualWidth * dpi.DpiScaleX);
+        int height = (int)Math.Ceiling(content.ActualHeight * dpi.DpiScaleY);
+        var bounds = InteropWindowFactory.CreateFor(handle).GetInfo().Bounds;
+        int x = monitor.X + (monitor.Width - width) / 2;
+        int y = _help.Visibility == Visibility.Visible ? monitor.Y + (monitor.Height - height) / 2 : monitor.Y + monitor.Height / 25;
+        if (bounds.X != x || bounds.Y != y)
         {
             User32Api.SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, WindowPos.SWP_NOSIZE | WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
         }
