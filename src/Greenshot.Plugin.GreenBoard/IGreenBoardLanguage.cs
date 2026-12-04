@@ -747,5 +747,175 @@ namespace Greenshot.Plugin.GreenBoard
         /// Key help: redact box
         /// </summary>
         string KeyRedact { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Pointer
+        /// </summary>
+        string LabelPointer { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Select
+        /// </summary>
+        string LabelSelect { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Pen
+        /// </summary>
+        string LabelPen { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Highlighter
+        /// </summary>
+        string LabelHighlighter { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Line
+        /// </summary>
+        string LabelLine { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Arrow
+        /// </summary>
+        string LabelArrow { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Rectangle
+        /// </summary>
+        string LabelRectangle { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Ellipse
+        /// </summary>
+        string LabelEllipse { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Text
+        /// </summary>
+        string LabelText { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Step
+        /// </summary>
+        string LabelStep { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Blur
+        /// </summary>
+        string LabelBlur { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Redact
+        /// </summary>
+        string LabelRedact { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Emoji
+        /// </summary>
+        string LabelEmoji { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Stamp
+        /// </summary>
+        string LabelStamp { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Colour
+        /// </summary>
+        string LabelColor { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Snap
+        /// </summary>
+        string LabelSnap { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Cursor
+        /// </summary>
+        string LabelCursor { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Undo
+        /// </summary>
+        string LabelUndo { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Clear
+        /// </summary>
+        string LabelClear { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Laser
+        /// </summary>
+        string LabelLaser { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Spotlight
+        /// </summary>
+        string LabelSpotlight { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Zoom
+        /// </summary>
+        string LabelZoom { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Freeze
+        /// </summary>
+        string LabelFreeze { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Clock
+        /// </summary>
+        string LabelClock { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Whiteboard
+        /// </summary>
+        string LabelWhiteboard { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Blackboard
+        /// </summary>
+        string LabelBlackboard { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Camera
+        /// </summary>
+        string LabelCamera { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Share
+        /// </summary>
+        string LabelShare { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Monitor
+        /// </summary>
+        string LabelMonitor { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Keys
+        /// </summary>
+        string LabelKeys { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Close
+        /// </summary>
+        string LabelClose { get; }
+
+        /// <summary>
+        /// The bar: the mouse and the keys go to GreenBoard
+        /// </summary>
+        string InputGreenBoard { get; }
+
+        /// <summary>
+        /// The bar: the mouse and the keys go to the applications below (pointer)
+        /// </summary>
+        string InputApplications { get; }
+
+        /// <summary>
+        /// Right click menu of the bar: a name under each button
+        /// </summary>
+        string BarNames { get; }
     }
 }

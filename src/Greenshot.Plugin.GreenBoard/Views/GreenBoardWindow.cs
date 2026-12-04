@@ -165,11 +165,19 @@ public sealed class GreenBoardWindow : Window
     private readonly DispatcherTimer _hintTimer;
     private readonly Dictionary<Tool, Button> _toolButtons = new Dictionary<Tool, Button>();
     private readonly List<Button> _colorButtons = new List<Button>();
+    // The buttons with a symbol, and their short names for the bar with names
+    private readonly List<(Button Button, string Symbol, string Label)> _labelled = new List<(Button, string, string)>();
+    private bool _barNames = IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.BarNames ?? true;
+    private Button _pointerButton;
+    // Where the mouse and the keys go: GreenBoard (green) or the applications below (amber)
+    private Border _inputIndicator;
+    private TextBlock _inputText;
     private readonly List<UIElement> _drawn = new List<UIElement>();
     private readonly Rectangle _selectionBox;
     private readonly Ellipse _tip;
     private Button _cursorButton;
     private Button _cardButton;
+    private Button _monitorButton;
 
     // The emoji tool: the emoji which a click places, picked in the emoji picker of the editor (colour emoji with Twemoji)
     private const int EmojiRenderSize = 256;
@@ -485,7 +493,32 @@ public sealed class GreenBoardWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
         User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
+        HwndSource.FromHwnd(handle)?.AddHook(OnDisplayChange);
         PlaceWindow();
+    }
+
+    /// <summary>
+    /// A monitor was connected or removed (WM_DISPLAYCHANGE)
+    /// </summary>
+    private IntPtr OnDisplayChange(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == 0x007E)
+        {
+            _ = Dispatcher.BeginInvoke(new Action(UpdateMonitorButton));
+        }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// The button for the next monitor only shows when there is one
+    /// </summary>
+    private void UpdateMonitorButton()
+    {
+        if (_monitorButton != null)
+        {
+            // Read now, not from the cached display list which may not have heard of the change yet
+            _monitorButton.Visibility = User32Api.GetSystemMetrics(SystemMetric.SM_CMONITORS) > 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -777,6 +810,7 @@ public sealed class GreenBoardWindow : Window
         UpdateCursor();
         _seeThrough.TakesNoFocus = pointer;
         _seeThrough.IsClickThrough = pointer;
+        UpdateToolbar();
         UpdateBarVisibility();
         _help.Visibility = Visibility.Collapsed;
         UpdateFollowing();
@@ -3403,48 +3437,54 @@ public sealed class GreenBoardWindow : Window
             _barGroups.Add(group);
         }
         void AddButton(UIElement element) => group.Add(element);
-        void AddTool(Tool tool, string symbol, string name)
+        void AddTool(Tool tool, string symbol, string name, string label)
         {
-            var button = ToolbarButton(symbol, name, () => SelectTool(tool));
+            var button = ToolbarButton(symbol, name, label, () => SelectTool(tool));
             _toolButtons[tool] = button;
             AddButton(button);
         }
 
-        // Mode: the applications below or GreenBoard, and moving what is drawn
+        // Mode: who gets the mouse and the keys (GreenBoard or the applications below), and moving what is drawn
+        _inputText = new TextBlock { Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxWidth = 84, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _inputIndicator = new Border { Child = _inputText, CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(2, 4, 3, 4), MinHeight = 28, VerticalAlignment = VerticalAlignment.Center };
+        // Screen readers announce the change
+        AutomationProperties.SetLiveSetting(_inputText, AutomationLiveSetting.Polite);
         Group();
-        AddButton(ToolbarButton("⮞", _texts.Pointer, () => SetPointer(!_pointer), drawsFirst: false));
-        AddTool(Tool.Select, "✥", _texts.Select);
+        AddButton(_inputIndicator);
+        _pointerButton = ToolbarButton(BarIcon.TouchPointer, _texts.Pointer, _texts.LabelPointer, () => SetPointer(!_pointer), drawsFirst: false);
+        AddButton(_pointerButton);
+        AddTool(Tool.Select, "✥", _texts.Select, _texts.LabelSelect);
 
         // Draw
         Group();
-        AddTool(Tool.Pen, "✎", _texts.Pen);
-        AddTool(Tool.Highlighter, "▒", _texts.Highlighter);
-        AddTool(Tool.Line, "╱", _texts.Line);
-        AddTool(Tool.Arrow, "➔", _texts.Arrow);
-        AddTool(Tool.Rectangle, "▭", _texts.Rectangle);
-        AddTool(Tool.Ellipse, "◯", _texts.Ellipse);
-        AddTool(Tool.Text, "T", _texts.Text);
-        AddTool(Tool.Step, "①", _texts.Step);
+        AddTool(Tool.Pen, BarIcon.InkingTool, _texts.Pen, _texts.LabelPen);
+        AddTool(Tool.Highlighter, BarIcon.Highlight, _texts.Highlighter, _texts.LabelHighlighter);
+        AddTool(Tool.Line, "╱", _texts.Line, _texts.LabelLine);
+        AddTool(Tool.Arrow, "➔", _texts.Arrow, _texts.LabelArrow);
+        AddTool(Tool.Rectangle, "▭", _texts.Rectangle, _texts.LabelRectangle);
+        AddTool(Tool.Ellipse, "◯", _texts.Ellipse, _texts.LabelEllipse);
+        AddTool(Tool.Text, BarIcon.Font, _texts.Text, _texts.LabelText);
+        AddTool(Tool.Step, "①", _texts.Step, _texts.LabelStep);
 
         // Cover
         Group();
-        AddTool(Tool.Blur, "░", _texts.Blur);
-        AddTool(Tool.Redact, "■", _texts.Redact);
+        AddTool(Tool.Blur, "░", _texts.Blur, _texts.LabelBlur);
+        AddTool(Tool.Redact, "■", _texts.Redact, _texts.LabelRedact);
 
         // Insert: emoji, stamps and what the plugins offer (e.g. a QR code)
         Group();
-        _emojiButton = ToolbarButton("☺", _texts.Emoji, OpenEmojiPicker);
+        _emojiButton = ToolbarButton(BarIcon.Emoji2, _texts.Emoji, _texts.LabelEmoji, OpenEmojiPicker);
         _toolButtons[Tool.Emoji] = _emojiButton;
         AddButton(_emojiButton);
         if (_stamps != null)
         {
-            _stampButton = ToolbarButton("❖", _texts.Stamp, OpenStampPicker);
+            _stampButton = ToolbarButton("❖", _texts.Stamp, _texts.LabelStamp, OpenStampPicker);
             _toolButtons[Tool.Stamp] = _stampButton;
             AddButton(_stampButton);
         }
         foreach (var provider in _insertProviders)
         {
-            AddButton(ToolbarButton(provider.Symbol, provider.Name, () => _ = InsertAsync(provider)));
+            AddButton(ToolbarButton(provider.Symbol, provider.Name, provider.Name, () => _ = InsertAsync(provider)));
         }
 
         // Colours
@@ -3452,50 +3492,48 @@ public sealed class GreenBoardWindow : Window
         for (int i = 0; i < Palette.Length; i++)
         {
             int index = i;
-            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name(_texts), Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), () => SelectColor(index));
+            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name(_texts), Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), null, () => SelectColor(index));
             swatch.Width = 28;
             swatch.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
             _colorButtons.Add(swatch);
             AddButton(swatch);
         }
-        _customColorButton = ToolbarButton(string.Empty, _texts.CustomColor, () => SelectColor(Palette.Length));
+        _customColorButton = ToolbarButton(string.Empty, _texts.CustomColor, null, () => SelectColor(Palette.Length));
         _customColorButton.Width = 28;
         _colorButtons.Add(_customColorButton);
         AddButton(_customColorButton);
         UpdateCustomColorButton();
-        var pick = ToolbarButton("+", _texts.PickColor, PickCustomColor);
-        pick.Width = 28;
-        AddButton(pick);
+        AddButton(ToolbarButton(BarIcon.Color, _texts.PickColor, _texts.LabelColor, PickCustomColor));
 
         // Options and corrections
         Group();
-        _snapButton = ToolbarButton("⊹", _texts.Snapping, ToggleSnapping, drawsFirst: false);
+        _snapButton = ToolbarButton("⊹", _texts.Snapping, _texts.LabelSnap, ToggleSnapping, drawsFirst: false);
         AddButton(_snapButton);
-        _cursorButton = ToolbarButton("⌖", _texts.HideCursor, ToggleCursor);
+        _cursorButton = ToolbarButton("⌖", _texts.HideCursor, _texts.LabelCursor, ToggleCursor);
         AddButton(_cursorButton);
-        AddButton(ToolbarButton("↶", _texts.Undo, Undo));
-        AddButton(ToolbarButton("⌧", _texts.Clear, ClearAll));
+        AddButton(ToolbarButton(BarIcon.Undo, _texts.Undo, _texts.LabelUndo, Undo));
+        AddButton(ToolbarButton(BarIcon.ClearAllInk, _texts.Clear, _texts.LabelClear, ClearAll));
 
         // Present
         Group();
-        _laserButton = ToolbarButton("●", _texts.Laser, ToggleLaser, drawsFirst: false);
+        _laserButton = ToolbarButton("●", _texts.Laser, _texts.LabelLaser, ToggleLaser, drawsFirst: false);
         AddButton(_laserButton);
-        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, ToggleSpotlight, drawsFirst: false);
+        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, _texts.LabelSpotlight, ToggleSpotlight, drawsFirst: false);
         AddButton(_spotlightButton);
-        _zoomButton = ToolbarButton("⊕", _texts.Zoom, () => _ = ToggleZoomAsync());
+        _zoomButton = ToolbarButton(BarIcon.ZoomIn, _texts.Zoom, _texts.LabelZoom, () => _ = ToggleZoomAsync());
         AddButton(_zoomButton);
-        _freezeButton = ToolbarButton("❄", _texts.Freeze, () => _ = ToggleFreezeAsync());
+        _freezeButton = ToolbarButton(BarIcon.Pause, _texts.Freeze, _texts.LabelFreeze, () => _ = ToggleFreezeAsync());
         AddButton(_freezeButton);
-        _clockButton = ToolbarButton("◷", _texts.Clock, OpenClockSettings);
+        _clockButton = ToolbarButton(BarIcon.Stopwatch, _texts.Clock, _texts.LabelClock, OpenClockSettings);
         AddButton(_clockButton);
 
         // Background
         Group();
-        _whiteButton = ToolbarButton("◻", _texts.Whiteboard, () => ToggleBoard(Brushes.White));
+        _whiteButton = ToolbarButton("◻", _texts.Whiteboard, _texts.LabelWhiteboard, () => ToggleBoard(Brushes.White));
         AddButton(_whiteButton);
-        _blackButton = ToolbarButton("◼", _texts.Blackboard, () => ToggleBoard(Brushes.Black));
+        _blackButton = ToolbarButton("◼", _texts.Blackboard, _texts.LabelBlackboard, () => ToggleBoard(Brushes.Black));
         AddButton(_blackButton);
-        _cardButton = ToolbarButton("▣", _texts.CaptureCard, () => _ = ToggleCardAsync(null));
+        _cardButton = ToolbarButton(BarIcon.Video, _texts.CaptureCard, _texts.LabelCamera, () => _ = ToggleCardAsync(null));
         // Right click: pick the camera or capture card
         _cardButton.ContextMenuOpening += OnCardMenuOpening;
         _cardButton.ContextMenu = new ContextMenu();
@@ -3503,10 +3541,12 @@ public sealed class GreenBoardWindow : Window
 
         // Out and away
         Group();
-        AddButton(ToolbarButton("⇪", _texts.ExportDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
-        AddButton(ToolbarButton("⇉", _texts.NextMonitor, MoveToNextMonitor, drawsFirst: false));
-        AddButton(ToolbarButton("?", _texts.Help, ToggleHelp));
-        AddButton(ToolbarButton("✕", _texts.Close, Close, drawsFirst: false));
+        AddButton(ToolbarButton(BarIcon.Share, _texts.ExportDestination, _texts.LabelShare, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
+        _monitorButton = ToolbarButton(BarIcon.TVMonitor, _texts.NextMonitor, _texts.LabelMonitor, MoveToNextMonitor, drawsFirst: false);
+        AddButton(_monitorButton);
+        UpdateMonitorButton();
+        AddButton(ToolbarButton(BarIcon.KeyboardClassic, _texts.Help, _texts.LabelKeys, ToggleHelp));
+        AddButton(ToolbarButton(BarIcon.ChromeClose, _texts.Close, _texts.LabelClose, Close, drawsFirst: false));
 
         var toolbar = new Border
         {
@@ -3540,6 +3580,11 @@ public sealed class GreenBoardWindow : Window
     private ContextMenu CreateLayoutMenu()
     {
         var menu = new ContextMenu();
+        var names = new MenuItem { Header = _texts.BarNames, IsCheckable = true };
+        names.Click += (_, _) => SetBarNames(names.IsChecked);
+        menu.Items.Add(names);
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        menu.Opened += (_, _) => names.IsChecked = _barNames;
         foreach (var (layout, text) in new[] { (GreenBoardBarLayout.Row, _texts.BarRow), (GreenBoardBarLayout.Column, _texts.BarColumn), (GreenBoardBarLayout.Block, _texts.BarBlock) })
         {
             var item = new MenuItem { Header = text, IsCheckable = true };
@@ -3548,7 +3593,7 @@ public sealed class GreenBoardWindow : Window
         }
         menu.Opened += (_, _) =>
         {
-            foreach (var item in menu.Items.OfType<MenuItem>())
+            foreach (var item in menu.Items.OfType<MenuItem>().Where(i => !ReferenceEquals(i, names)))
             {
                 item.IsChecked = Equals(item.Header, _barLayout switch
                 {
@@ -3741,30 +3786,75 @@ public sealed class GreenBoardWindow : Window
 
     private static UIElement Separator() => new Border { Width = 1, Height = 26, Margin = new Thickness(4, 4, 4, 4), Background = Brushes.Gray };
 
+    /// <summary>
+    /// Icons of Windows' own icon font (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10, same code points),
+    /// for the buttons which have a fitting one; the others keep a symbol of Segoe UI Symbol
+    /// </summary>
+    private static class BarIcon
+    {
+        internal const string TouchPointer = "\uE7C9";
+        internal const string InkingTool = "\uE76D";
+        internal const string Highlight = "\uE7E6";
+        internal const string Font = "\uE8D2";
+        internal const string Emoji2 = "\uE76E";
+        internal const string Color = "\uE790";
+        internal const string Undo = "\uE7A7";
+        internal const string ClearAllInk = "\uED62";
+        internal const string ZoomIn = "\uE8A3";
+        internal const string Pause = "\uE769";
+        internal const string Stopwatch = "\uE916";
+        internal const string Video = "\uE714";
+        internal const string Share = "\uE72D";
+        internal const string TVMonitor = "\uE7F4";
+        internal const string KeyboardClassic = "\uE765";
+        internal const string ChromeClose = "\uE8BB";
+
+        private static readonly FontFamily IconFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        private static readonly FontFamily SymbolFont = new FontFamily("Segoe UI Symbol");
+
+        /// <summary>
+        /// The icons are in the private use area of Unicode, every other symbol is a normal character
+        /// </summary>
+        internal static bool IsIcon(string symbol) => symbol?.Length == 1 && symbol[0] >= '\uE000' && symbol[0] <= '\uF8FF';
+
+        internal static TextBlock Create(string symbol) => new TextBlock
+        {
+            Text = symbol,
+            FontFamily = IsIcon(symbol) ? IconFont : SymbolFont,
+            FontSize = IsIcon(symbol) ? 17 : 19,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextAlignment = TextAlignment.Center
+        };
+    }
+
+    /// <param name="symbol">An <see cref="BarIcon"/> or a symbol, empty when the caller sets the content</param>
+    /// <param name="name">Tooltip and name for screen readers</param>
+    /// <param name="label">Short name under the button when the bar shows names, null for none</param>
+    /// <param name="action">What the button does</param>
     /// <param name="drawsFirst">true: in the pointer mode (the bar on another monitor) the button switches to drawing first</param>
-    private Button ToolbarButton(string symbol, string name, Action action, bool drawsFirst = true)
+    private Button ToolbarButton(string symbol, string name, string label, Action action, bool drawsFirst = true)
     {
         var button = new Button
         {
-            Content = symbol,
             ToolTip = name,
-            // Compact: the bar holds many buttons, it stays in one row on a normal monitor
-            Width = 36,
-            Height = 36,
             // The shared button style is for dialog buttons (MinWidth 88, padding 14,6), a minimum beats the width
             MinWidth = 0,
             MinHeight = 0,
             Margin = new Thickness(1, 0, 1, 0),
             Padding = new Thickness(0),
-            FontFamily = new FontFamily("Segoe UI Symbol"),
-            FontSize = 19,
             Foreground = Brushes.White,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             // The keys stay with the window
             Focusable = false
         };
-        AutomationProperties.SetName(button, name);
+        if (!string.IsNullOrEmpty(symbol))
+        {
+            _labelled.Add((button, symbol, label));
+        }
+        ShowName(button, symbol, label);
+        AutomationProperties.SetName(button, name ?? string.Empty);
         button.Click += (_, _) =>
         {
             DismissNotice();
@@ -3777,9 +3867,73 @@ public sealed class GreenBoardWindow : Window
         return button;
     }
 
+    /// <summary>
+    /// The symbol of a button, with its short name under it when the bar shows names. Compact without: the bar holds many buttons,
+    /// it stays in one row on a normal monitor.
+    /// </summary>
+    private void ShowName(Button button, string symbol, string label)
+    {
+        bool names = _barNames && !string.IsNullOrEmpty(label);
+        button.Height = _barNames ? 50 : 36;
+        button.Width = names ? double.NaN : 36;
+        button.MinWidth = names ? 50 : 0;
+        if (string.IsNullOrEmpty(symbol))
+        {
+            return;
+        }
+        var icon = BarIcon.Create(symbol);
+        if (!names)
+        {
+            button.Content = icon;
+            return;
+        }
+        // The icon in a box of the same height for every button: icons and symbols come from fonts with other line heights, the
+        // names stay on one line
+        var stack = new StackPanel { Margin = new Thickness(3, 0, 3, 0) };
+        stack.Children.Add(new Border { Height = 24, Child = icon });
+        stack.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 10.5,
+            Margin = new Thickness(0, 2, 0, 0),
+            MaxWidth = 76,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        button.Content = stack;
+    }
+
+    /// <summary>
+    /// Names under the buttons on or off (right click on the bar), remembered
+    /// </summary>
+    private void SetBarNames(bool names)
+    {
+        _barNames = names;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.BarNames = names;
+        }
+        foreach (var (button, symbol, label) in _labelled)
+        {
+            ShowName(button, symbol, label);
+        }
+        foreach (var swatch in _colorButtons)
+        {
+            swatch.Height = names ? 50 : 36;
+        }
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(KeepBarOnItsMonitor));
+    }
+
     private void UpdateToolbar()
     {
         var selected = new SolidColorBrush(Color.FromArgb(0x80, 0x60, 0x90, 0xFF));
+        if (_inputIndicator != null)
+        {
+            _inputText.Text = _pointer ? _texts.InputApplications : _texts.InputGreenBoard;
+            _inputIndicator.Background = new SolidColorBrush(_pointer ? Color.FromRgb(0xA8, 0x6A, 0x00) : Color.FromRgb(0x2E, 0x8B, 0x43));
+            _pointerButton.Background = _pointer ? selected : Brushes.Transparent;
+        }
         foreach (var pair in _toolButtons)
         {
             pair.Value.Background = pair.Key == _tool ? selected : Brushes.Transparent;

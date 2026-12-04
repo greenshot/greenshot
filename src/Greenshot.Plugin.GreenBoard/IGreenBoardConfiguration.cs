@@ -44,6 +44,10 @@ public interface IGreenBoardConfiguration : IIniSection
     [DefaultValue(GreenBoardBarLayout.Row)]
     GreenBoardBarLayout BarLayout { get; set; }
 
+    [Description("True when the bar shows a name under each button (right click on the bar)")]
+    [DefaultValue(true)]
+    bool BarNames { get; set; }
+
     [Description("Your own colour of the bar (the + after the colours), e.g. #FF8800, empty for none")]
     [DefaultValue("")]
     string CustomColor { get; set; }

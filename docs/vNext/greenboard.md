@@ -26,7 +26,10 @@ GreenBoard has two modes:
 
 - **Drawing:** the mouse and the keys belong to GreenBoard. You draw, write and place things.
 - **Pointer:** the clicks and the keys go to the applications under GreenBoard, and the drawings stay. Use it to change slides,
-  scroll or click. Space, Ctrl+A or the ⮞ button switch to the pointer, and the hotkey brings you back to drawing.
+  scroll or click. Space, Ctrl+A or the pointer (hand) button switch to the pointer, and the hotkey brings you back to drawing.
+
+The first field of the bar shows where the mouse and the keys go: green *Input: GreenBoard* while drawing, amber *Input:
+applications* in the pointer mode.
 
 ## Keys
 
@@ -91,12 +94,16 @@ A right click on the bar picks its layout, and GreenBoard remembers it:
 - **Row:** one long row, at the bottom of the monitor (it wraps on a narrow monitor).
 - **Column:** one column, for the side of a monitor.
 - **Block:** a compact block, e.g. on your own screen next to the presentation.
+- **Show names** (on by default): a short name under each button, in every layout. Switch it off for the smaller bar with only the icons; GreenBoard remembers it.
+
+Most buttons use the icons of Windows (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10), e.g. the share icon
+for the export to the destination window.
 
 The buttons are in groups, and a group stays together when the bar wraps:
 
 | Group | Buttons |
 |---|---|
-| Mode | pointer, select |
+| Mode | where the input goes, pointer, select |
 | Draw | pen, highlighter, line, arrow, rectangle, ellipse, text, numbered step |
 | Cover | blur pen, redact box |
 | Insert | emoji, stamp, and what plugins offer (QR code) |
@@ -104,7 +111,7 @@ The buttons are in groups, and a group stays together when the bar wraps:
 | Options | snapping, hide the cursor, undo, clear |
 | Present | laser, spotlight, zoom, freeze, clock |
 | Background | whiteboard, blackboard, camera |
-| Out | export, next monitor, keys, close |
+| Out | export, next monitor (only with more than one monitor), keys, close |
 
 **Your own colour:** the + after the colours opens the colour picker of the editor, with its pipette. The colour gets a dot
 of its own (key 9), and GreenBoard remembers it.
@@ -153,12 +160,12 @@ aren't visible.
 ## Whiteboard, blackboard, camera
 
 - **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
-- **V (▣ button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
+- **V (Camera button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
   and format you used last for a capture from a camera or capture card, when that format fits the monitor; otherwise with the
   best format which fits (a 4K picture on a 1080p monitor is only work). With more than one device, V and the button let you
   pick one; right-click the button to pick another device later.
 - **Sound:** the sound of the device (e.g. the HDMI audio of a capture card) plays on your speakers while it is the background.
-  Right-click the ▣ button to switch it off or change its volume; GreenBoard remembers both. Windows has to allow desktop apps
+  Right-click the Camera button to switch it off or change its volume; GreenBoard remembers both. Windows has to allow desktop apps
   to use the microphone (Settings > Privacy & security > Microphone), because the sound arrives as an audio input.
 - While a camera, capture card, whiteboard or blackboard covers the desktop there is no pointer (Space, Ctrl+A): your clicks
   would go to applications you can't see. Esc shows the desktop again.
@@ -203,7 +210,7 @@ video can be black in it, as in a screenshot.
 - **Ctrl+C / Ctrl+S:** copy or save what the audience sees, the monitor (frozen or live) with the drawings, as in ZoomIt. Ctrl+S
   uses Greenshot's file settings (folder, file name, format) and asks nothing. The laser pointer and the spotlight are left out:
   they are for pointing while you present.
-- **Ctrl+D (⇪ button):** the same picture in the destination window, where you pick where it goes, as for every capture. The
+- **Ctrl+D (share button):** the same picture in the destination window, where you pick where it goes, as for every capture. The
   drawings come along as elements of their own, so in the editor you can still move, change or delete them. GreenBoard switches
   to the pointer, so the window and the editor get the clicks, and the drawings stay.
 
