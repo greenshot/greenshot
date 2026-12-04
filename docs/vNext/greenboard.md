@@ -100,8 +100,7 @@ against snapping), the mouse wheel (thickness, zoom, spotlight) and a right clic
   longer the blue pen (2 still picks blue), . no longer the emoji (the . of the number pad still is), and no key mirrors the
   window you were in.
 
-The keys which the baseline takes from the application it mimics (ZoomIt's, PowerPoint's; for Greenshot those it shares with
-them) are locked; GreenBoard's own keys can be changed right away, their rows have no lock. Unlock a row with its lock, then press
+The keys which the baseline takes from the application it mimics (ZoomIt's, PowerPoint's) are locked, Greenshot's are not; GreenBoard's own keys can be changed right away, their rows have no lock. Unlock a row with its lock, then press
 the new key (for the wheel: hold the keys and turn the
 wheel over the box; for a right click: hold the keys and right click it; for keys held while drawing: press them); the row shows it in bold, as your own.
 The ✕ button leaves the action without a key, the ↺ button and locking it again bring back the key of the baseline, and "Reset

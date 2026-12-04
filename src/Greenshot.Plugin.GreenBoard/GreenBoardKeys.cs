@@ -192,7 +192,7 @@ internal static class GreenBoardKeys
             new KeyMapAction(WheelZoom, () => texts.KeyZoomWheel, input: KeyMouse.Wheel, scope: "zoom"),
             // While the spotlight is on its wheel comes first
             new KeyMapAction(WheelSpotlight, () => texts.KeyCtrlWheel, input: KeyMouse.Wheel, scope: "spotlight"),
-            new KeyMapAction(ClickClose, () => texts.KeyClose, input: KeyMouse.RightClick),
+            new KeyMapAction(ClickClose, () => texts.KeyClickClose, input: KeyMouse.RightClick),
             // The way to the keys and the way out stay where they are
             new KeyMapAction(Help, () => texts.KeyHelp, isFixed: true),
             new KeyMapAction(Close, () => texts.KeyClose, isFixed: true)
@@ -225,13 +225,6 @@ internal static class GreenBoardKeys
     {
         Pen, Highlighter, Pointer, Clear, Cursor, Laser, Whiteboard, Blackboard, HideDrawings, Close
     };
-
-    /// <summary>
-    /// The Greenshot baseline takes the keys of ZoomIt and PowerPoint, those are locked; not where it differs (K cycles the boards,
-    /// Space is the pointer, Ctrl+3 the clock, no right click)
-    /// </summary>
-    private static IEnumerable<string> GreenshotLocked => ZoomItKeys.Concat(PowerPointKeys)
-        .Except(new[] { Whiteboard, Blackboard, CenterCursor, Break, ClickClose }).Concat(new[] { Help });
 
     private static KeyMapBaseline _greenshot;
     private static IReadOnlyList<KeyMapBaseline> _baselines;
@@ -309,7 +302,8 @@ internal static class GreenBoardKeys
                 keys[HighlighterColor(i)] = Keys(K(ColorLetters[i], ModifierKeys.Shift));
             }
         }
-        return new KeyMapBaseline("Greenshot", () => "Greenshot", keys, GreenshotLocked);
+        // Greenshot's own keys, it copies no other application: nothing is locked
+        return new KeyMapBaseline("Greenshot", () => "Greenshot", keys, Array.Empty<string>());
     }
 
     /// <summary>

@@ -1022,5 +1022,10 @@ namespace Greenshot.Plugin.GreenBoard
         /// Hint: drawings shown
         /// </summary>
         string DrawingsShownHint { get; }
+
+        /// <summary>
+        /// Key help: a right click does what Esc does (ZoomIt)
+        /// </summary>
+        string KeyClickClose { get; }
     }
 }

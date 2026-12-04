@@ -197,9 +197,9 @@ namespace Greenshot.Tests.GreenBoard
             Assert.False(zoomIt.IsLocked(GreenBoardKeys.Laser));
             Assert.True(powerPoint.IsLocked(GreenBoardKeys.Laser));
             Assert.False(powerPoint.IsLocked(GreenBoardKeys.Text));
-            // Greenshot cycles the boards on K, which isn't ZoomIt's
+            // Greenshot copies nobody, nothing is locked
             Assert.False(GreenBoardKeys.Baselines[0].IsLocked(GreenBoardKeys.Board));
-            Assert.True(GreenBoardKeys.Baselines[0].IsLocked(GreenBoardKeys.Pen));
+            Assert.False(GreenBoardKeys.Baselines[0].IsLocked(GreenBoardKeys.Pen));
             // Without a list all are locked
             Assert.True(new KeyMapBaseline("x", () => "x", new Dictionary<string, KeyMapChord[]>()).IsLocked("anything"));
         }
