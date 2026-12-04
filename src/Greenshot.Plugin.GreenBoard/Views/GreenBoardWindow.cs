@@ -106,6 +106,8 @@ public sealed class GreenBoardWindow : Window
     private readonly IGreenBoardLanguage _texts = Texts.Get<IGreenBoardLanguage>();
     private readonly Grid _surface = new Grid { Background = Brushes.Transparent };
     private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
+    // The shape which is being drawn, above the finished ones: those stay a cached picture while it changes, see UpdateInkCache
+    private readonly Canvas _drawingLayer = new Canvas { IsHitTestVisible = false };
     private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
 
     // The frozen zoom (Ctrl+1, like ZoomIt): a capture of the monitor under the drawings, both enlarged together, so the drawings
@@ -400,6 +402,7 @@ public sealed class GreenBoardWindow : Window
         };
         _stage.Children.Add(_frozen);
         _stage.Children.Add(_ink);
+        _stage.Children.Add(_drawingLayer);
         _snapFrame.Stroke = new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43));
         _snapLayer.Children.Add(_snapFrame);
         _stage.Children.Add(_snapLayer);
@@ -432,6 +435,8 @@ public sealed class GreenBoardWindow : Window
         Loaded += (_, _) => ShowBar();
         // The release goes elsewhere now, no reason to wait for it
         Deactivated += (_, _) => RunPendingKey(_pendingKey);
+        // The DPI of the monitor is known once the window is there
+        Loaded += (_, _) => UpdateInkCache();
         UpdateToolbar();
     }
 
@@ -479,6 +484,7 @@ public sealed class GreenBoardWindow : Window
         base.OnDpiChanged(oldDpi, newDpi);
         // WPF resized the window for the new DPI, it has to cover the monitor again
         PlaceWindow();
+        UpdateInkCache();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -1245,7 +1251,7 @@ public sealed class GreenBoardWindow : Window
                 e.Handled = true;
                 return;
         }
-        _ink.Children.Add(_drawing);
+        _drawingLayer.Children.Add(_drawing);
         UpdateDrawing(_start);
         _surface.CaptureMouse();
         e.Handled = true;
@@ -1421,19 +1427,19 @@ public sealed class GreenBoardWindow : Window
         var end = e.GetPosition(_ink);
         UpdateDrawing(end);
         bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && _drawingTool != Tool.Blur && (end - _start).Length < 3;
+        // Finished: it joins the other drawings
+        _drawingLayer.Children.Remove(_drawing);
         if (tooSmall && _snapAtDown is { } snapped && _drawing is Rectangle or Ellipse)
         {
             // A click without dragging: the shape around the part under the mouse
+            _ink.Children.Add(_drawing);
             FitAround(_drawing, snapped);
             _drawn.Add(_drawing);
             Follow(_drawing, _start);
         }
-        else if (tooSmall)
+        else if (!tooSmall)
         {
-            _ink.Children.Remove(_drawing);
-        }
-        else
-        {
+            _ink.Children.Add(_drawing);
             _drawn.Add(_drawing);
             // An arrow whose tip snapped to a part goes along with it
             if (_drawingTool == Tool.Arrow && _snapRect is { } part && part.Contains(end) && !part.Contains(_start))
@@ -1442,6 +1448,28 @@ public sealed class GreenBoardWindow : Window
             }
         }
         _drawing = null;
+    }
+
+    /// <summary>
+    /// The finished drawings as one cached picture on the graphics card: a live picture (camera, capture card) redraws the window for
+    /// every frame, without the cache every stroke would be drawn again each time, a long highlighter stroke costs a lot. The cache
+    /// is only made again when a drawing changes. Not while zoomed: the cache would have to be up to 8 times larger, and the frozen
+    /// picture doesn't redraw anything.
+    /// </summary>
+    private void UpdateInkCache()
+    {
+        if (_zoomed)
+        {
+            _ink.CacheMode = null;
+            return;
+        }
+        // In pixels of the monitor, else the cache is blurred on a monitor with more than 96 DPI
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        if (_ink.CacheMode is BitmapCache cache && Math.Abs(cache.RenderAtScale - scale) < 0.001)
+        {
+            return;
+        }
+        _ink.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = false };
     }
 
     private void UpdateDrawing(Point point)
@@ -1872,6 +1900,7 @@ public sealed class GreenBoardWindow : Window
         }
         _zoomed = true;
         _zoom = 2;
+        UpdateInkCache();
         FollowZoom(Mouse.GetPosition(_surface));
         UpdateResolutions();
         UpdateToolbar();
@@ -1902,6 +1931,7 @@ public sealed class GreenBoardWindow : Window
         _zoomed = false;
         _zoom = 1;
         _zoomTransform.Matrix = Matrix.Identity;
+        UpdateInkCache();
         UpdateResolutions();
         UpdateSelectionBox();
         UpdateToolbar();
