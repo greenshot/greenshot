@@ -24,6 +24,9 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.Kernel32;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using log4net;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
@@ -33,7 +36,8 @@ namespace Greenshot.Plugin.GreenBoard.Views;
 /// Like ZoomIt it is a click-through window right below GreenBoard with a magnifier control, which leaves GreenBoard (and its bar)
 /// out of what it enlarges, so the drawings aren't enlarged twice. Screen shares and recordings see it, like the drawings.
 /// See https://learn.microsoft.com/windows/win32/api/magnification/ and the magnifier in ZoomIt (PowerToys src/modules/ZoomIt).
-/// TODO: move the Magnification API and DwmFlush to Dapplo.Windows (it has neither yet), Greenshot then only uses them.
+/// TODO: Dapplo.Windows has no Magnification API, CreateWindowEx, InvalidateRect or DwmFlush yet; Greenshot then only uses them
+/// (/mnt/project-files/dapplo/dapplo-windows-pinvoke-cleanup-prompt.md).
 /// </summary>
 internal sealed class LiveMagnifier : IDisposable
 {
@@ -80,11 +84,11 @@ internal sealed class LiveMagnifier : IDisposable
             });
             var handle = host.Handle;
             // The magnifier needs a layered host, opaque
-            int exStyle = NativeMethods.GetWindowLong(handle, NativeMethods.GWL_EXSTYLE);
-            NativeMethods.SetWindowLong(handle, NativeMethods.GWL_EXSTYLE, exStyle | NativeMethods.WS_EX_LAYERED);
-            NativeMethods.SetLayeredWindowAttributes(handle, 0, 255, NativeMethods.LWA_ALPHA);
+            var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
+            User32Api.SetExtendedWindowStyle(handle, exStyle | ExtendedWindowStyleFlags.WS_EX_LAYERED);
+            User32Api.SetLayeredWindowAttributes(handle, 0, 255, LayeredWindowAttributeFlags.Alpha);
             var magnifier = NativeMethods.CreateWindowEx(0, MagnifierClass, "GreenBoard magnifier", NativeMethods.WS_CHILD | NativeMethods.WS_VISIBLE,
-                0, 0, monitor.Width, monitor.Height, handle, IntPtr.Zero, NativeMethods.GetModuleHandle(null), IntPtr.Zero);
+                0, 0, monitor.Width, monitor.Height, handle, IntPtr.Zero, Kernel32Api.GetModuleHandle(null), IntPtr.Zero);
             if (magnifier == IntPtr.Zero)
             {
                 Log.WarnFormat("The magnifier window can't be created: {0}", Marshal.GetLastWin32Error());
@@ -97,8 +101,7 @@ internal sealed class LiveMagnifier : IDisposable
                 // At least GreenBoard itself, the bar is out of every capture anyway
                 MagnificationApi.MagSetWindowFilterList(magnifier, MagnificationApi.MW_FILTERMODE_EXCLUDE, 1, left.Take(1).ToArray());
             }
-            NativeMethods.SetWindowPos(handle, below, monitor.X, monitor.Y, monitor.Width, monitor.Height,
-                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+            User32Api.SetWindowPos(handle, below, monitor.X, monitor.Y, monitor.Width, monitor.Height, WindowPos.SWP_NOACTIVATE | WindowPos.SWP_SHOWWINDOW);
             return new LiveMagnifier(host, magnifier);
         }
         catch (Exception ex)
@@ -161,11 +164,6 @@ internal sealed class LiveMagnifier : IDisposable
         public const int WS_EX_TRANSPARENT = 0x00000020;
         public const int WS_EX_TOPMOST = 0x00000008;
         public const int WS_EX_NOACTIVATE = 0x08000000;
-        public const int WS_EX_LAYERED = 0x00080000;
-        public const int GWL_EXSTYLE = -20;
-        public const uint LWA_ALPHA = 0x2;
-        public const uint SWP_NOACTIVATE = 0x0010;
-        public const uint SWP_SHOWWINDOW = 0x0040;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct Rect
@@ -179,23 +177,6 @@ internal sealed class LiveMagnifier : IDisposable
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         public static extern IntPtr CreateWindowEx(int exStyle, string className, string windowName, uint style, int x, int y, int width, int height,
             IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        public static extern IntPtr GetModuleHandle(string moduleName);
-
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
-        public static extern int GetWindowLong(IntPtr hwnd, int index);
-
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
-        public static extern int SetWindowLong(IntPtr hwnd, int index, int value);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint colorKey, byte alpha, uint flags);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 
         [DllImport("dwmapi.dll", PreserveSig = false)]
         public static extern void DwmFlush();
