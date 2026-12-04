@@ -376,9 +376,29 @@ namespace Greenshot.Plugin.GreenBoard
         string ClockUntilNext { get; }
 
         /// <summary>
-        /// Camera or capture card as the background (V), right click picks the device
+        /// Camera, capture card or window as the background (V), right click picks one
         /// </summary>
-        string CaptureCard { get; }
+        string LiveBackground { get; }
+
+        /// <summary>
+        /// The submenu with the windows to mirror
+        /// </summary>
+        string MirrorWindow { get; }
+
+        /// <summary>
+        /// Menu item: a mirrored window without its title bar and frame
+        /// </summary>
+        string MirrorContentOnly { get; }
+
+        /// <summary>
+        /// {0} (the window title) is mirrored as the background, V shows the desktop again
+        /// </summary>
+        string MirrorHint { get; }
+
+        /// <summary>
+        /// The window {0} can't be mirrored
+        /// </summary>
+        string MirrorFailed { get; }
 
         /// <summary>
         /// {0} is the background, V shows the desktop again
@@ -551,7 +571,7 @@ namespace Greenshot.Plugin.GreenBoard
         /// <summary>
         /// Key help (F1): what the key does
         /// </summary>
-        string KeyCaptureCard { get; }
+        string KeyLiveBackground { get; }
 
         /// <summary>
         /// Key help (F1): what the key does

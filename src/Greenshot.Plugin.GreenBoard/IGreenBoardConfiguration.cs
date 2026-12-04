@@ -59,6 +59,10 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("The volume of the sound of the camera or capture card, 0 to 100")]
     [DefaultValue(100)]
     int CaptureCardVolume { get; set; }
+
+    [Description("True when a mirrored window shows only its content, without title bar and frame")]
+    [DefaultValue(true)]
+    bool MirrorContentOnly { get; set; }
 }
 
 /// <summary>

@@ -57,7 +57,7 @@ the Ctrl keys of PowerPoint's slide show, so a presenter knows them already. F1 
 | W, K | whiteboard, blackboard (ZoomIt); the same key again shows the desktop |
 | C or Ctrl+H | hide the mouse cursor while drawing (Ctrl+H in PowerPoint), a dot in the colour and thickness shows where you draw |
 | Space or Ctrl+A | pointer (Ctrl+A shows the pointer in PowerPoint); not while a camera, capture card, whiteboard or blackboard covers the desktop |
-| V | a camera or capture card as the background instead of the desktop, V again for the desktop; right click on its button picks the device |
+| V | a camera, capture card or window as the background instead of the desktop, V again for the desktop; right click on its button picks one |
 | Ctrl+L | laser pointer (PowerPoint): a red dot instead of the mouse cursor, also in the pointer mode |
 | F | spotlight: everything darker except a circle around the mouse, also in the pointer mode; Ctrl+mouse wheel sizes it |
 | Shift+F | element spotlight: everything darker except the button, field or text under the mouse, the circle where there is none |
@@ -110,7 +110,7 @@ The buttons are in groups, and a group stays together when the bar wraps:
 | Colours | the eight colours, your own colour, + to pick it |
 | Options | snapping, hide the cursor, undo, clear |
 | Present | laser, spotlight, zoom, freeze, clock |
-| Background | whiteboard, blackboard, camera |
+| Background | whiteboard, blackboard, camera or window |
 | Out | export, next monitor (only with more than one monitor), keys, close |
 
 **Your own colour:** the + after the colours opens the colour picker of the editor, with its pipette. The colour gets a dot
@@ -154,20 +154,26 @@ share. To keep something hidden, don't scroll, or use the frozen monitor (L).
 
 Applications which don't tell Windows about their parts (some games, remote desktops, pictures of a screen) only have the
 window to snap to. On the frozen monitor the parts are those of the live applications, so they fit as long as nothing moved.
-While the whiteboard, blackboard, camera or capture card covers the monitor, nothing snaps: the applications underneath
+While the whiteboard, blackboard, camera, capture card or a mirrored window covers the monitor, nothing snaps: the applications underneath
 aren't visible.
 
-## Whiteboard, blackboard, camera
+## Whiteboard, blackboard, camera, window
 
 - **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
 - **V (Camera button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
   and format you used last for a capture from a camera or capture card, when that format fits the monitor; otherwise with the
-  best format which fits (a 4K picture on a 1080p monitor is only work). With more than one device, V and the button let you
-  pick one; right-click the button to pick another device later.
+  best format which fits (a 4K picture on a 1080p monitor is only work). With more than one device, or windows to mirror, V and
+  the button open a menu to pick one; right-click the button to pick another one later.
+- **Mirror a window (in the same menu):** the window fills the monitor, as large as it fits, and you draw on it. Keep the window
+  on your own monitor and work in it there: the mirror shows what you do, including the mouse cursor, while the audience sees
+  only the window. **Without title bar and frame** (on by default, remembered) leaves out what Windows draws around the
+  content; applications which draw their own title bar (most browsers) keep it. Clicks on the mirror don't reach the window. A
+  minimized window isn't offered, it sends no picture; when the window closes, the desktop shows again. Videos with copy
+  protection and windows which don't allow captures stay black.
 - **Sound:** the sound of the device (e.g. the HDMI audio of a capture card) plays on your speakers while it is the background.
   Right-click the Camera button to switch it off or change its volume; GreenBoard remembers both. Windows has to allow desktop apps
   to use the microphone (Settings > Privacy & security > Microphone), because the sound arrives as an audio input.
-- While a camera, capture card, whiteboard or blackboard covers the desktop there is no pointer (Space, Ctrl+A): your clicks
+- While a camera, capture card, mirrored window, whiteboard or blackboard covers the desktop there is no pointer (Space, Ctrl+A): your clicks
   would go to applications you can't see. Esc shows the desktop again.
 
 ## Emoji, stamps and QR codes
@@ -251,6 +257,10 @@ the cursor with the Magnification API (`MagShowSystemCursor`), and the cursor co
 Snapping reads the UI Automation tree of the window under GreenBoard with Dapplo.Windows.Automation
 (`UiAutomationAreas.FindAreasAsync`) in the background and keeps it for 3 seconds (`ElementSnapper`). Snapped drawings follow
 their part with Dapplo's `UiAutomationTracker` (UIA events, polling and window move events on its own thread).
+
+A mirrored window is a `LiveCaptureSource.StartForWindowAsync(window, includeCursor: true, contentOnly: true)` (Windows Graphics
+Capture), shown by the same `LiveCaptureImage` as the camera. With `contentOnly` each frame is cut to the client area of the
+window (`GetWindowInfo` against the extended frame bounds) on the graphics card.
 
 The keys are registered in a `CaptureKeyRegistry` of Greenshot.Base, like the keys of the capture window, and F1 shows them
 with the same panel (`KeyHelpView`), so the help always says what the keys do.

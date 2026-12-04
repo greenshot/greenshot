@@ -19,6 +19,8 @@ if (source == null)
 
 - Every frame stays on the graphics card: it is copied into a texture which `LiveCaptureImage` shows without a copy through the CPU.
 - A window source holds only that window, also when other windows cover it. A minimized window sends no frames.
+- `contentOnly: true` cuts every frame of a window to its content (client area), without title bar and frame; applications which
+  draw their own title bar keep it.
 - A monitor source holds everything on the monitor, except windows which are excluded from capture (see `SeeThroughWindow` below).
   Don't show the picture of a monitor on the same monitor: it shows itself again and again.
 - Windows only sends a frame when something changed. `FrameArrived` is raised on a thread of the thread pool, `Closed` when the window
