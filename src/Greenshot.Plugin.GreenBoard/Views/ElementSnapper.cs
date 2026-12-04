@@ -187,6 +187,11 @@ internal sealed class ElementSnapper : IDisposable
     }
 
     /// <summary>
+    /// The application window the user sees at the point (pixels of the screen), below GreenBoard; IntPtr.Zero for none
+    /// </summary>
+    public IntPtr WindowAt(NativePoint screenPoint) => WindowBelowAt(screenPoint);
+
+    /// <summary>
     /// The first visible top level window below GreenBoard which covers the point: the application the user sees there
     /// </summary>
     private IntPtr WindowBelowAt(NativePoint screenPoint)

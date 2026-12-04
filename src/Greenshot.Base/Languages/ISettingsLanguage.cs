@@ -1358,5 +1358,75 @@ namespace Greenshot.Base.Languages
         /// Step {0} requires a trigger key.
         /// </summary>
         string HotkeyErrorStepNoTrigger { get; }
+
+        /// <summary>
+        /// Key map editor: label of the baseline picker, e.g. Start from the keys of
+        /// </summary>
+        string KeyMapBaseline { get; }
+
+        /// <summary>
+        /// Key map editor: button, all keys back to those of the baseline
+        /// </summary>
+        string KeyMapResetAll { get; }
+
+        /// <summary>
+        /// Key map editor: one key back to the one of the baseline
+        /// </summary>
+        string KeyMapReset { get; }
+
+        /// <summary>
+        /// Key map editor: tooltip of the lock, unlocking lets you press a new key
+        /// </summary>
+        string KeyMapUnlock { get; }
+
+        /// <summary>
+        /// Key map editor: shown in the key box while it waits for a key
+        /// </summary>
+        string KeyMapPressKey { get; }
+
+        /// <summary>
+        /// Key map editor: the action has no key
+        /// </summary>
+        string KeyMapNoKey { get; }
+
+        /// <summary>
+        /// Key map editor: take the key away from the action
+        /// </summary>
+        string KeyMapRemove { get; }
+
+        /// <summary>
+        /// Key map editor: {0} = the key and the other action which has it too
+        /// </summary>
+        string KeyMapConflict { get; }
+
+        /// <summary>
+        /// Key map editor: a key which can't be changed
+        /// </summary>
+        string KeyMapFixed { get; }
+
+        /// <summary>
+        /// Key map: the mouse wheel, e.g. Ctrl+Wheel
+        /// </summary>
+        string KeyMapWheel { get; }
+
+        /// <summary>
+        /// Key map: a click with the right mouse button
+        /// </summary>
+        string KeyMapRightClick { get; }
+
+        /// <summary>
+        /// Key map: recording a wheel action
+        /// </summary>
+        string KeyMapPressWheel { get; }
+
+        /// <summary>
+        /// Key map: recording a click action
+        /// </summary>
+        string KeyMapPressClick { get; }
+
+        /// <summary>
+        /// Key map: recording keys held while drawing
+        /// </summary>
+        string KeyMapPressHold { get; }
     }
 }

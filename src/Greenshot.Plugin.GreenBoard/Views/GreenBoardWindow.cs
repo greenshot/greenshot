@@ -49,7 +49,9 @@ using Greenshot.Base.Core;
 using Greenshot.Base.Core.Export;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Capture;
+using Greenshot.Base.Interfaces.Video;
 using Greenshot.Base.Languages;
+using Greenshot.Base.Video;
 using Greenshot.Base.Wpf;
 using Greenshot.Editor.Configuration;
 using Greenshot.Editor.Controls.Emoji;
@@ -82,17 +84,17 @@ public sealed class GreenBoardWindow : Window
         Select
     }
 
-    // The letters are the pen colours of ZoomIt, Shift with a letter is the highlighter in that colour (like ZoomIt)
-    private static readonly (Func<IGreenBoardLanguage, string> Name, Color Color, Key Letter)[] Palette =
+    // In the order of GreenBoardKeys.ColorIds, which gives them their keys
+    private static readonly (Func<IGreenBoardLanguage, string> Name, Color Color)[] Palette =
     {
-        (texts => texts.ColorRed, Color.FromRgb(0xE5, 0x1C, 0x23), Key.R),
-        (texts => texts.ColorGreen, Color.FromRgb(0x2E, 0xB8, 0x4B), Key.G),
-        (texts => texts.ColorBlue, Color.FromRgb(0x1E, 0x6F, 0xE6), Key.B),
-        (texts => texts.ColorYellow, Color.FromRgb(0xFF, 0xD6, 0x00), Key.Y),
-        (texts => texts.ColorOrange, Color.FromRgb(0xFF, 0x8A, 0x00), Key.O),
-        (texts => texts.ColorPink, Color.FromRgb(0xFF, 0x4F, 0xB4), Key.P),
-        (texts => texts.ColorBlack, Colors.Black, Key.None),
-        (texts => texts.ColorWhite, Colors.White, Key.None)
+        (texts => texts.ColorRed, Color.FromRgb(0xE5, 0x1C, 0x23)),
+        (texts => texts.ColorGreen, Color.FromRgb(0x2E, 0xB8, 0x4B)),
+        (texts => texts.ColorBlue, Color.FromRgb(0x1E, 0x6F, 0xE6)),
+        (texts => texts.ColorYellow, Color.FromRgb(0xFF, 0xD6, 0x00)),
+        (texts => texts.ColorOrange, Color.FromRgb(0xFF, 0x8A, 0x00)),
+        (texts => texts.ColorPink, Color.FromRgb(0xFF, 0x4F, 0xB4)),
+        (texts => texts.ColorBlack, Colors.Black),
+        (texts => texts.ColorWhite, Colors.White)
     };
 
     private const double MinThickness = 1;
@@ -119,6 +121,20 @@ public sealed class GreenBoardWindow : Window
     private double _zoom = 1;
     private bool _zoomed;
     private bool _freezing;
+    // The live zoom (ZoomIt's LiveZoom): the magnifier below GreenBoard shows the running monitor enlarged, null without
+    private LiveMagnifier _magnifier;
+    private bool _magnifierStarting;
+    private Task _magnifierStopping = Task.CompletedTask;
+    private Point? _followedAt;
+    // ZoomIt's zoom (setting ZoomFollowsUntilClick): the view stands still from the click which starts drawing until a right click
+    private bool _zoomHeld;
+    // A video of the monitor, a region or a window, with the drawings (ZoomIt's Ctrl+5)
+    private IVideoRecordingSession _recording;
+    private bool _recordingStarting;
+    private Button _recordButton;
+    private const string RecordDesignation = "GreenBoard.Record";
+    // The break hid when another window was activated (setting BreakHidesWhenLeft), the hotkey shows it again
+    private bool _breakHidden;
     // Snapping to the buttons, fields and parts of the applications below (UI Automation)
     private readonly ElementSnapper _snapper;
     private readonly Canvas _snapLayer = new Canvas { IsHitTestVisible = false };
@@ -153,6 +169,7 @@ public sealed class GreenBoardWindow : Window
     private ImageBrush _blurred;
     private const double BlurRadius = 20;
     private static readonly Brush RedactBrush = CreateFrozenBrush(Color.FromRgb(0x20, 0x20, 0x20));
+    private static readonly Brush RecordingBrush = CreateFrozenBrush(Color.FromRgb(0xC4, 0x2B, 0x1C));
     // Frozen: the picture of the monitor is shown (L, or for the zoom); by L it stays when the zoom ends
     private bool _frozenOn;
     private bool _frozenByKey;
@@ -160,7 +177,25 @@ public sealed class GreenBoardWindow : Window
     private readonly Border _toolbar;
     // The keys, like the capture window: registered with what they do, F1 shows them with the same panel
     private readonly CaptureKeyRegistry _keys = new CaptureKeyRegistry();
+    private readonly IGreenBoardConfiguration _keyConfiguration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+    private IReadOnlyList<KeyMapAction> _keyActions;
+    // T or Shift+T: the next text is left or right aligned to the click
+    private bool _textRight;
+    // A region is being picked for this destination (ZoomIt's Ctrl+6, Ctrl+Shift+C), else null
+    private string _regionDesignation;
+    // Ctrl+M (PowerPoint): the drawings are hidden, not gone
+    private bool _drawingsHidden;
+    private Rectangle _regionBox;
+    private Point _regionStart;
+    // The designation of Greenshot's OCR destination, the text goes to the clipboard
+    private const string OcrDesignation = "Windows10OCR";
     private readonly KeyHelpView _help;
+    // The keys (F1) and the hints are for the presenter: a window of their own on the monitor with the mouse, in no screen share,
+    // recording or capture
+    private Window _presenterWindow;
+    private SeeThroughWindow _presenterSeeThrough;
+    // The live zoom shows another monitor (the one with the mouse, setting ZoomMonitorWithMouse): the drawings belong to this one
+    private bool _zoomingElsewhere;
     // The first time: GreenBoard is a beta feature, gone with the first click or key
     private Border _notice;
     private readonly TextBlock _hint;
@@ -373,7 +408,7 @@ public sealed class GreenBoardWindow : Window
         };
 
         _cardBackground = new Border { Background = Brushes.Black, Child = _cardImage, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-        AutomationProperties.SetName(_cardImage, _texts.CaptureCard);
+        AutomationProperties.SetName(_cardImage, WithKeys(_texts.CaptureCardKeys, GreenBoardKeys.Camera));
         _surface.Children.Add(_cardBackground);
         _surface.Children.Add(_board);
         _spotBrush = new RadialGradientBrush
@@ -394,7 +429,7 @@ public sealed class GreenBoardWindow : Window
         _clock.Visibility = Visibility.Collapsed;
         _clock.RenderTransform = _clockOffset;
         _clock.Cursor = Cursors.SizeAll;
-        AutomationProperties.SetName(_clock, _texts.Clock);
+        AutomationProperties.SetName(_clock, WithKeys(_texts.ClockKeys, GreenBoardKeys.Clock));
         AutomationProperties.SetLiveSetting(_clock, AutomationLiveSetting.Off);
         _clock.MouseLeftButtonDown += (_, e) =>
         {
@@ -439,8 +474,7 @@ public sealed class GreenBoardWindow : Window
         _breakCover.Child = _breakTitle;
         _surface.Children.Add(_breakCover);
         _surface.Children.Add(_clock);
-        _surface.Children.Add(_help);
-        _surface.Children.Add(_hint);
+        CreatePresenterWindow();
         ShowNoticeTheFirstTime();
         Content = _surface;
 
@@ -448,6 +482,7 @@ public sealed class GreenBoardWindow : Window
         _surface.MouseMove += OnMouseMove;
         _surface.StylusMove += OnStylusMove;
         _surface.MouseLeftButtonUp += OnMouseUp;
+        _surface.MouseRightButtonUp += OnRightClick;
         _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
         _surface.MouseLeave += (_, _) =>
         {
@@ -458,7 +493,11 @@ public sealed class GreenBoardWindow : Window
         PreviewKeyUp += OnKeyUp;
         Loaded += (_, _) => ShowBar();
         // The release goes elsewhere now, no reason to wait for it
-        Deactivated += (_, _) => RunPendingKey(_pendingKey);
+        Deactivated += (_, _) =>
+        {
+            RunPendingKey(_pendingKey);
+            HideBreakWhenLeft();
+        };
         // The DPI of the monitor is known once the window is there
         Loaded += (_, _) => UpdateInkCache();
         UpdateToolbar();
@@ -472,6 +511,11 @@ public sealed class GreenBoardWindow : Window
     {
         if (_current != null)
         {
+            if (_current._breakHidden)
+            {
+                _current.ShowHiddenBreak();
+                return;
+            }
             _current.SetPointer(!_current._pointer);
             return;
         }
@@ -488,7 +532,7 @@ public sealed class GreenBoardWindow : Window
         _current._activeWindow = active?.Handle ?? IntPtr.Zero;
         _current.Show();
         _current.Activate();
-        _current.ShowHint(_current._texts.DrawHint);
+        _current.ShowHint(_current.WithKeys(_current._texts.DrawHintKeys, GreenBoardKeys.Pointer));
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -543,6 +587,15 @@ public sealed class GreenBoardWindow : Window
         base.OnClosed(e);
         CompositionTarget.Rendering -= FollowMouse;
         SystemCursor.Show();
+        StopMagnifier();
+        _presenterWindow?.Close();
+        if (_recording != null)
+        {
+            // The video is kept, the window can't say where it went anymore
+            var recording = _recording;
+            _recording = null;
+            _ = FinishRecordingAsync(recording, showResult: false);
+        }
         foreach (var element in _followers.Keys.ToList())
         {
             StopFollowing(element);
@@ -580,6 +633,11 @@ public sealed class GreenBoardWindow : Window
         if (displays.Length < 2)
         {
             return;
+        }
+        if (_magnifier != null)
+        {
+            // The magnifier belongs to the monitor
+            EndZoom();
         }
         int index = Array.FindIndex(displays, d => d.Bounds.Equals(_monitorBounds));
         bool barAlong = IsBarOnMonitor(_monitorBounds);
@@ -838,7 +896,7 @@ public sealed class GreenBoardWindow : Window
             // The applications got clicks meanwhile: their elements are read again
             _snapper.Forget();
             Activate();
-            ShowHint(_texts.DrawHint);
+            ShowHint(WithKeys(_texts.DrawHintKeys, GreenBoardKeys.Pointer));
         }
     }
 
@@ -847,7 +905,7 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void UpdateFollowing()
     {
-        bool follow = _spotlightOn || _spotElementOn || _laserOn;
+        bool follow = _spotlightOn || _spotElementOn || _laserOn || _magnifier != null;
         if (follow == _following)
         {
             return;
@@ -880,9 +938,23 @@ public sealed class GreenBoardWindow : Window
         _laser.Visibility = _laserOn && onMonitor && !overBar ? Visibility.Visible : Visibility.Collapsed;
         if (!onMonitor)
         {
+            if (_magnifier != null && !_zoomHeld && _keyConfiguration?.ZoomMonitorWithMouse != false)
+            {
+                ZoomElsewhere(cursor);
+            }
             return;
         }
         var position = PointFromScreen(new Point(cursor.X, cursor.Y));
+        ZoomHere();
+        if (_magnifier != null)
+        {
+            // The live zoom follows the mouse also over the applications (pointer mode), not while a stroke is drawn
+            // It paints on its own thread, one picture per frame of the screen
+            if (!_zoomHeld && position != _followedAt && Mouse.LeftButton != MouseButtonState.Pressed)
+            {
+                FollowZoom(position);
+            }
+        }
         if (_laserOn)
         {
             Canvas.SetLeft(_laser, position.X - _laser.Width / 2);
@@ -951,7 +1023,7 @@ public sealed class GreenBoardWindow : Window
         UpdateToolbar();
         if (_spotElementOn)
         {
-            ShowHint(_texts.SpotlightElementHint);
+            ShowHint(WithKeys(_texts.SpotlightElementHintKeys, GreenBoardKeys.SpotlightElement));
         }
     }
 
@@ -966,7 +1038,7 @@ public sealed class GreenBoardWindow : Window
         UpdateFollowing();
         UpdateCursor();
         UpdateToolbar();
-        ShowHint(_laserOn ? _texts.LaserHint : _texts.LaserOffHint);
+        ShowHint(_laserOn ? WithKeys(_texts.LaserHintKeys, GreenBoardKeys.Laser) : _texts.LaserOffHint);
     }
 
     private void ToggleSpotlight()
@@ -983,7 +1055,7 @@ public sealed class GreenBoardWindow : Window
         UpdateToolbar();
         if (_spotlightOn)
         {
-            ShowHint(_texts.SpotlightHint);
+            ShowHint(WithKeys(_texts.SpotlightHintKeys, GreenBoardKeys.Spotlight, GreenBoardKeys.WheelSpotlight));
         }
     }
 
@@ -1028,16 +1100,60 @@ public sealed class GreenBoardWindow : Window
     /// <summary>
     /// A break until the next full or half hour, in one key
     /// </summary>
-    private void StartBreakToNextHalfHour()
+    /// <summary>
+    /// A break: for the minutes of the settings (like ZoomIt), without them until the next full or half hour
+    /// </summary>
+    private void StartBreak()
     {
         CommitText();
-        var mark = ClockWidget.NextHalfHours(DateTime.Now, 1).First();
-        string time = mark.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
-        _clock.CountDownTo(mark, string.Format(_texts.ClockUntilCaption, time));
+        int minutes = _keyConfiguration?.BreakMinutes ?? 0;
+        if (minutes > 0)
+        {
+            _clock.CountDownFor(TimeSpan.FromMinutes(minutes), _texts.ClockForCaption);
+        }
+        else
+        {
+            var mark = ClockWidget.NextHalfHours(DateTime.Now, 1).First();
+            string time = mark.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+            _clock.CountDownTo(mark, string.Format(_texts.ClockUntilCaption, time));
+        }
         SetBreak(true);
         _clock.Visibility = Visibility.Visible;
         _clockPopup?.SetCurrentValue(Popup.IsOpenProperty, false);
         UpdateToolbar();
+    }
+
+    /// <summary>
+    /// A minute more (1) or less (-1) for the break, like ZoomIt's arrows and Ctrl+wheel
+    /// </summary>
+    private void ChangeBreak(int step)
+    {
+        if (_onBreak)
+        {
+            _clock.AddTime(TimeSpan.FromMinutes(step));
+        }
+    }
+
+    /// <summary>
+    /// ZoomIt's Alt+Tab on a break (setting BreakHidesWhenLeft): the break hides and goes on, the hotkey shows it again
+    /// </summary>
+    private void HideBreakWhenLeft()
+    {
+        if (!_onBreak || _pointer || _breakHidden || _keyConfiguration?.BreakHidesWhenLeft != true || !IsVisible)
+        {
+            return;
+        }
+        _breakHidden = true;
+        _barWindow?.Hide();
+        Hide();
+    }
+
+    private void ShowHiddenBreak()
+    {
+        _breakHidden = false;
+        Show();
+        Activate();
+        UpdateBarVisibility();
     }
 
     private void EndBreak()
@@ -1201,6 +1317,7 @@ public sealed class GreenBoardWindow : Window
     {
         _hint.Text = text;
         _hint.Visibility = Visibility.Visible;
+        PlacePresenterWindow();
         _hintTimer.Stop();
         _hintTimer.Start();
     }
@@ -1219,6 +1336,28 @@ public sealed class GreenBoardWindow : Window
             EndBreak();
             e.Handled = true;
             return;
+        }
+        if (_regionDesignation != null)
+        {
+            _regionStart = e.GetPosition(_pointerLayer);
+            _regionBox = new Rectangle { Stroke = Brushes.White, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 }, Fill = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)) };
+            UpdateRegionBox(_regionStart);
+            _pointerLayer.Children.Add(_regionBox);
+            _surface.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+        if (_zoomed && !_zoomHeld && _keyConfiguration?.ZoomFollowsUntilClick == true)
+        {
+            // ZoomIt: the click stops the view, the next one draws; a right click lets it follow again
+            _zoomHeld = true;
+            e.Handled = true;
+            return;
+        }
+        if (_drawingsHidden)
+        {
+            // Drawing shows the drawings again
+            ToggleDrawings();
         }
         CommitText();
         _help.Visibility = Visibility.Collapsed;
@@ -1374,7 +1513,7 @@ public sealed class GreenBoardWindow : Window
         if (await FreezeScreenAsync())
         {
             _frozenByKey = true;
-            ShowHint(_texts.BlurFrozenHint);
+            ShowHint(WithKeys(_texts.BlurFrozenHintKeys, GreenBoardKeys.Freeze));
         }
     }
 
@@ -1388,32 +1527,63 @@ public sealed class GreenBoardWindow : Window
         {
             return _tool;
         }
-        var modifiers = Keyboard.Modifiers;
-        bool control = (modifiers & ModifierKeys.Control) != 0;
-        bool shift = (modifiers & ModifierKeys.Shift) != 0;
-        if (control && shift)
+        // The keys held which say the most win: Ctrl+Shift (arrow) before Ctrl (rectangle)
+        var shapes = new (string Id, Tool Tool)[]
         {
-            return Tool.Arrow;
-        }
-        if (control)
-        {
-            return Tool.Rectangle;
-        }
-        if (shift)
-        {
-            return Tool.Line;
-        }
-        return Keyboard.IsKeyDown(Key.Tab) ? Tool.Ellipse : _tool;
+            (GreenBoardKeys.HoldArrow, Tool.Arrow), (GreenBoardKeys.HoldRectangle, Tool.Rectangle),
+            (GreenBoardKeys.HoldLine, Tool.Line), (GreenBoardKeys.HoldEllipse, Tool.Ellipse)
+        };
+        var best = shapes
+            .SelectMany(shape => Chords(shape.Id).Where(IsHeld).Select(chord => (shape.Tool, Weight: HeldWeight(chord))))
+            .OrderByDescending(match => match.Weight)
+            .FirstOrDefault();
+        return best.Weight > 0 ? best.Tool : _tool;
     }
+
+    /// <summary>
+    /// The keys of the action now (key map)
+    /// </summary>
+    private IReadOnlyList<KeyMapChord> Chords(string actionId) => GreenBoardKeys.KeysOf(KeyActions, _keyConfiguration, actionId);
+
+    /// <summary>
+    /// Keys held while drawing (KeyMouse.Drag): its modifiers are held (others may be too, e.g. Alt against snapping) and its key
+    /// </summary>
+    private static bool IsHeld(KeyMapChord chord) =>
+        chord.Mouse == KeyMouse.Drag && (chord.Key != Key.None || chord.Modifiers != ModifierKeys.None) &&
+        (Keyboard.Modifiers & chord.Modifiers) == chord.Modifiers && (chord.Key == Key.None || Keyboard.IsKeyDown(chord.Key));
+
+    private static int HeldWeight(KeyMapChord chord)
+    {
+        int weight = chord.Key == Key.None ? 0 : 1;
+        for (int bits = (int)chord.Modifiers; bits != 0; bits &= bits - 1)
+        {
+            weight++;
+        }
+        return weight;
+    }
+
+    /// <summary>
+    /// The wheel with exactly these modifiers is one of the action's keys
+    /// </summary>
+    private bool WheelIs(string actionId, ModifierKeys modifiers) =>
+        Chords(actionId).Any(chord => chord.Mouse == KeyMouse.Wheel && chord.Modifiers == modifiers);
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
+        if (_regionBox != null)
+        {
+            UpdateRegionBox(e.GetPosition(_pointerLayer));
+            return;
+        }
         var position = e.GetPosition(_ink);
         UpdateTip(e.GetPosition(_pointerLayer));
         if (e.LeftButton != MouseButtonState.Pressed)
         {
-            // While drawing or moving the view stays, the strokes don't swim
-            FollowZoom(e.GetPosition(_surface));
+            // While drawing or moving the view stays, the strokes don't swim; ZoomIt's zoom stands still until a right click
+            if (!_zoomHeld)
+            {
+                FollowZoom(e.GetPosition(_surface));
+            }
             UpdateSnap(position, SnapsToElements(_tool));
             return;
         }
@@ -1575,6 +1745,11 @@ public sealed class GreenBoardWindow : Window
 
     private void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (_regionBox != null)
+        {
+            FinishRegion(e.GetPosition(_pointerLayer));
+            return;
+        }
         if (_moving)
         {
             _moving = false;
@@ -1702,9 +1877,16 @@ public sealed class GreenBoardWindow : Window
             BorderThickness = new Thickness(1),
             FontSize = 12 + _thickness * 3,
             MinWidth = 40,
-            AcceptsReturn = true
+            AcceptsReturn = true,
+            TextAlignment = _textRight ? TextAlignment.Right : TextAlignment.Left
         };
-        AutomationProperties.SetName(_editing, _texts.Text);
+        if (_textRight)
+        {
+            // The right edge stays at the click, the text grows to the left
+            double right = at.X;
+            _editing.SizeChanged += (sender, _) => Canvas.SetLeft((TextBox)sender, right - ((TextBox)sender).ActualWidth);
+        }
+        AutomationProperties.SetName(_editing, WithKeys(_texts.TextKeys, GreenBoardKeys.Text));
         Canvas.SetLeft(_editing, at.X);
         Canvas.SetTop(_editing, at.Y);
         _ink.Children.Add(_editing);
@@ -1733,6 +1915,7 @@ public sealed class GreenBoardWindow : Window
             Text = editing.Text,
             Foreground = editing.Foreground,
             FontSize = editing.FontSize,
+            TextAlignment = editing.TextAlignment,
             // Where the text of the TextBox was: inside its border and padding
             Margin = new Thickness(editing.BorderThickness.Left + editing.Padding.Left + 2, editing.BorderThickness.Top + editing.Padding.Top + 1, 0, 0)
         };
@@ -1770,6 +1953,16 @@ public sealed class GreenBoardWindow : Window
                 CommitText();
                 e.Handled = true;
             }
+            else if (!IsTyped(key, Keyboard.Modifiers))
+            {
+                // ZoomIt's Up and Down (or Ctrl with a key): the size of the text while typing
+                int step = KeyIs(GreenBoardKeys.Thicker, key) ? 1 : KeyIs(GreenBoardKeys.Thinner, key) ? -1 : 0;
+                if (step != 0)
+                {
+                    ChangeSize(step);
+                    e.Handled = true;
+                }
+            }
             return;
         }
 
@@ -1779,6 +1972,13 @@ public sealed class GreenBoardWindow : Window
             e.Handled = true;
             return;
         }
+        // The + and - of the number pad are the same keys as + and -
+        key = key switch
+        {
+            Key.Add => Key.OemPlus,
+            Key.Subtract => Key.OemMinus,
+            _ => key
+        };
         var binding = _keys.Find(key, Keyboard.Modifiers, null);
         if (binding == null)
         {
@@ -1789,126 +1989,409 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// The keys of ZoomIt, and PowerPoint's Ctrl keys of the slide show for what ZoomIt doesn't have, so a presenter knows them
-    /// already. The order is the order of the key help (F1).
+    /// The actions of the key map, created once with the texts
+    /// </summary>
+    private IReadOnlyList<KeyMapAction> KeyActions => _keyActions ??= GreenBoardKeys.Actions(_texts);
+
+    /// <summary>
+    /// The keys of the action now, as the user reads them (e.g. "C, Ctrl+H"), "–" when it has none
+    /// </summary>
+    private string KeysText(params string[] actionIds)
+    {
+        var text = KeyMap.DisplayText(actionIds.SelectMany(id => GreenBoardKeys.KeysOf(KeyActions, _keyConfiguration, id)));
+        return text.Length == 0 ? "–" : text;
+    }
+
+    /// <summary>
+    /// A tooltip or hint with the keys of now in its placeholders; " ({0})" is left out when the action has no key
+    /// </summary>
+    private string WithKeys(string text, params string[] actionIds)
+    {
+        if (actionIds.Length == 1 && KeysText(actionIds[0]) == "–")
+        {
+            text = text.Replace(" ({0})", string.Empty);
+        }
+        return string.Format(text, actionIds.Select(id => (object)KeysText(id)).ToArray());
+    }
+
+    /// <summary>
+    /// The keys of the key map (Settings > Plugins > GreenBoard): those of the chosen baseline (Greenshot, ZoomIt or PowerPoint)
+    /// and the user's own. The order is the order of the key help (F1); a key which another action has already is left out.
     /// </summary>
     private void RegisterKeys()
     {
-        void Add(Key key, ModifierKeys modifiers, Func<string> description, Action action) =>
-            _keys.Register(new CaptureKeyBinding(this, null, key, modifiers, description, action));
+        // What each action does, and for some a shorter line in the key help (the colours are one line each, not one per colour)
+        var handlers = new Dictionary<string, (Action<Key> Execute, Func<string> Help)>();
+        void On(string id, Action execute, Func<string> help = null) => handlers[id] = (_ => execute(), help);
 
-        Add(Key.P, ModifierKeys.Control, () => _texts.KeyPen, () => SelectTool(Tool.Pen));
-        Add(Key.I, ModifierKeys.Control, () => _texts.KeyHighlighter, () => SelectTool(Tool.Highlighter));
+        On(GreenBoardKeys.Pen, () => SelectTool(Tool.Pen));
+        On(GreenBoardKeys.Highlighter, () => SelectTool(Tool.Highlighter));
         for (int i = 0; i < Palette.Length; i++)
         {
             int index = i;
-            if (Palette[i].Letter == Key.None)
-            {
-                continue;
-            }
-            // A letter is the pen in that colour, Shift with it the highlighter (ZoomIt)
-            Add(Palette[i].Letter, ModifierKeys.None, () => _texts.KeyPenColor, () =>
+            // The pen in that colour, Shift with the letter the highlighter (ZoomIt)
+            On(GreenBoardKeys.PenColor(i), () =>
             {
                 SelectColor(index);
                 if (_tool == Tool.Highlighter)
                 {
                     SelectTool(Tool.Pen);
                 }
-            });
-        }
-        for (int i = 0; i < Palette.Length; i++)
-        {
-            int index = i;
-            if (Palette[i].Letter != Key.None)
+            }, () => _texts.KeyPenColor);
+            On(GreenBoardKeys.HighlighterColor(i), () =>
             {
-                Add(Palette[i].Letter, ModifierKeys.Shift, () => _texts.KeyHighlighterColor, () =>
-                {
-                    SelectColor(index);
-                    SelectTool(Tool.Highlighter);
-                });
-            }
+                SelectColor(index);
+                SelectTool(Tool.Highlighter);
+            }, () => _texts.KeyHighlighterColor);
+            On(GreenBoardKeys.ColorNumber(i), () => SelectColor(index), () => _texts.KeyColorNumber);
         }
-        for (int i = 0; i < Palette.Length; i++)
+        On(GreenBoardKeys.CustomColor, () => SelectColor(Palette.Length));
+        On(GreenBoardKeys.Text, () =>
         {
-            int index = i;
-            // The number pad works the same (CaptureKeyRegistry)
-            Add(Key.D1 + i, ModifierKeys.None, () => _texts.KeyColorNumber, () => SelectColor(index));
-        }
-        Add(Key.D9, ModifierKeys.None, () => _texts.KeyCustomColor, () => SelectColor(Palette.Length));
-        Add(Key.T, ModifierKeys.None, () => _texts.KeyText, () => SelectTool(Tool.Text));
+            SelectTool(Tool.Text);
+            _textRight = false;
+        });
+        // ZoomIt's Shift+T: the text grows to the left of the click
+        On(GreenBoardKeys.TextRight, () =>
+        {
+            SelectTool(Tool.Text);
+            _textRight = true;
+        });
+        On(GreenBoardKeys.HideDrawings, ToggleDrawings);
+        On(GreenBoardKeys.CenterCursor, CenterCursor);
+        On(GreenBoardKeys.RegionCopy, () => StartRegion(nameof(WellKnownDestinations.Clipboard)));
+        On(GreenBoardKeys.RegionSave, () => StartRegion(nameof(WellKnownDestinations.FileNoDialog)));
+        On(GreenBoardKeys.RegionText, () => StartRegion(OcrDesignation));
         // X is ZoomIt's blur pen; Shift+X a solid box, which also covers the live monitor
-        Add(Key.X, ModifierKeys.None, () => _texts.KeyBlur, () => SelectTool(Tool.Blur));
-        Add(Key.X, ModifierKeys.Shift, () => _texts.KeyRedact, () => SelectTool(Tool.Redact));
-        Add(Key.OemPeriod, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
-        Add(Key.Decimal, ModifierKeys.None, () => _texts.KeyEmoji, OpenEmojiPicker);
+        On(GreenBoardKeys.Blur, () => SelectTool(Tool.Blur));
+        On(GreenBoardKeys.Redact, () => SelectTool(Tool.Redact));
+        On(GreenBoardKeys.Emoji, OpenEmojiPicker);
         if (_stamps != null)
         {
-            Add(Key.K, ModifierKeys.Control | ModifierKeys.Shift, () => _texts.KeyStamp, OpenStampPicker);
+            On(GreenBoardKeys.Stamp, OpenStampPicker);
         }
-        Add(Key.S, ModifierKeys.None, () => _texts.KeySelect, () => SelectTool(Tool.Select));
-        Add(Key.Up, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
-        Add(Key.OemPlus, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
-        Add(Key.Add, ModifierKeys.None, () => _texts.KeyThicker, () => ChangeThickness(1));
-        Add(Key.Down, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
-        Add(Key.OemMinus, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
-        Add(Key.Subtract, ModifierKeys.None, () => _texts.KeyThinner, () => ChangeThickness(-1));
-        Add(Key.Z, ModifierKeys.Control, () => _texts.KeyUndo, Undo);
-        Add(Key.E, ModifierKeys.None, () => _texts.KeyClear, ClearAll);
-        Add(Key.Delete, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
-        Add(Key.Back, ModifierKeys.None, () => _texts.KeyDelete, DeleteSelectedOrAll);
-        Add(Key.K, ModifierKeys.None, () => _texts.KeyBoard, NextBoard);
-        Add(Key.V, ModifierKeys.None, () => _texts.KeyCaptureCard, () => _ = ToggleCardAsync(null));
-        Add(Key.W, ModifierKeys.None, () => _texts.KeyMirrorActive, MirrorActiveWindow);
-        Add(Key.W, ModifierKeys.Shift, () => _texts.KeyMirrorWindow, OpenWindowList);
-        Add(Key.Space, ModifierKeys.None, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.Space, () => SetPointer(true)));
-        Add(Key.A, ModifierKeys.Control, () => string.Format(_texts.KeyPointer, GreenBoardRecipes.GetHotkey()), () => ActOnRelease(Key.A, () => SetPointer(true)));
-        Add(Key.C, ModifierKeys.None, () => _texts.KeyCursor, ToggleCursor);
-        Add(Key.H, ModifierKeys.Control, () => _texts.KeyCursor, ToggleCursor);
-        Add(Key.L, ModifierKeys.Control, () => _texts.KeyLaser, ToggleLaser);
-        Add(Key.F, ModifierKeys.None, () => _texts.KeySpotlight, ToggleSpotlight);
-        Add(Key.F, ModifierKeys.Shift, () => _texts.KeySpotlightElement, ToggleElementSpotlight);
-        Add(Key.N, ModifierKeys.None, () => _texts.KeyStep, () => SelectTool(Tool.Step));
-        Add(Key.S, ModifierKeys.Shift, () => _texts.KeySnapping, ToggleSnapping);
-        Add(Key.PageUp, ModifierKeys.None, () => _texts.KeySnapLarger, () => ChangeSnapLevel(1));
-        Add(Key.PageDown, ModifierKeys.None, () => _texts.KeySnapSmaller, () => ChangeSnapLevel(-1));
-        Add(Key.L, ModifierKeys.None, () => _texts.KeyFreeze, () => _ = ToggleFreezeAsync());
-        Add(Key.D1, ModifierKeys.Control, () => _texts.KeyZoom, () => _ = ToggleZoomAsync());
-        Add(Key.C, ModifierKeys.Control, () => _texts.KeyCopy, () => _ = ExportAsync(nameof(WellKnownDestinations.Clipboard), false));
-        Add(Key.S, ModifierKeys.Control, () => _texts.KeySave, () => _ = ExportAsync(nameof(WellKnownDestinations.FileNoDialog), false));
-        Add(Key.D, ModifierKeys.Control, () => _texts.KeyDestination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true));
-        Add(Key.D3, ModifierKeys.Control, () => _texts.KeyClock, OpenClockSettings);
-        Add(Key.D3, ModifierKeys.Control | ModifierKeys.Shift, () => _texts.KeyBreak, StartBreakToNextHalfHour);
-        Add(Key.M, ModifierKeys.None, () => _texts.KeyMonitor, MoveToNextMonitor);
-        Add(Key.M, ModifierKeys.Shift, () => _texts.KeyBarMonitor, MoveBarToNextMonitor);
-        Add(Key.F1, ModifierKeys.None, () => _texts.KeyHelp, ToggleHelp);
-        Add(Key.Escape, ModifierKeys.None, () => _texts.KeyClose, () =>
+        On(GreenBoardKeys.Select, () => SelectTool(Tool.Select));
+        On(GreenBoardKeys.Thicker, () => ChangeSize(1));
+        On(GreenBoardKeys.Thinner, () => ChangeSize(-1));
+        On(GreenBoardKeys.Undo, Undo);
+        On(GreenBoardKeys.Clear, ClearAll);
+        On(GreenBoardKeys.Delete, () =>
         {
             if (_selected != null)
             {
-                Select(null);
+                RemoveSelected();
             }
-            else if (_zoomed)
+        });
+        On(GreenBoardKeys.Board, NextBoard);
+        On(GreenBoardKeys.Whiteboard, () => ToggleBoard(Brushes.White));
+        On(GreenBoardKeys.Blackboard, () => ToggleBoard(Brushes.Black));
+        On(GreenBoardKeys.Camera, () => _ = ToggleCardAsync(null));
+        On(GreenBoardKeys.MirrorActive, MirrorActiveWindow);
+        On(GreenBoardKeys.MirrorList, OpenWindowList);
+        // The pointer gives the keys away, so it waits for the release of its key
+        handlers[GreenBoardKeys.Pointer] = (key => ActOnRelease(key, () => SetPointer(true)), null);
+        On(GreenBoardKeys.Cursor, ToggleCursor);
+        On(GreenBoardKeys.Laser, ToggleLaser);
+        On(GreenBoardKeys.Spotlight, ToggleSpotlight);
+        On(GreenBoardKeys.SpotlightElement, ToggleElementSpotlight);
+        On(GreenBoardKeys.Step, () => SelectTool(Tool.Step));
+        On(GreenBoardKeys.Snapping, ToggleSnapping);
+        On(GreenBoardKeys.SnapLarger, () => ChangeSnapLevel(1));
+        On(GreenBoardKeys.SnapSmaller, () => ChangeSnapLevel(-1));
+        On(GreenBoardKeys.Freeze, () => _ = ToggleFreezeAsync());
+        On(GreenBoardKeys.Zoom, () => _ = ToggleZoomAsync());
+        On(GreenBoardKeys.LiveZoom, () => _ = ToggleLiveZoomAsync());
+        On(GreenBoardKeys.ZoomIn, () => ChangeZoom(1));
+        On(GreenBoardKeys.ZoomOut, () => ChangeZoom(-1));
+        On(GreenBoardKeys.LiveDraw, DrawLive);
+        On(GreenBoardKeys.ZoomMouseMonitor, ToggleZoomMouseMonitor);
+        On(GreenBoardKeys.Record, () => _ = ToggleRecordingAsync(MonitorTarget));
+        On(GreenBoardKeys.RecordRegion, () =>
+        {
+            if (_recording != null)
             {
-                LeaveZoom();
+                _ = StopRecordingAsync();
+                return;
             }
-            else if (_frozenOn)
+            StartRegion(RecordDesignation);
+        });
+        On(GreenBoardKeys.RecordWindow, () => _ = ToggleRecordingAsync(WindowUnderMouseTarget));
+        On(GreenBoardKeys.Copy, () => _ = ExportAsync(nameof(WellKnownDestinations.Clipboard), false));
+        On(GreenBoardKeys.Save, () => _ = ExportAsync(nameof(WellKnownDestinations.FileNoDialog), false));
+        On(GreenBoardKeys.Destination, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true));
+        On(GreenBoardKeys.Clock, OpenClockSettings);
+        On(GreenBoardKeys.Break, StartBreak);
+        On(GreenBoardKeys.BreakLonger, () => ChangeBreak(1));
+        On(GreenBoardKeys.BreakShorter, () => ChangeBreak(-1));
+        On(GreenBoardKeys.Monitor, MoveToNextMonitor);
+        On(GreenBoardKeys.BarMonitor, MoveBarToNextMonitor);
+        On(GreenBoardKeys.Help, ToggleHelp);
+        On(GreenBoardKeys.Close, () => LeaveOrClose());
+        var baseline = GreenBoardKeys.Current(_keyConfiguration);
+        var overrides = _keyConfiguration?.KeyOverrides;
+        // A key can have an action for each scope (+ the thickness, while zoomed the zoom, on a break its time)
+        var byChord = new Dictionary<(Key Key, ModifierKeys Modifiers), List<(KeyMapAction Action, Action<Key> Execute, Func<string> Help)>>();
+        var order = new List<(Key Key, ModifierKeys Modifiers)>();
+        foreach (var action in KeyActions)
+        {
+            if (!handlers.TryGetValue(action.Id, out var handler))
             {
-                Unfreeze();
+                // e.g. the stamp without the Stamps plugin
+                continue;
             }
-            else if (_onBreak)
+            var help = handler.Help ?? (() => action.Description);
+            // The mouse (wheel, right click, keys held while drawing) is looked up where it happens
+            foreach (var chord in KeyMap.KeysOf(action, baseline, overrides).Where(chord => chord.Mouse == KeyMouse.None))
             {
-                EndBreak();
+                var id = (chord.Key, chord.Modifiers);
+                if (!byChord.TryGetValue(id, out var actions))
+                {
+                    byChord[id] = actions = new List<(KeyMapAction, Action<Key>, Func<string>)>();
+                    order.Add(id);
+                }
+                var owner = actions.FirstOrDefault(other => other.Action.Scope == null || action.Scope == null || other.Action.Scope == action.Scope);
+                if (owner.Action != null)
+                {
+                    // The key map editor marks it, the first action keeps the key
+                    Log.WarnFormat("The key {0} of {1} is left out, {2} has it", chord, action.Id, owner.Action.Id);
+                    continue;
+                }
+                actions.Add((action, handler.Execute, help));
             }
-            else if (HasBackground)
+        }
+        foreach (var id in order)
+        {
+            var actions = byChord[id];
+            if (actions.Count == 0)
             {
-                // The desktop again, so you see what is there
-                RemoveBackground();
+                continue;
+            }
+            var key = id.Key;
+            Func<string> help = actions.Count == 1 ? actions[0].Help : () => string.Join("; ", actions.Select(action => action.Help()).Distinct());
+            try
+            {
+                _keys.Register(new CaptureKeyBinding(this, null, key, id.Modifiers, help, () => PickByScope(actions, action => action.Action.Scope).Execute?.Invoke(key)));
+            }
+            catch (Exception ex) when (ex is CaptureKeyConflictException || ex is ArgumentException)
+            {
+                Log.WarnFormat("The key {0} of {1} is left out: {2}", key, actions[0].Action.Id, ex.Message);
+            }
+        }
+    }
+
+    // The scopes which come first while they are active: a key or the wheel does what fits now
+    private static readonly string[] ScopeOrder = { "break", "spotlight", "zoom" };
+
+    /// <summary>
+    /// The scope is active now: on a break, the spotlight is on, the view of the zoom follows the mouse; the others always
+    /// </summary>
+    private bool ScopeActive(string scope) => scope switch
+    {
+        "break" => _onBreak,
+        "spotlight" => _spotlightOn || _spotElementOn,
+        "zoom" => ZoomFollows,
+        _ => true
+    };
+
+    /// <summary>
+    /// The one of the actions (of the same key) for what is active now, else the one without a special scope; default when none fits
+    /// </summary>
+    private T PickByScope<T>(IList<T> actions, Func<T, string> scopeOf)
+    {
+        foreach (var scope in ScopeOrder)
+        {
+            if (!ScopeActive(scope))
+            {
+                continue;
+            }
+            foreach (var action in actions)
+            {
+                if (scopeOf(action) == scope)
+                {
+                    return action;
+                }
+            }
+        }
+        return actions.FirstOrDefault(action => !ScopeOrder.Contains(scopeOf(action)));
+    }
+
+    /// <summary>
+    /// The key (without the mouse) is one of the action's, with the modifiers held now
+    /// </summary>
+    private bool KeyIs(string actionId, Key key) =>
+        Chords(actionId).Any(chord => chord.Mouse == KeyMouse.None && chord.Key == key && chord.Modifiers == Keyboard.Modifiers);
+
+    /// <summary>
+    /// The key goes into the text while typing: everything without Ctrl or Alt, except Up, Down, PageUp, PageDown and the F keys
+    /// </summary>
+    private static bool IsTyped(Key key, ModifierKeys modifiers)
+    {
+        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+        {
+            return false;
+        }
+        return key is not (Key.Up or Key.Down or Key.PageUp or Key.PageDown) && (key < Key.F1 || key > Key.F24);
+    }
+
+    /// <summary>
+    /// Esc (and ZoomIt's right click): end the region, the selection, the zoom, the freeze, the break or the background, without
+    /// them close GreenBoard
+    /// </summary>
+    private void LeaveOrClose(bool byClick = false)
+    {
+        if (_regionDesignation != null)
+        {
+            EndRegion();
+        }
+        else if (_selected != null)
+        {
+            Select(null);
+        }
+        else if (_zoomed)
+        {
+            LeaveZoom();
+        }
+        else if (_frozenOn)
+        {
+            Unfreeze();
+        }
+        else if (_onBreak)
+        {
+            EndBreak();
+        }
+        else if (HasBackground)
+        {
+            // The desktop again, so you see what is there
+            RemoveBackground();
+        }
+        else
+        {
+            if (byClick)
+            {
+                // On the release of the button, nothing goes to the window below
+                Close();
             }
             else
             {
                 ActOnRelease(Key.Escape, Close);
             }
-        });
+        }
+    }
+
+    /// <summary>
+    /// A right click (ZoomIt): leaves like Esc when it is a key of the action
+    /// </summary>
+    private void OnRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_pointer)
+        {
+            return;
+        }
+        if (_zoomed && _zoomHeld)
+        {
+            // ZoomIt: the right click ends drawing, the view follows the mouse again
+            e.Handled = true;
+            CommitText();
+            _zoomHeld = false;
+            FollowZoom(e.GetPosition(_surface));
+            return;
+        }
+        var modifiers = Keyboard.Modifiers;
+        if (Chords(GreenBoardKeys.ClickClose).Any(chord => chord.Mouse == KeyMouse.RightClick && chord.Modifiers == modifiers))
+        {
+            e.Handled = true;
+            LeaveOrClose(byClick: true);
+        }
+    }
+
+    /// <summary>
+    /// PowerPoint's Ctrl+M: hide the drawings or show them again; drawing shows them too
+    /// </summary>
+    private void ToggleDrawings()
+    {
+        _drawingsHidden = !_drawingsHidden;
+        if (_drawingsHidden)
+        {
+            CommitText();
+            Select(null);
+        }
+        _ink.Visibility = _drawingsHidden ? Visibility.Hidden : Visibility.Visible;
+        ShowHint(_drawingsHidden ? string.Format(_texts.DrawingsHiddenHint, KeysText(GreenBoardKeys.HideDrawings)) : _texts.DrawingsShownHint);
+    }
+
+    /// <summary>
+    /// ZoomIt's Space: the mouse cursor to the middle of the monitor
+    /// </summary>
+    private void CenterCursor()
+    {
+        System.Windows.Forms.Cursor.Position = new System.Drawing.Point(_monitorBounds.X + _monitorBounds.Width / 2, _monitorBounds.Y + _monitorBounds.Height / 2);
+    }
+
+    /// <summary>
+    /// ZoomIt's Ctrl+6, Ctrl+Shift+6, Ctrl+Alt+6, Ctrl+Shift+C and Ctrl+Shift+S: drag around a region, it goes with the drawings to
+    /// the destination (the clipboard, a file, the text by OCR)
+    /// </summary>
+    private void StartRegion(string designation)
+    {
+        if (_exporting)
+        {
+            return;
+        }
+        if (_pointer)
+        {
+            SetPointer(false);
+        }
+        CommitText();
+        Select(null);
+        _help.Visibility = Visibility.Collapsed;
+        _regionDesignation = designation;
+        _surface.Cursor = Cursors.Cross;
+        ShowHint(designation == RecordDesignation ? _texts.RecordRegionHint : _texts.RegionHint);
+    }
+
+    private void UpdateRegionBox(Point to)
+    {
+        Canvas.SetLeft(_regionBox, Math.Min(_regionStart.X, to.X));
+        Canvas.SetTop(_regionBox, Math.Min(_regionStart.Y, to.Y));
+        _regionBox.Width = Math.Abs(to.X - _regionStart.X);
+        _regionBox.Height = Math.Abs(to.Y - _regionStart.Y);
+    }
+
+    private void FinishRegion(Point end)
+    {
+        _surface.ReleaseMouseCapture();
+        string designation = _regionDesignation;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int x = (int)Math.Round(Math.Min(_regionStart.X, end.X) * dpi.DpiScaleX);
+        int y = (int)Math.Round(Math.Min(_regionStart.Y, end.Y) * dpi.DpiScaleY);
+        int width = (int)Math.Round(Math.Abs(end.X - _regionStart.X) * dpi.DpiScaleX);
+        int height = (int)Math.Round(Math.Abs(end.Y - _regionStart.Y) * dpi.DpiScaleY);
+        EndRegion();
+        var region = System.Drawing.Rectangle.Intersect(new System.Drawing.Rectangle(x, y, width, height), new System.Drawing.Rectangle(0, 0, _monitorBounds.Width, _monitorBounds.Height));
+        if (region.Width < 3 || region.Height < 3)
+        {
+            return;
+        }
+        if (designation == RecordDesignation)
+        {
+            var bounds = new NativeRect(_monitorBounds.X + region.X, _monitorBounds.Y + region.Y, region.Width, region.Height);
+            _ = ToggleRecordingAsync(() => VideoCaptureTarget.FromRegion(bounds));
+            return;
+        }
+        _ = ExportAsync(designation, false, region);
+    }
+
+    private void EndRegion()
+    {
+        if (_regionBox != null)
+        {
+            _pointerLayer.Children.Remove(_regionBox);
+            _regionBox = null;
+            _surface.ReleaseMouseCapture();
+        }
+        _regionDesignation = null;
+        UpdateCursor();
+        _hint.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>
@@ -1985,11 +2468,21 @@ public sealed class GreenBoardWindow : Window
             return false;
         }
         _freezing = true;
+        // The live zoom becomes the frozen zoom: the monitor without the magnifier is captured, the stage keeps the zoom
+        bool fromLiveZoom = StopMagnifier();
         try
         {
+            if (fromLiveZoom)
+            {
+                await _magnifierStopping;
+            }
             using var background = await CaptureBackgroundAsync();
             if (background == null || !IsLoaded)
             {
+                if (fromLiveZoom)
+                {
+                    EndZoom();
+                }
                 return false;
             }
             var source = background.ToBitmapSource();
@@ -2001,6 +2494,10 @@ public sealed class GreenBoardWindow : Window
         }
         catch (Exception)
         {
+            if (fromLiveZoom)
+            {
+                EndZoom();
+            }
             ShowHint(_texts.ZoomFailed);
             return false;
         }
@@ -2024,7 +2521,7 @@ public sealed class GreenBoardWindow : Window
         if (await FreezeScreenAsync())
         {
             _frozenByKey = true;
-            ShowHint(_texts.FreezeHint);
+            ShowHint(WithKeys(_texts.FreezeHintKeys, GreenBoardKeys.Freeze));
         }
     }
 
@@ -2033,7 +2530,11 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void Unfreeze()
     {
-        EndZoom();
+        // The live zoom stays, e.g. in the pointer mode the applications are used enlarged
+        if (_magnifier == null)
+        {
+            EndZoom();
+        }
         _frozenOn = false;
         _frozenByKey = false;
         // Back on the live monitor: the drawings go to where their parts are now
@@ -2056,6 +2557,12 @@ public sealed class GreenBoardWindow : Window
     {
         if (_zoomed)
         {
+            if (_magnifier != null)
+            {
+                // ZoomIt: the frozen zoom from the live zoom, at the same place
+                await FreezeScreenAsync();
+                return;
+            }
             LeaveZoom();
             return;
         }
@@ -2065,16 +2572,17 @@ public sealed class GreenBoardWindow : Window
         }
         _zoomed = true;
         _zoom = 2;
+        _zoomHeld = false;
         UpdateInkCache();
         FollowZoom(Mouse.GetPosition(_surface));
         UpdateResolutions();
         UpdateToolbar();
-        ShowHint(_texts.ZoomStartHint);
+        ShowHint(WithKeys(_texts.ZoomStartHintKeys, GreenBoardKeys.Zoom));
     }
 
     private void LeaveZoom()
     {
-        if (_frozenByKey)
+        if (_frozenByKey || _magnifier != null)
         {
             EndZoom();
         }
@@ -2095,6 +2603,8 @@ public sealed class GreenBoardWindow : Window
         }
         _zoomed = false;
         _zoom = 1;
+        _zoomHeld = false;
+        StopMagnifier();
         _zoomTransform.Matrix = Matrix.Identity;
         UpdateInkCache();
         UpdateResolutions();
@@ -2103,11 +2613,297 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
+    /// The live zoom (ZoomIt's LiveZoom): the monitor enlarged around the mouse while the applications keep running, the drawings
+    /// enlarged with it. On a frozen monitor (or with a board, camera or window as the background) the frozen zoom; again ends it.
+    /// </summary>
+    private async Task ToggleLiveZoomAsync()
+    {
+        if (_zoomed)
+        {
+            LeaveZoom();
+            return;
+        }
+        if (_frozenOn || HasBackground)
+        {
+            await ToggleZoomAsync();
+            return;
+        }
+        var own = new WindowInteropHelper(this).Handle;
+        var bar = _barWindow == null ? IntPtr.Zero : new WindowInteropHelper(_barWindow).Handle;
+        if (_magnifierStarting)
+        {
+            return;
+        }
+        _magnifierStarting = true;
+        try
+        {
+            _magnifier = await LiveMagnifier.StartAsync(_monitorBounds, own, own, bar);
+        }
+        finally
+        {
+            _magnifierStarting = false;
+        }
+        if (_magnifier != null && (_zoomed || !IsLoaded))
+        {
+            // Meanwhile zoomed otherwise or closed
+            _magnifier.Dispose();
+            _magnifier = null;
+            return;
+        }
+        if (_magnifier == null)
+        {
+            // Without the Windows magnifier the frozen zoom
+            await ToggleZoomAsync();
+            return;
+        }
+        _zoomed = true;
+        _zoom = 2;
+        _zoomHeld = false;
+        _followedAt = null;
+        UpdateInkCache();
+        FollowZoom(Mouse.GetPosition(_surface));
+        UpdateResolutions();
+        UpdateFollowing();
+        UpdateToolbar();
+        ShowHint(WithKeys(_texts.LiveZoomHintKeys, GreenBoardKeys.LiveZoom));
+    }
+
+    /// <summary>
+    /// The file of a new video in the folder of the settings; null is Videos\Greenshot (the default of the recording)
+    /// </summary>
+    private string RecordingFilePath()
+    {
+        var directory = _keyConfiguration?.RecordingDirectory;
+        return string.IsNullOrWhiteSpace(directory) ? null : System.IO.Path.Combine(directory.Trim(), $"Greenshot_Recording_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
+    }
+
+    /// <summary>
+    /// ZoomIt's Ctrl+5: a video of the monitor, a region or a window with the drawings (the bar isn't in it), again to stop.
+    /// It goes to Videos\Greenshot like the recordings of Greenshot.
+    /// </summary>
+    private async Task ToggleRecordingAsync(Func<VideoCaptureTarget> target)
+    {
+        if (_recording != null)
+        {
+            await StopRecordingAsync();
+            return;
+        }
+        if (_recordingStarting)
+        {
+            return;
+        }
+        var what = target();
+        if (what == null)
+        {
+            return;
+        }
+        _recordingStarting = true;
+        try
+        {
+            var service = new WindowsGraphicsCaptureVideoService();
+            if (!service.IsSupported)
+            {
+                ShowHint(string.Format(_texts.RecordingFailed, "Windows Graphics Capture"));
+                return;
+            }
+            _recording = await service.StartRecordingAsync(new VideoCaptureOptions { Target = what, CaptureCursor = true, AudioSource = _keyConfiguration?.RecordingAudio ?? AudioCaptureSource.None, OutputFilePath = RecordingFilePath() });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("The recording can't start", ex);
+            ShowHint(string.Format(_texts.RecordingFailed, ex.Message));
+        }
+        finally
+        {
+            _recordingStarting = false;
+            UpdateToolbar();
+        }
+    }
+
+    private async Task StopRecordingAsync()
+    {
+        var recording = _recording;
+        _recording = null;
+        UpdateToolbar();
+        if (recording != null)
+        {
+            await FinishRecordingAsync(recording, showResult: true);
+        }
+    }
+
+    private async Task FinishRecordingAsync(IVideoRecordingSession recording, bool showResult)
+    {
+        try
+        {
+            var result = await recording.StopAsync();
+            Log.InfoFormat("GreenBoard recorded {0}", result.FilePath);
+            if (showResult)
+            {
+                ShowHint(string.Format(_texts.RecordingSavedHint, result.FilePath));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("The recording can't be saved", ex);
+            if (showResult)
+            {
+                ShowHint(string.Format(_texts.RecordingFailed, ex.Message));
+            }
+        }
+        finally
+        {
+            recording.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The monitor of GreenBoard
+    /// </summary>
+    private VideoCaptureTarget MonitorTarget()
+    {
+        var display = DisplayInfo.AllDisplayInfos.FirstOrDefault(d => d.Bounds.Equals(_monitorBounds));
+        return display == null ? null : VideoCaptureTarget.FromMonitor(display.MonitorHandle);
+    }
+
+    /// <summary>
+    /// ZoomIt's Ctrl+Alt+5: the window under the mouse, as the region it covers on the monitor, so the drawings are in the video
+    /// </summary>
+    private VideoCaptureTarget WindowUnderMouseTarget()
+    {
+        var cursor = User32Api.GetCursorLocation();
+        var handle = _snapper.WindowAt(cursor);
+        if (handle == IntPtr.Zero)
+        {
+            return MonitorTarget();
+        }
+        var bounds = InteropWindowFactory.CreateFor(handle).GetInfo().Bounds.Intersect(_monitorBounds);
+        return bounds.Width < 3 || bounds.Height < 3 ? null : VideoCaptureTarget.FromRegion(bounds);
+    }
+
+    /// <summary>
+    /// The live zoom of the monitor with the mouse, shown on GreenBoard's monitor (setting ZoomMonitorWithMouse): the presenter
+    /// zooms into their own screen for the audience. The drawings belong to GreenBoard's monitor, they are hidden meanwhile; the
+    /// magnifier shows the mouse cursor, so the audience sees where it is.
+    /// </summary>
+    private void ZoomElsewhere(NativePoint cursor)
+    {
+        var display = DisplayInfo.AllDisplayInfos.FirstOrDefault(d => d.Bounds.Contains(cursor));
+        if (display == null)
+        {
+            return;
+        }
+        if (!_zoomingElsewhere)
+        {
+            _zoomingElsewhere = true;
+            _stage.Visibility = Visibility.Hidden;
+            _magnifier.ShowCursor(true);
+        }
+        var source = display.Bounds;
+        int width = (int)Math.Round(_monitorBounds.Width / _zoom);
+        int height = (int)Math.Round(_monitorBounds.Height / _zoom);
+        // As on this monitor: the point under the mouse is where it is on its monitor, at the edge you see the edge
+        int x = cursor.X - (int)Math.Round((cursor.X - source.X) * (double)width / source.Width);
+        int y = cursor.Y - (int)Math.Round((cursor.Y - source.Y) * (double)height / source.Height);
+        _magnifier.Show(new NativeRect(x, y, width, height), _zoom);
+    }
+
+    /// <summary>
+    /// The live zoom shows this monitor again (with its drawings), after it showed another one
+    /// </summary>
+    private void ZoomHere()
+    {
+        if (!_zoomingElsewhere)
+        {
+            return;
+        }
+        _zoomingElsewhere = false;
+        _stage.Visibility = Visibility.Visible;
+        _magnifier?.ShowCursor(false);
+        _followedAt = null;
+    }
+
+    /// <summary>
+    /// Switches the setting ZoomMonitorWithMouse while presenting: off, the live zoom stays on GreenBoard's monitor
+    /// </summary>
+    private void ToggleZoomMouseMonitor()
+    {
+        if (_keyConfiguration == null)
+        {
+            return;
+        }
+        _keyConfiguration.ZoomMonitorWithMouse = !_keyConfiguration.ZoomMonitorWithMouse;
+        IniConfigRegistry.Get()?.Save();
+        if (!_keyConfiguration.ZoomMonitorWithMouse && _zoomingElsewhere)
+        {
+            // Back to this monitor, around the middle until the mouse comes back
+            ZoomHere();
+            FollowZoom(new Point(ActualWidth / 2, ActualHeight / 2));
+        }
+        ShowHint(_keyConfiguration.ZoomMonitorWithMouse ? _texts.ZoomMouseMonitorOnHint : _texts.ZoomMouseMonitorOffHint);
+    }
+
+    /// <summary>
+    /// The magnifier of the live zoom is gone; true when there was one
+    /// </summary>
+    private bool StopMagnifier()
+    {
+        if (_magnifier == null)
+        {
+            return false;
+        }
+        _magnifierStopping = _magnifier.StopAsync();
+        _magnifier = null;
+        _followedAt = null;
+        if (_zoomingElsewhere)
+        {
+            _zoomingElsewhere = false;
+            _stage.Visibility = Visibility.Visible;
+        }
+        UpdateFollowing();
+        return true;
+    }
+
+    /// <summary>
+    /// The view of the zoom follows the mouse now: the wheel, Up and Down (ZoomIt) zoom
+    /// </summary>
+    private bool ZoomFollows => _zoomed && !_zoomHeld && _editing == null && _selected == null;
+
+    /// <summary>
+    /// Zoom in (1) or out (-1) around the mouse
+    /// </summary>
+    private void ChangeZoom(int step)
+    {
+        if (!_zoomed)
+        {
+            return;
+        }
+        _zoom = Math.Max(1, Math.Min(MaxZoom, _zoom * (step > 0 ? 1.25 : 1 / 1.25)));
+        FollowZoom(Mouse.GetPosition(_surface));
+        UpdateResolutions();
+        ShowHint(string.Format(_texts.ZoomHint, Math.Round(_zoom, 1)));
+    }
+
+    /// <summary>
+    /// ZoomIt's LiveDraw: drawing on the live monitor, the frozen picture goes (the live zoom stays)
+    /// </summary>
+    private void DrawLive()
+    {
+        if (_frozenOn)
+        {
+            Unfreeze();
+        }
+        if (_tool is Tool.Select or Tool.Text)
+        {
+            SelectTool(Tool.Pen);
+        }
+    }
+
+    /// <summary>
     /// What GreenBoard shows, as an image with the monitor under it (frozen: the frozen picture), like ZoomIt's Ctrl+C and Ctrl+S.
     /// <paramref name="editable"/>: the drawings are elements of their own, so the editor (also from the destination window) can
     /// move, change or delete them.
     /// </summary>
-    private async Task ExportAsync(string designation, bool editable)
+    private async Task ExportAsync(string designation, bool editable, System.Drawing.Rectangle? region = null)
     {
         if (_exporting)
         {
@@ -2143,6 +2939,13 @@ public sealed class GreenBoardWindow : Window
                         graphics.DrawImage(background, 0, 0, width, height);
                     }
                     graphics.DrawImage(overlayBitmap, 0, 0, width, height);
+                }
+                if (region is { } crop)
+                {
+                    // Only the region (ZoomIt's snip and crop)
+                    var cropped = flat.Clone(crop, flat.PixelFormat);
+                    flat.Dispose();
+                    flat = cropped;
                 }
                 var factory = SimpleServiceProvider.Current.GetInstance<Func<ISurface>>() ?? throw new InvalidOperationException("Greenshot has no surface factory");
                 surface = factory();
@@ -2338,17 +3141,16 @@ public sealed class GreenBoardWindow : Window
         matrix.Translate(-mouse.X * (_zoom - 1), -mouse.Y * (_zoom - 1));
         _zoomTransform.Matrix = matrix;
         UpdateSelectionBox();
-    }
-
-    private void DeleteSelectedOrAll()
-    {
-        if (_selected != null)
+        if (_magnifier != null)
         {
-            RemoveSelected();
-        }
-        else
-        {
-            ClearAll();
+            // The same in pixels of the screen: the point under the mouse stays where it is, around it the monitor is enlarged
+            _followedAt = mouse;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int x = (int)Math.Round(mouse.X * dpi.DpiScaleX * (_zoom - 1) / _zoom);
+            int y = (int)Math.Round(mouse.Y * dpi.DpiScaleY * (_zoom - 1) / _zoom);
+            int width = (int)Math.Round(_monitorBounds.Width / _zoom);
+            int height = (int)Math.Round(_monitorBounds.Height / _zoom);
+            _magnifier.Show(new NativeRect(_monitorBounds.X + x, _monitorBounds.Y + y, width, height), _zoom);
         }
     }
 
@@ -2358,14 +3160,25 @@ public sealed class GreenBoardWindow : Window
     private IList<KeyHelpRow> HelpRows()
     {
         var rows = CaptureKeyHelp.GetRows(_keys.Bindings, null);
-        // After the colours: the shapes, keys held while drawing with the pen (ZoomIt)
+        // After the colours: the keys held while drawing (ZoomIt's shapes); the wheel and the right click at the end
         int index = rows.Select((row, i) => (row, i)).Where(entry => entry.row.Description == _texts.KeyColorNumber).Select(entry => entry.i + 1).FirstOrDefault();
-        rows.Insert(index, new KeyHelpRow(new List<string> { "Shift" }, _texts.KeyHoldLine));
-        rows.Insert(index + 1, new KeyHelpRow(new List<string> { "Ctrl" }, _texts.KeyHoldRectangle));
-        rows.Insert(index + 2, new KeyHelpRow(new List<string> { "Tab" }, _texts.KeyHoldEllipse));
-        rows.Insert(index + 3, new KeyHelpRow(new List<string> { "Ctrl+Shift" }, _texts.KeyHoldArrow));
-        rows.Add(new KeyHelpRow(new List<string> { _texts.KeyWheelName }, _texts.KeyWheel));
-        rows.Add(new KeyHelpRow(new List<string> { "Ctrl+" + _texts.KeyWheelName }, _texts.KeyCtrlWheel));
+        foreach (var action in KeyActions.Where(action => action.Input != KeyMouse.None))
+        {
+            var keys = Chords(action.Id).Select(chord => chord.DisplayText).Distinct().ToList();
+            if (keys.Count == 0)
+            {
+                continue;
+            }
+            var row = new KeyHelpRow(keys, action.Description);
+            if (action.Input == KeyMouse.Drag)
+            {
+                rows.Insert(index++, row);
+            }
+            else
+            {
+                rows.Add(row);
+            }
+        }
         return rows;
     }
 
@@ -2396,6 +3209,21 @@ public sealed class GreenBoardWindow : Window
         StopCard();
         _board.Background = board ? Brushes.Black : Brushes.White;
         _board.Visibility = Visibility.Visible;
+        UpdateToolbar();
+    }
+
+    /// <summary>
+    /// The whiteboard or the blackboard (ZoomIt's W and K, PowerPoint's W and B), again the desktop
+    /// </summary>
+    private void ToggleBoard(Brush brush)
+    {
+        bool show = _board.Visibility != Visibility.Visible || !ReferenceEquals(_board.Background, brush);
+        if (show)
+        {
+            StopCard();
+        }
+        _board.Background = brush;
+        _board.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         UpdateToolbar();
     }
 
@@ -2587,7 +3415,7 @@ public sealed class GreenBoardWindow : Window
     /// <summary>
     /// Snapping is on, and Alt isn't held to draw without it this once
     /// </summary>
-    private bool SnapAllowed => _snapOn && (Keyboard.Modifiers & ModifierKeys.Alt) == 0;
+    private bool SnapAllowed => _snapOn && !Chords(GreenBoardKeys.HoldNoSnap).Any(IsHeld);
 
     private void ToggleSnapping()
     {
@@ -2746,20 +3574,34 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
-        if ((_spotlightOn || _spotElementOn) && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        var modifiers = Keyboard.Modifiers;
+        if (_onBreak && WheelIs(GreenBoardKeys.WheelBreak, modifiers))
+        {
+            ChangeBreak(step);
+            return;
+        }
+        if ((_spotlightOn || _spotElementOn) && WheelIs(GreenBoardKeys.WheelSpotlight, modifiers))
         {
             _spotRadius = Math.Max(MinSpotRadius, Math.Min(MaxSpotRadius, _spotRadius * (step > 0 ? 1.15 : 1 / 1.15)));
             UpdateSpotlightSize();
             return;
         }
-        if (_zoomed && _editing == null && _selected == null)
+        if (ZoomFollows && WheelIs(GreenBoardKeys.WheelZoom, modifiers))
         {
-            _zoom = Math.Max(1, Math.Min(MaxZoom, _zoom * (step > 0 ? 1.25 : 1 / 1.25)));
-            FollowZoom(Mouse.GetPosition(_surface));
-            UpdateResolutions();
-            ShowHint(string.Format(_texts.ZoomHint, Math.Round(_zoom, 1)));
+            ChangeZoom(step);
             return;
         }
+        if (WheelIs(GreenBoardKeys.WheelSize, modifiers))
+        {
+            ChangeSize(step);
+        }
+    }
+
+    /// <summary>
+    /// Larger (1) or smaller (-1): the text being typed, the selected picture or text, else the thickness of the pen
+    /// </summary>
+    private void ChangeSize(int step)
+    {
         if (_editing != null)
         {
             _editing.FontSize = NextFontSize(_editing.FontSize, step);
@@ -2911,7 +3753,7 @@ public sealed class GreenBoardWindow : Window
             _cardImage.CaptureSource = _cardSource;
             _cardBackground.Visibility = Visibility.Visible;
             _board.Visibility = Visibility.Collapsed;
-            ShowHint(string.Format(_texts.CaptureCardHint, _cardSource.Device.Name));
+            ShowHint(string.Format(_texts.CaptureCardHintKeys, _cardSource.Device.Name, KeysText(GreenBoardKeys.Camera)));
             if (IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.CaptureCardSound != false)
             {
                 _ = StartCardSoundAsync(source);
@@ -2986,7 +3828,7 @@ public sealed class GreenBoardWindow : Window
             _cardImage.CaptureSource = _windowSource;
             _cardBackground.Visibility = Visibility.Visible;
             _board.Visibility = Visibility.Collapsed;
-            ShowHint(string.Format(_texts.MirrorHint, title));
+            ShowHint(string.Format(_texts.MirrorHintKeys, title, KeysText(GreenBoardKeys.MirrorActive)));
         }
         catch (Exception ex)
         {
@@ -3541,7 +4383,7 @@ public sealed class GreenBoardWindow : Window
         _hideCursor = !_hideCursor;
         UpdateCursor();
         UpdateToolbar();
-        ShowHint(_hideCursor ? _texts.CursorHiddenHint : _texts.CursorShownHint);
+        ShowHint(_hideCursor ? WithKeys(_texts.CursorHiddenHintKeys, GreenBoardKeys.Cursor) : _texts.CursorShownHint);
     }
 
     /// <summary>
@@ -3631,6 +4473,78 @@ public sealed class GreenBoardWindow : Window
             _help.Show(_texts.Title, HelpRows(), 16);
         }
         _help.Visibility = _help.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        PlacePresenterWindow();
+    }
+
+    /// <summary>
+    /// The window of the keys and the hints: click-through, never active, left out of screen shares, recordings and captures
+    /// </summary>
+    private void CreatePresenterWindow()
+    {
+        _hint.Margin = new Thickness(0, 0, 0, 8);
+        _help.VerticalAlignment = VerticalAlignment.Top;
+        var content = new StackPanel { Children = { _hint, _help } };
+        _presenterWindow = new Window
+        {
+            Title = _texts.Title,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = false,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Topmost = true,
+            Background = Brushes.Transparent,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -32000,
+            Top = -32000,
+            Content = content
+        };
+        _presenterWindow.SourceInitialized += (_, _) =>
+        {
+            _presenterSeeThrough = SeeThroughWindow.Apply(_presenterWindow, excludeFromCapture: true);
+            _presenterSeeThrough.IsClickThrough = true;
+            _presenterSeeThrough.TakesNoFocus = true;
+            var handle = new WindowInteropHelper(_presenterWindow).Handle;
+            var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
+            User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
+        };
+        // Its size changes with the text: it stays in the middle
+        _presenterWindow.SizeChanged += (_, _) => PlacePresenterWindow();
+        _presenterWindow.Closed += (_, _) => _presenterSeeThrough?.Dispose();
+        Loaded += (_, _) =>
+        {
+            // A window can only own others once it has been shown
+            _presenterWindow.Owner = this;
+            _presenterWindow.Show();
+        };
+    }
+
+    /// <summary>
+    /// The keys and hints on the monitor with the mouse, in the middle (only a hint: near the top)
+    /// </summary>
+    private void PlacePresenterWindow()
+    {
+        var handle = _presenterWindow == null ? IntPtr.Zero : new WindowInteropHelper(_presenterWindow).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+        var cursor = User32Api.GetCursorLocation();
+        var monitor = DisplayInfo.AllDisplayInfos.FirstOrDefault(display => display.Bounds.Contains(cursor))?.Bounds ?? _monitorBounds;
+        // The size it gets with the new text: when the size changes, the window itself is resized only after this
+        _presenterWindow.UpdateLayout();
+        var dpi = VisualTreeHelper.GetDpi(_presenterWindow);
+        var content = (FrameworkElement)_presenterWindow.Content;
+        int width = (int)Math.Ceiling(content.ActualWidth * dpi.DpiScaleX);
+        int height = (int)Math.Ceiling(content.ActualHeight * dpi.DpiScaleY);
+        var bounds = InteropWindowFactory.CreateFor(handle).GetInfo().Bounds;
+        int x = monitor.X + (monitor.Width - width) / 2;
+        int y = _help.Visibility == Visibility.Visible ? monitor.Y + (monitor.Height - height) / 2 : monitor.Y + monitor.Height / 25;
+        if (bounds.X != x || bounds.Y != y)
+        {
+            User32Api.SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, WindowPos.SWP_NOSIZE | WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
+        }
     }
 
     private Border CreateToolbar()
@@ -3639,7 +4553,7 @@ public sealed class GreenBoardWindow : Window
         var grip = new TextBlock
         {
             Text = "⠿",
-            ToolTip = _texts.MoveBarLayout,
+            ToolTip = WithKeys(_texts.MoveBarLayoutKeys, GreenBoardKeys.BarMonitor),
             FontSize = 18,
             Foreground = Brushes.Gray,
             VerticalAlignment = VerticalAlignment.Center,
@@ -3648,7 +4562,7 @@ public sealed class GreenBoardWindow : Window
             Margin = new Thickness(4, 0, 4, 0),
             Cursor = Cursors.SizeAll
         };
-        AutomationProperties.SetName(grip, _texts.MoveBarLayout);
+        AutomationProperties.SetName(grip, WithKeys(_texts.MoveBarLayoutKeys, GreenBoardKeys.BarMonitor));
         _grip = grip;
         List<UIElement> group = null;
         void Group()
@@ -3671,34 +4585,34 @@ public sealed class GreenBoardWindow : Window
         AutomationProperties.SetLiveSetting(_inputText, AutomationLiveSetting.Polite);
         Group();
         AddButton(_inputIndicator);
-        _pointerButton = ToolbarButton(BarIcon.TouchPointer, _texts.Pointer, _texts.LabelPointer, () => SetPointer(!_pointer), drawsFirst: false);
+        _pointerButton = ToolbarButton(BarIcon.TouchPointer, WithKeys(_texts.PointerKeys, GreenBoardKeys.Pointer), _texts.LabelPointer, () => SetPointer(!_pointer), drawsFirst: false);
         AddButton(_pointerButton);
-        AddTool(Tool.Select, "✥", _texts.Select, _texts.LabelSelect);
+        AddTool(Tool.Select, "✥", WithKeys(_texts.SelectKeys, GreenBoardKeys.Select), _texts.LabelSelect);
 
         // Draw
         Group();
-        AddTool(Tool.Pen, BarIcon.InkingTool, _texts.Pen, _texts.LabelPen);
-        AddTool(Tool.Highlighter, BarIcon.Highlight, _texts.Highlighter, _texts.LabelHighlighter);
+        AddTool(Tool.Pen, BarIcon.InkingTool, WithKeys(_texts.PenKeys, GreenBoardKeys.Pen), _texts.LabelPen);
+        AddTool(Tool.Highlighter, BarIcon.Highlight, WithKeys(_texts.HighlighterKeys, GreenBoardKeys.Highlighter), _texts.LabelHighlighter);
         AddTool(Tool.Line, "╱", _texts.Line, _texts.LabelLine);
         AddTool(Tool.Arrow, "➔", _texts.Arrow, _texts.LabelArrow);
         AddTool(Tool.Rectangle, "▭", _texts.Rectangle, _texts.LabelRectangle);
         AddTool(Tool.Ellipse, "◯", _texts.Ellipse, _texts.LabelEllipse);
-        AddTool(Tool.Text, BarIcon.Font, _texts.Text, _texts.LabelText);
-        AddTool(Tool.Step, "①", _texts.Step, _texts.LabelStep);
+        AddTool(Tool.Text, BarIcon.Font, WithKeys(_texts.TextKeys, GreenBoardKeys.Text), _texts.LabelText);
+        AddTool(Tool.Step, "①", WithKeys(_texts.StepKeys, GreenBoardKeys.Step), _texts.LabelStep);
 
         // Cover
         Group();
-        AddTool(Tool.Blur, "░", _texts.Blur, _texts.LabelBlur);
-        AddTool(Tool.Redact, "■", _texts.Redact, _texts.LabelRedact);
+        AddTool(Tool.Blur, "░", WithKeys(_texts.BlurKeys, GreenBoardKeys.Blur), _texts.LabelBlur);
+        AddTool(Tool.Redact, "■", WithKeys(_texts.RedactKeys, GreenBoardKeys.Redact), _texts.LabelRedact);
 
         // Insert: emoji, stamps and what the plugins offer (e.g. a QR code)
         Group();
-        _emojiButton = ToolbarButton(BarIcon.Emoji2, _texts.Emoji, _texts.LabelEmoji, OpenEmojiPicker);
+        _emojiButton = ToolbarButton(BarIcon.Emoji2, WithKeys(_texts.EmojiKeys, GreenBoardKeys.Emoji), _texts.LabelEmoji, OpenEmojiPicker);
         _toolButtons[Tool.Emoji] = _emojiButton;
         AddButton(_emojiButton);
         if (_stamps != null)
         {
-            _stampButton = ToolbarButton("❖", _texts.Stamp, _texts.LabelStamp, OpenStampPicker);
+            _stampButton = ToolbarButton("❖", WithKeys(_texts.StampKeys, GreenBoardKeys.Stamp), _texts.LabelStamp, OpenStampPicker);
             _toolButtons[Tool.Stamp] = _stampButton;
             AddButton(_stampButton);
         }
@@ -3712,13 +4626,13 @@ public sealed class GreenBoardWindow : Window
         for (int i = 0; i < Palette.Length; i++)
         {
             int index = i;
-            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name(_texts), Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), null, () => SelectColor(index));
+            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name(_texts), KeysText(GreenBoardKeys.PenColor(i), GreenBoardKeys.ColorNumber(i))), null, () => SelectColor(index));
             swatch.Width = 28;
             swatch.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
             _colorButtons.Add(swatch);
             AddButton(swatch);
         }
-        _customColorButton = ToolbarButton(string.Empty, _texts.CustomColor, null, () => SelectColor(Palette.Length));
+        _customColorButton = ToolbarButton(string.Empty, WithKeys(_texts.CustomColorKeys, GreenBoardKeys.CustomColor), null, () => SelectColor(Palette.Length));
         _customColorButton.Width = 28;
         _colorButtons.Add(_customColorButton);
         AddButton(_customColorButton);
@@ -3727,44 +4641,46 @@ public sealed class GreenBoardWindow : Window
 
         // Options and corrections
         Group();
-        _snapButton = ToolbarButton("⊹", _texts.Snapping, _texts.LabelSnap, ToggleSnapping, drawsFirst: false);
+        _snapButton = ToolbarButton("⊹", WithKeys(_texts.SnappingKeys, GreenBoardKeys.Snapping, GreenBoardKeys.HoldNoSnap), _texts.LabelSnap, ToggleSnapping, drawsFirst: false);
         AddButton(_snapButton);
-        _cursorButton = ToolbarButton("⌖", _texts.HideCursor, _texts.LabelCursor, ToggleCursor);
+        _cursorButton = ToolbarButton("⌖", WithKeys(_texts.HideCursorKeys, GreenBoardKeys.Cursor), _texts.LabelCursor, ToggleCursor);
         AddButton(_cursorButton);
-        AddButton(ToolbarButton(BarIcon.Undo, _texts.Undo, _texts.LabelUndo, Undo));
-        AddButton(ToolbarButton(BarIcon.ClearAllInk, _texts.Clear, _texts.LabelClear, ClearAll));
+        AddButton(ToolbarButton(BarIcon.Undo, WithKeys(_texts.UndoKeys, GreenBoardKeys.Undo), _texts.LabelUndo, Undo));
+        AddButton(ToolbarButton(BarIcon.ClearAllInk, WithKeys(_texts.ClearKeys, GreenBoardKeys.Clear), _texts.LabelClear, ClearAll));
 
         // Present
         Group();
-        _laserButton = ToolbarButton("●", _texts.Laser, _texts.LabelLaser, ToggleLaser, drawsFirst: false);
+        _laserButton = ToolbarButton("●", WithKeys(_texts.LaserKeys, GreenBoardKeys.Laser), _texts.LabelLaser, ToggleLaser, drawsFirst: false);
         AddButton(_laserButton);
-        _spotlightButton = ToolbarButton("◎", _texts.Spotlight, _texts.LabelSpotlight, ToggleSpotlight, drawsFirst: false);
+        _spotlightButton = ToolbarButton("◎", WithKeys(_texts.SpotlightKeys, GreenBoardKeys.Spotlight, GreenBoardKeys.WheelSpotlight), _texts.LabelSpotlight, ToggleSpotlight, drawsFirst: false);
         AddButton(_spotlightButton);
-        _zoomButton = ToolbarButton(BarIcon.ZoomIn, _texts.Zoom, _texts.LabelZoom, () => _ = ToggleZoomAsync());
+        _zoomButton = ToolbarButton(BarIcon.ZoomIn, WithKeys(_texts.ZoomButtonKeys, GreenBoardKeys.LiveZoom), _texts.LabelZoom, () => _ = ToggleLiveZoomAsync());
         AddButton(_zoomButton);
-        _freezeButton = ToolbarButton(BarIcon.Pause, _texts.Freeze, _texts.LabelFreeze, () => _ = ToggleFreezeAsync());
+        _freezeButton = ToolbarButton(BarIcon.Pause, WithKeys(_texts.FreezeKeys, GreenBoardKeys.Freeze), _texts.LabelFreeze, () => _ = ToggleFreezeAsync());
         AddButton(_freezeButton);
-        _clockButton = ToolbarButton(BarIcon.Stopwatch, _texts.Clock, _texts.LabelClock, OpenClockSettings);
+        _clockButton = ToolbarButton(BarIcon.Stopwatch, WithKeys(_texts.ClockKeys, GreenBoardKeys.Clock), _texts.LabelClock, OpenClockSettings);
         AddButton(_clockButton);
 
         // Background
         Group();
-        _boardButton = ToolbarButton("◩", _texts.Board, _texts.LabelBoard, NextBoard);
+        _boardButton = ToolbarButton("◩", WithKeys(_texts.BoardKeys, GreenBoardKeys.Board), _texts.LabelBoard, NextBoard);
         AddButton(_boardButton);
-        _cardButton = ToolbarButton(BarIcon.Video, _texts.CaptureCard, _texts.LabelCamera, () => _ = ToggleCardAsync(null));
+        _cardButton = ToolbarButton(BarIcon.Video, WithKeys(_texts.CaptureCardKeys, GreenBoardKeys.Camera), _texts.LabelCamera, () => _ = ToggleCardAsync(null));
         // Right click: pick the camera or capture card
         _cardButton.ContextMenuOpening += OnCardMenuOpening;
         _cardButton.ContextMenu = new ContextMenu();
         AddButton(_cardButton);
-        _windowButton = ToolbarButton(BarIcon.TaskView, _texts.MirrorWindow, _texts.LabelWindow, OpenWindowList);
+        _windowButton = ToolbarButton(BarIcon.TaskView, WithKeys(_texts.MirrorWindowKeys, GreenBoardKeys.MirrorActive, GreenBoardKeys.MirrorList), _texts.LabelWindow, OpenWindowList);
         _windowButton.ContextMenu = new ContextMenu();
         _windowButton.ContextMenuOpening += (_, _) => FillWindowMenu(_windowButton.ContextMenu);
         AddButton(_windowButton);
 
         // Out and away
         Group();
-        AddButton(ToolbarButton(BarIcon.Share, _texts.ExportDestination, _texts.LabelShare, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
-        _monitorButton = ToolbarButton(BarIcon.TVMonitor, _texts.NextMonitor, _texts.LabelMonitor, MoveToNextMonitor, drawsFirst: false);
+        _recordButton = ToolbarButton(BarIcon.Record, WithKeys(_texts.RecordKeys, GreenBoardKeys.Record), _texts.LabelRecord, () => _ = ToggleRecordingAsync(MonitorTarget), drawsFirst: false);
+        AddButton(_recordButton);
+        AddButton(ToolbarButton(BarIcon.Share, WithKeys(_texts.ExportDestinationKeys, GreenBoardKeys.Destination), _texts.LabelShare, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
+        _monitorButton = ToolbarButton(BarIcon.TVMonitor, WithKeys(_texts.NextMonitorKeys, GreenBoardKeys.Monitor), _texts.LabelMonitor, MoveToNextMonitor, drawsFirst: false);
         AddButton(_monitorButton);
         UpdateMonitorButton();
         AddButton(ToolbarButton(BarIcon.KeyboardClassic, _texts.Help, _texts.LabelKeys, ToggleHelp));
@@ -3853,12 +4769,11 @@ public sealed class GreenBoardWindow : Window
         panel.Children.Add(_grip);
         for (int i = 0; i < _barGroups.Count; i++)
         {
-            var group = new StackPanel { Orientation = column ? Orientation.Vertical : Orientation.Horizontal };
-            if (block)
-            {
-                group.Margin = new Thickness(0, 1, 8, 1);
-            }
-            else
+            // In a block a group wraps too: with the names under the buttons the drawing tools are wider than the block
+            Panel group = block
+                ? new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 8, 1) }
+                : new StackPanel { Orientation = column ? Orientation.Vertical : Orientation.Horizontal };
+            if (!block)
             {
                 group.Children.Add(column
                     ? new Border { Height = 1, Width = 26, Margin = new Thickness(5, 4, 5, 4), Background = Brushes.Gray }
@@ -3893,6 +4808,14 @@ public sealed class GreenBoardWindow : Window
             _ => width
         };
         panel.MaxHeight = _barLayout == GreenBoardBarLayout.Column ? height : double.PositiveInfinity;
+        if (_barLayout == GreenBoardBarLayout.Block)
+        {
+            foreach (var group in panel.Children.OfType<WrapPanel>())
+            {
+                // The margin of the group stays inside the block
+                group.MaxWidth = panel.MaxWidth - 8;
+            }
+        }
     }
 
     private static void Detach(UIElement element)
@@ -4023,6 +4946,7 @@ public sealed class GreenBoardWindow : Window
         internal const string Undo = "\uE7A7";
         internal const string ClearAllInk = "\uED62";
         internal const string ZoomIn = "\uE8A3";
+        internal const string Record = "\uE7C8";
         internal const string Pause = "\uE769";
         internal const string Stopwatch = "\uE916";
         internal const string Video = "\uE714";
@@ -4184,6 +5108,10 @@ public sealed class GreenBoardWindow : Window
         if (_zoomButton != null)
         {
             _zoomButton.Background = _zoomed ? selected : Brushes.Transparent;
+        }
+        if (_recordButton != null)
+        {
+            _recordButton.Background = _recording != null ? RecordingBrush : Brushes.Transparent;
         }
         if (_laserButton != null)
         {

@@ -28,6 +28,7 @@ using Greenshot.Base.Recipes;
 using Greenshot.Base.Recipes.Pipeline;
 using Greenshot.Base.Interfaces;
 using Greenshot.Plugin.GreenBoard.Recipes;
+using Greenshot.Plugin.GreenBoard.Views;
 
 namespace Greenshot.Plugin.GreenBoard;
 
@@ -36,8 +37,10 @@ namespace Greenshot.Plugin.GreenBoard;
 /// (SeeThroughWindow of Greenshot.Base), which lets the clicks through to the applications below in pointer mode.
 /// A beta feature: its hotkey and menu entry are only there for beta testers. See docs/vNext/greenboard.md.
 /// </summary>
-public sealed class GreenBoardPlugin : IGreenshotPlugin, IRecipeStepProvider
+public sealed class GreenBoardPlugin : IGreenshotPlugin, IConfigurablePlugin, IRecipeStepProvider
 {
+    private IGreenBoardConfiguration _configuration;
+
     public string Name => "GreenBoard";
 
     public ValueTask DisposeAsync() => default;
@@ -45,12 +48,18 @@ public sealed class GreenBoardPlugin : IGreenshotPlugin, IRecipeStepProvider
     public void ConfigureServices(IPluginServices services)
     {
         Texts.Register<IGreenBoardLanguage>(new GreenBoardLanguageImpl());
-        services.AddConfiguration(new GreenBoardConfigurationImpl());
+        var configuration = new GreenBoardConfigurationImpl();
+        services.AddConfiguration(configuration);
+        _configuration = configuration;
         services.AddRecipeStepProvider(this);
         services.AddService<IIconProvider>(new GreenBoardIconProvider());
         // The hotkey and the menu entry are a built-in recipe, so they are listed and can be changed like the others
         services.AddService<IBuiltInRecipeProvider>(new GreenBoardRecipes());
+        // Settings > Plugins: the keys (key map)
+        services.AddSettingsView<IGreenBoardConfiguration>(config => new GreenBoardSettingsView(config));
     }
+
+    public object CreateSettingsViewModel(IServiceProvider services) => _configuration;
 
     public void RegisterSteps(IStepRegistry registry)
     {

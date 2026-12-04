@@ -19,9 +19,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System.Collections.Generic;
 using System.ComponentModel;
 using Dapplo.Ini.Attributes;
 using Dapplo.Ini.Interfaces;
+using Greenshot.Base.Interfaces.Video;
 
 namespace Greenshot.Plugin.GreenBoard;
 
@@ -63,6 +65,37 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("True when a mirrored window shows only its content, without title bar and frame")]
     [DefaultValue(true)]
     bool MirrorContentOnly { get; set; }
+
+    [Description("The keys to start from: Greenshot, ZoomIt or PowerPoint (Settings > Plugins > GreenBoard)")]
+    [DefaultValue("Greenshot")]
+    string KeyBaseline { get; set; }
+
+    [Description("The keys you changed, as action=keys (e.g. pen=\"Ctrl+P, Q\"), an empty value for no key; the other actions keep the keys of KeyBaseline")]
+    Dictionary<string, string> KeyOverrides { get; set; }
+
+    [Description("True for the zoom of ZoomIt: the view follows the mouse until a click starts drawing, a right click lets it follow again. False: you draw at once, the view follows the mouse between the strokes")]
+    [DefaultValue(false)]
+    bool ZoomFollowsUntilClick { get; set; }
+
+    [Description("True when the live zoom shows the monitor with the mouse, also when it is another one than GreenBoard's: the presenter zooms into their own screen for the audience")]
+    [DefaultValue(true)]
+    bool ZoomMonitorWithMouse { get; set; }
+
+    [Description("The length of a break in minutes, 0 for a break until the next full or half hour")]
+    [DefaultValue(0)]
+    int BreakMinutes { get; set; }
+
+    [Description("True when the break hides when you switch to another window (Alt+Tab, like ZoomIt), the GreenBoard hotkey shows it again")]
+    [DefaultValue(false)]
+    bool BreakHidesWhenLeft { get; set; }
+
+    [Description("The sound in the videos of R (like ZoomIt's Ctrl+5): None, SystemAudio, Microphone or SystemAudioAndMicrophone")]
+    [DefaultValue(AudioCaptureSource.None)]
+    AudioCaptureSource RecordingAudio { get; set; }
+
+    [Description("The folder for the videos of R; empty is Videos\\Greenshot")]
+    [DefaultValue("")]
+    string RecordingDirectory { get; set; }
 }
 
 /// <summary>

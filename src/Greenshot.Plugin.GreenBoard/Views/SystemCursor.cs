@@ -20,7 +20,6 @@
  */
 
 using System;
-using System.Runtime.InteropServices;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
 
@@ -44,7 +43,7 @@ internal static class SystemCursor
         }
         if (!_initialized)
         {
-            _initialized = NativeMethods.MagInitialize();
+            _initialized = LiveMagnifier.MagnificationApi.Initialize();
             if (!_initialized)
             {
                 return;
@@ -52,7 +51,7 @@ internal static class SystemCursor
             AppDomain.CurrentDomain.ProcessExit += (_, _) => Show();
             AppDomain.CurrentDomain.UnhandledException += (_, _) => Show();
         }
-        _hidden = NativeMethods.MagShowSystemCursor(false);
+        _hidden = LiveMagnifier.MagnificationApi.MagShowSystemCursor(false);
     }
 
     public static void Show()
@@ -62,17 +61,6 @@ internal static class SystemCursor
             return;
         }
         _hidden = false;
-        NativeMethods.MagShowSystemCursor(true);
-    }
-
-    private static class NativeMethods
-    {
-        [DllImport("Magnification.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool MagInitialize();
-
-        [DllImport("Magnification.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool MagShowSystemCursor([MarshalAs(UnmanagedType.Bool)] bool showCursor);
+        LiveMagnifier.MagnificationApi.MagShowSystemCursor(true);
     }
 }
