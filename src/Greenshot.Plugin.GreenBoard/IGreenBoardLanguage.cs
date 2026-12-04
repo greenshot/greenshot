@@ -1169,6 +1169,16 @@ namespace Greenshot.Plugin.GreenBoard
         string RecordingAudioBoth { get; }
 
         /// <summary>
+        /// Settings: the folder for the videos
+        /// </summary>
+        string SettingRecordingDirectory { get; }
+
+        /// <summary>
+        /// Settings: tooltip of the button which picks the folder for the videos
+        /// </summary>
+        string RecordingDirectoryBrowse { get; }
+
+        /// <summary>
         /// Settings: the live zoom shows the monitor with the mouse
         /// </summary>
         string SettingZoomMonitorWithMouse { get; }

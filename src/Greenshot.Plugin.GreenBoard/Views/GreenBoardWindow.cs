@@ -2669,6 +2669,15 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
+    /// The file of a new video in the folder of the settings; null is Videos\Greenshot (the default of the recording)
+    /// </summary>
+    private string RecordingFilePath()
+    {
+        var directory = _keyConfiguration?.RecordingDirectory;
+        return string.IsNullOrWhiteSpace(directory) ? null : System.IO.Path.Combine(directory.Trim(), $"Greenshot_Recording_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
+    }
+
+    /// <summary>
     /// ZoomIt's Ctrl+5: a video of the monitor, a region or a window with the drawings (the bar isn't in it), again to stop.
     /// It goes to Videos\Greenshot like the recordings of Greenshot.
     /// </summary>
@@ -2697,7 +2706,7 @@ public sealed class GreenBoardWindow : Window
                 ShowHint(string.Format(_texts.RecordingFailed, "Windows Graphics Capture"));
                 return;
             }
-            _recording = await service.StartRecordingAsync(new VideoCaptureOptions { Target = what, CaptureCursor = true, AudioSource = _keyConfiguration?.RecordingAudio ?? AudioCaptureSource.None });
+            _recording = await service.StartRecordingAsync(new VideoCaptureOptions { Target = what, CaptureCursor = true, AudioSource = _keyConfiguration?.RecordingAudio ?? AudioCaptureSource.None, OutputFilePath = RecordingFilePath() });
         }
         catch (Exception ex)
         {

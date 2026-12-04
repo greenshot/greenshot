@@ -92,6 +92,10 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("The sound in the videos of R (like ZoomIt's Ctrl+5): None, SystemAudio, Microphone or SystemAudioAndMicrophone")]
     [DefaultValue(AudioCaptureSource.None)]
     AudioCaptureSource RecordingAudio { get; set; }
+
+    [Description("The folder for the videos of R; empty is Videos\\Greenshot")]
+    [DefaultValue("")]
+    string RecordingDirectory { get; set; }
 }
 
 /// <summary>

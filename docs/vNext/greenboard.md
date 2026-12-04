@@ -139,6 +139,7 @@ Above the keys, Settings > Plugins > GreenBoard has these options (in greenshot.
   monitor.
 - **Sound in the videos** (`RecordingAudio`, `None`): the sound recorded with R: `None`, `SystemAudio` (what you hear),
   `Microphone` or `SystemAudioAndMicrophone`.
+- **Folder for the videos** (`RecordingDirectory`, empty): where R writes its videos; empty is Videos\Greenshot.
 
 ## The bar
 
@@ -275,7 +276,7 @@ Behavior above.
 R (⏺ button) records a video of the monitor GreenBoard is on, Shift+R of a region (drag around it), Alt+R of the window under the
 mouse (the part of the monitor it covers), like ZoomIt's Ctrl+5. The drawings, the zoom, the laser and the spotlight are in the
 video, the bar isn't. The same key (or the button) stops it, the button is red while it records. The video is an MP4 in
-Videos\Greenshot, the hint shows its name; closing GreenBoard stops and keeps it. The sound is set in the Behavior section: none (the
+Videos\Greenshot (or the folder of the settings), the hint shows its name; closing GreenBoard stops and keeps it. The sound is set in the Behavior section: none (the
 default), the sound of the computer, the microphone, or both.
 
 ## Blur pen and redact box

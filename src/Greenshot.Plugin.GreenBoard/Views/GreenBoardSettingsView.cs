@@ -21,9 +21,11 @@
 
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using Greenshot.Base.Controls;
 using Greenshot.Base.Interfaces.Video;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
@@ -74,6 +76,19 @@ public sealed class GreenBoardSettingsView : UserControl
         }
         audio.SetBinding(Selector.SelectedValueProperty, new Binding(nameof(IGreenBoardConfiguration.RecordingAudio)) { Mode = BindingMode.TwoWay });
         var audioLabel = new Label { Content = texts.SettingRecordingAudio, Target = audio, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        var directory = new TextBox { MinWidth = 260, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        directory.SetBinding(TextBox.TextProperty, new Binding(nameof(IGreenBoardConfiguration.RecordingDirectory)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        var browse = new Button { Content = "…", ToolTip = texts.RecordingDirectoryBrowse, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(4, 0, 0, 0) };
+        AutomationProperties.SetName(browse, texts.RecordingDirectoryBrowse);
+        browse.Click += (_, _) =>
+        {
+            var folder = FileDialogs.PickFolder(Window.GetWindow(this), texts.RecordingDirectoryBrowse, string.IsNullOrWhiteSpace(directory.Text) ? null : directory.Text);
+            if (folder != null)
+            {
+                configuration.RecordingDirectory = folder;
+            }
+        };
+        var directoryLabel = new Label { Content = texts.SettingRecordingDirectory, Target = directory, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         Content = new StackPanel
         {
             Margin = new Thickness(8),
@@ -85,6 +100,7 @@ public sealed class GreenBoardSettingsView : UserControl
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakLabel, breakMinutes } },
                 breakHides,
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { audioLabel, audio } },
+                new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { directoryLabel, directory, browse } },
                 new TextBlock { Text = texts.LabelKeys, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },
                 editor
             }
