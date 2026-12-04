@@ -46,15 +46,17 @@ the keys of the Greenshot baseline; the key map below changes them.
 | Ctrl+P, Ctrl+I | pen, highlighter (PowerPoint) |
 | Hold Shift, Ctrl, Tab, Ctrl+Shift while drawing with the pen | line, rectangle, ellipse, arrow (ZoomIt); the shapes have their own buttons too |
 | T | text (ZoomIt) |
+| Shift+T | right-aligned text: the text grows to the left of the click (ZoomIt) |
 | X | blur pen (ZoomIt): blurs the frozen picture where you paint; on the live monitor it freezes it first |
 | Shift+X | redact box: a solid dark box which covers what's under it, also on the live monitor |
 | . | emoji: pick one in the emoji picker of the editor, each click places it; its size follows the thickness |
 | Ctrl+Shift+K | stamp (the key of the Stamps panel in the editor): pick one of the stamps of the Stamps plugin (beta), each click places it; its size follows the thickness. *Edit stamps...* at the top opens the stamps of the Stamps plugin in a window to add, name and delete them |
 | S | select: drag a drawing, text or emoji to move it; the wheel sizes a selected text or emoji |
-| Mouse wheel, arrow up and down, + and - | thicker or thinner (ZoomIt); the wheel sets the size of the text you type or have selected |
+| Mouse wheel, Ctrl+mouse wheel, arrow up and down, + and - | thicker or thinner (ZoomIt); the wheel sets the size of the text you type or have selected |
 | Ctrl+Z | undo (ZoomIt) |
 | E | clear all (ZoomIt, PowerPoint) |
 | Delete | remove the selection, without one clear all |
+| Ctrl+M | hide the drawings, again (or drawing) shows them (PowerPoint) |
 | K | whiteboard, blackboard and the desktop in turn |
 | C or Ctrl+H | hide the mouse cursor while drawing (Ctrl+H in PowerPoint), a dot in the colour and thickness shows where you draw |
 | Space or Ctrl+A | pointer (Ctrl+A shows the pointer in PowerPoint); not while a camera, capture card, whiteboard or blackboard covers the desktop |
@@ -69,6 +71,9 @@ the keys of the Greenshot baseline; the key map below changes them.
 | Shift+S | snapping on or off (GreenBoard remembers it); hold Alt while drawing to draw without it once |
 | L | freeze: the monitor stands still, the drawings stay on it; L again for the live monitor (L as in the capture window) |
 | Ctrl+C, Ctrl+S | copy, save the monitor with the drawings (ZoomIt); Ctrl+S saves like Greenshot's file settings, without a dialog |
+| Ctrl+6 or Ctrl+Shift+C | drag around a region: it goes with the drawings to the clipboard (ZoomIt) |
+| Ctrl+Shift+6 or Ctrl+Shift+S | the same to a file, like Greenshot's file settings (ZoomIt) |
+| Ctrl+Alt+6 | the text of a region (OCR) to the clipboard (ZoomIt) |
 | Ctrl+D | export: the monitor with the drawings in the destination window, to pick the editor, a file, an upload, ... The editor gets the drawings as elements |
 | Ctrl+1 | frozen zoom (ZoomIt): the monitor stands still and is enlarged twice around the mouse, the wheel zooms (up to 8x), the view follows the mouse; the drawings are enlarged with it and stay on what they mark. Ctrl+1 or Esc for the live monitor |
 | Ctrl+Shift+3 | break until the next full or half hour: the monitor covered, the countdown large in the middle; Esc or a click ends it |
@@ -83,17 +88,20 @@ or Esc to finish (Shift+Enter starts a new line).
 
 ### Key map
 
-Settings > Plugins > GreenBoard lists every action with its keys. At the top you pick the baseline, the keys to start from:
+Settings > Plugins > GreenBoard lists every action with its keys, also the mouse: the keys held while drawing (the shapes, Alt
+against snapping), the mouse wheel (thickness, zoom, spotlight) and a right click. At the top you pick the baseline, the keys to start from:
 
 - **Greenshot:** the keys of the table above.
 - **ZoomIt:** W is the whiteboard and K the blackboard, each again for the desktop, and Ctrl+3 starts the break at once (the clock
   and timer move to Ctrl+Shift+3); no key cycles the boards and none mirrors the window you were in (Shift+W still lists the
-  windows).
+  windows). Space moves the mouse cursor to the middle of the monitor (the pointer is Ctrl+A), Ctrl+mouse wheel changes the
+  thickness (the wheel alone only zooms), and a right click leaves like Esc.
 - **PowerPoint:** like the slide show, B or . is the black screen and W or , the white one, each again for the desktop. B is no
   longer the blue pen (2 still picks blue), . no longer the emoji (the . of the number pad still is), and no key mirrors the
   window you were in.
 
-The keys of the baseline are locked. Unlock a row with its lock, then press the new key; the row shows it in bold, as your own.
+The keys of the baseline are locked. Unlock a row with its lock, then press the new key (for the wheel: hold the keys and turn the
+wheel over the box; for a right click: hold the keys and right click it; for keys held while drawing: press them); the row shows it in bold, as your own.
 The ✕ button leaves the action without a key, the ↺ button and locking it again bring back the key of the baseline, and "Reset
 all keys" all of them. F1 and Esc can't be changed, they are the way to the keys and the way out.
 

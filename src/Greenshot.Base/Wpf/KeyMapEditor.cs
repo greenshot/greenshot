@@ -52,7 +52,7 @@ namespace Greenshot.Base.Wpf
         /// <param name="actions">What the keys do, in the order to show them</param>
         /// <param name="baselines">The baselines to pick from, the first is the default</param>
         /// <param name="baselineId">The baseline in use</param>
-        /// <param name="overrides">The user's own keys: action id = keys (<see cref="KeyChord.FormatList"/>)</param>
+        /// <param name="overrides">The user's own keys: action id = keys (<see cref="KeyMapChord.FormatList"/>)</param>
         public KeyMapEditor(IReadOnlyList<KeyMapAction> actions, IReadOnlyList<KeyMapBaseline> baselines, string baselineId, IDictionary<string, string> overrides)
         {
             _actions = actions ?? throw new ArgumentNullException(nameof(actions));
@@ -135,16 +135,16 @@ namespace Greenshot.Base.Wpf
 
         private KeyMapBaseline Baseline => KeyMap.FindBaseline(_baselines, BaselineId);
 
-        private void SetKeys(KeyMapAction action, IReadOnlyList<KeyChord> chords)
+        private void SetKeys(KeyMapAction action, IReadOnlyList<KeyMapChord> chords)
         {
-            var baselineKeys = Baseline?.KeysOf(action.Id) ?? Array.Empty<KeyChord>();
+            var baselineKeys = Baseline?.KeysOf(action.Id) ?? Array.Empty<KeyMapChord>();
             if (chords.SequenceEqual(baselineKeys))
             {
                 _overrides.Remove(action.Id);
             }
             else
             {
-                _overrides[action.Id] = KeyChord.FormatList(chords);
+                _overrides[action.Id] = KeyMapChord.FormatList(chords);
             }
             Refresh();
             Changed?.Invoke(this, EventArgs.Empty);
@@ -192,11 +192,24 @@ namespace Greenshot.Base.Wpf
                 _keys = new TextBox { IsReadOnly = true, IsReadOnlyCaretVisible = false, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 4, 2) };
                 AutomationProperties.SetName(_keys, action.Description);
                 _keys.PreviewKeyDown += OnKeyDown;
+                _keys.PreviewMouseWheel += OnMouseWheel;
+                _keys.PreviewMouseRightButtonDown += OnRightClick;
+                if (action.Input == KeyMouse.RightClick)
+                {
+                    // The right click is recorded, it opens no menu
+                    ContextMenuService.SetIsEnabled(_keys, false);
+                }
                 _keys.GotKeyboardFocus += (_, _) =>
                 {
                     if (IsRecording)
                     {
-                        _keys.Text = texts.KeyMapPressKey;
+                        _keys.Text = _action.Input switch
+                        {
+                            KeyMouse.Wheel => texts.KeyMapPressWheel,
+                            KeyMouse.RightClick => texts.KeyMapPressClick,
+                            KeyMouse.Drag => texts.KeyMapPressHold,
+                            _ => texts.KeyMapPressKey
+                        };
                     }
                 };
                 _keys.LostKeyboardFocus += (_, _) => _keys.Text = _shownKeys;
@@ -216,7 +229,7 @@ namespace Greenshot.Base.Wpf
                 };
                 _remove = new Button { Content = "", Width = 28, Margin = new Thickness(0, 2, 2, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = texts.KeyMapRemove };
                 AutomationProperties.SetName(_remove, texts.KeyMapRemove);
-                _remove.Click += (_, _) => _editor.SetKeys(_action, Array.Empty<KeyChord>());
+                _remove.Click += (_, _) => _editor.SetKeys(_action, Array.Empty<KeyMapChord>());
                 _reset = new Button { Content = "", Width = 28, Margin = new Thickness(0, 2, 0, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = texts.KeyMapReset };
                 AutomationProperties.SetName(_reset, texts.KeyMapReset);
                 _reset.Click += (_, _) => _editor.Reset(_action);
@@ -246,7 +259,7 @@ namespace Greenshot.Base.Wpf
                 Place(_reset, 4);
             }
 
-            public void Show(IReadOnlyList<KeyChord> chords, bool isOwn, bool unlocked, IReadOnlyList<(KeyChord Key, KeyMapAction Other)> conflicts)
+            public void Show(IReadOnlyList<KeyMapChord> chords, bool isOwn, bool unlocked, IReadOnlyList<(KeyMapChord Key, KeyMapAction Other)> conflicts)
             {
                 var texts = Texts.Settings;
                 _shownKeys = chords.Count == 0 ? texts.KeyMapNoKey : KeyMap.DisplayText(chords);
@@ -289,7 +302,8 @@ namespace Greenshot.Base.Wpf
             };
 
             /// <summary>
-            /// Unlocked: the key pressed is the new key. Tab and Shift+Tab move on, a modifier alone waits for its key.
+            /// Unlocked: the key pressed is the new key. Tab and Shift+Tab move on, a modifier alone waits for its key. For keys held
+            /// while drawing the keys held are the new keys (Tab too); for the wheel and the right click the keys only wait for the mouse.
             /// </summary>
             private void OnKeyDown(object sender, KeyEventArgs e)
             {
@@ -298,17 +312,51 @@ namespace Greenshot.Base.Wpf
                     return;
                 }
                 var key = e.Key == Key.System ? e.SystemKey : e.Key;
-                if (key == Key.Tab)
+                bool modifier = key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin;
+                if (_action.Input == KeyMouse.Drag)
+                {
+                    if (key is Key.ImeProcessed or Key.DeadCharProcessed or Key.None)
+                    {
+                        return;
+                    }
+                    e.Handled = true;
+                    // Ctrl, then Shift: Ctrl+Shift; another key (e.g. Tab) is held with them
+                    Record(new KeyMapChord(modifier ? Key.None : key, Keyboard.Modifiers, KeyMouse.Drag));
+                    return;
+                }
+                if (key == Key.Tab || _action.Input != KeyMouse.None)
                 {
                     return;
                 }
                 e.Handled = true;
-                if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin
-                    or Key.ImeProcessed or Key.DeadCharProcessed or Key.None)
+                if (modifier || key is Key.ImeProcessed or Key.DeadCharProcessed or Key.None)
                 {
                     return;
                 }
-                _editor.SetKeys(_action, new[] { new KeyChord(key, Keyboard.Modifiers) });
+                Record(new KeyMapChord(key, Keyboard.Modifiers));
+            }
+
+            private void OnMouseWheel(object sender, MouseWheelEventArgs e)
+            {
+                if (IsRecording && _action.Input == KeyMouse.Wheel)
+                {
+                    e.Handled = true;
+                    Record(new KeyMapChord(Key.None, Keyboard.Modifiers, KeyMouse.Wheel));
+                }
+            }
+
+            private void OnRightClick(object sender, MouseButtonEventArgs e)
+            {
+                if (IsRecording && _action.Input == KeyMouse.RightClick)
+                {
+                    e.Handled = true;
+                    Record(new KeyMapChord(Key.None, Keyboard.Modifiers, KeyMouse.RightClick));
+                }
+            }
+
+            private void Record(KeyMapChord chord)
+            {
+                _editor.SetKeys(_action, new[] { chord });
                 _keys.Text = _shownKeys;
             }
         }

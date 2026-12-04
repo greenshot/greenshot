@@ -24,117 +24,203 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Windows.Input;
+using Greenshot.Base.Languages;
 
 namespace Greenshot.Base.Interfaces.Capture
 {
     /// <summary>
-    /// A key with its modifiers, e.g. Ctrl+Shift+K. In the ini it is written with the invariant names of WPF's Key
-    /// (<see cref="ToString"/>, e.g. "Ctrl+Shift+K", "Space", "OemPeriod"), on the screen with <see cref="DisplayText"/>.
+    /// The mouse part of a <see cref="KeyMapChord"/>
     /// </summary>
-    public readonly struct KeyChord : IEquatable<KeyChord>
+    public enum KeyMouse
     {
-        public KeyChord(Key key, ModifierKeys modifiers = ModifierKeys.None)
+        /// <summary>
+        /// A key press, no mouse
+        /// </summary>
+        None,
+
+        /// <summary>
+        /// The mouse wheel, with the modifiers held
+        /// </summary>
+        Wheel,
+
+        /// <summary>
+        /// A click with the right mouse button, with the modifiers held
+        /// </summary>
+        RightClick,
+
+        /// <summary>
+        /// Keys held while drawing with the mouse (e.g. Shift for a line); the key is optional (e.g. Tab)
+        /// </summary>
+        Drag
+    }
+
+    /// <summary>
+    /// A key with its modifiers, e.g. Ctrl+Shift+K, or a mouse input with the keys held, e.g. Ctrl+Wheel or Tab+Drag. In the ini it is
+    /// written with the invariant names of WPF's Key (<see cref="ToString"/>, e.g. "Ctrl+Shift+K", "Space", "OemPeriod", "Ctrl+Wheel"),
+    /// on the screen with <see cref="DisplayText"/>.
+    /// </summary>
+    public readonly struct KeyMapChord : IEquatable<KeyMapChord>
+    {
+        public KeyMapChord(Key key, ModifierKeys modifiers = ModifierKeys.None, KeyMouse mouse = KeyMouse.None)
         {
             Key = key;
             Modifiers = modifiers;
+            Mouse = mouse;
         }
 
         public Key Key { get; }
 
         public ModifierKeys Modifiers { get; }
 
+        public KeyMouse Mouse { get; }
+
         /// <summary>
-        /// As the key help (F1) shows it
+        /// As the key help (F1) shows it; keys held while drawing are only the keys (e.g. "Ctrl+Shift")
         /// </summary>
-        public string DisplayText => CaptureKeyBinding.GetKeyText(Key, Modifiers);
+        public string DisplayText
+        {
+            get
+            {
+                if (Mouse == KeyMouse.None)
+                {
+                    return CaptureKeyBinding.GetKeyText(Key, Modifiers);
+                }
+                string keys = Key == Key.None ? ModifierText(Modifiers, false) : CaptureKeyBinding.GetKeyText(Key, Modifiers);
+                string mouse = Mouse switch
+                {
+                    KeyMouse.Wheel => Texts.Settings.KeyMapWheel,
+                    KeyMouse.RightClick => Texts.Settings.KeyMapRightClick,
+                    _ => null
+                };
+                if (mouse == null)
+                {
+                    return keys;
+                }
+                return keys.Length == 0 ? mouse : keys + "+" + mouse;
+            }
+        }
 
-        public bool Equals(KeyChord other) => Key == other.Key && Modifiers == other.Modifiers;
+        public bool Equals(KeyMapChord other) => Key == other.Key && Modifiers == other.Modifiers && Mouse == other.Mouse;
 
-        public override bool Equals(object obj) => obj is KeyChord other && Equals(other);
+        public override bool Equals(object obj) => obj is KeyMapChord other && Equals(other);
 
-        public override int GetHashCode() => ((int)Key * 397) ^ (int)Modifiers;
+        public override int GetHashCode() => (((int)Key * 397) ^ (int)Modifiers) * 31 + (int)Mouse;
 
-        public static bool operator ==(KeyChord left, KeyChord right) => left.Equals(right);
+        public static bool operator ==(KeyMapChord left, KeyMapChord right) => left.Equals(right);
 
-        public static bool operator !=(KeyChord left, KeyChord right) => !left.Equals(right);
+        public static bool operator !=(KeyMapChord left, KeyMapChord right) => !left.Equals(right);
+
+        private static string ModifierText(ModifierKeys modifiers, bool trailingPlus)
+        {
+            var parts = new List<string>();
+            if ((modifiers & ModifierKeys.Control) != 0)
+            {
+                parts.Add("Ctrl");
+            }
+            if ((modifiers & ModifierKeys.Alt) != 0)
+            {
+                parts.Add("Alt");
+            }
+            if ((modifiers & ModifierKeys.Shift) != 0)
+            {
+                parts.Add("Shift");
+            }
+            if ((modifiers & ModifierKeys.Windows) != 0)
+            {
+                parts.Add("Win");
+            }
+            string text = string.Join("+", parts);
+            return trailingPlus && text.Length > 0 ? text + "+" : text;
+        }
 
         public override string ToString()
         {
-            var text = new StringBuilder();
-            if ((Modifiers & ModifierKeys.Control) != 0)
+            var text = new StringBuilder(ModifierText(Modifiers, true));
+            if (Key != Key.None)
             {
-                text.Append("Ctrl+");
+                text.Append(Key);
+                if (Mouse != KeyMouse.None)
+                {
+                    text.Append('+');
+                }
             }
-            if ((Modifiers & ModifierKeys.Alt) != 0)
+            if (Mouse != KeyMouse.None)
             {
-                text.Append("Alt+");
+                text.Append(Mouse);
             }
-            if ((Modifiers & ModifierKeys.Shift) != 0)
+            else if (text.Length > 0 && text[text.Length - 1] == '+')
             {
-                text.Append("Shift+");
+                text.Length--;
             }
-            if ((Modifiers & ModifierKeys.Windows) != 0)
-            {
-                text.Append("Win+");
-            }
-            return text.Append(Key).ToString();
+            return text.ToString();
         }
 
         /// <summary>
         /// Read a key as <see cref="ToString"/> writes it, the names are not case sensitive
         /// </summary>
-        public static bool TryParse(string text, out KeyChord chord)
+        public static bool TryParse(string text, out KeyMapChord chord)
         {
             chord = default;
             if (string.IsNullOrWhiteSpace(text))
             {
                 return false;
             }
-            var parts = text.Trim().Split('+');
+            var parts = text.Trim().Split('+').Select(part => part.Trim()).ToArray();
             var modifiers = ModifierKeys.None;
-            for (int i = 0; i < parts.Length - 1; i++)
+            var key = Key.None;
+            var mouse = KeyMouse.None;
+            for (int i = 0; i < parts.Length; i++)
             {
-                switch (parts[i].Trim().ToLowerInvariant())
+                string part = parts[i];
+                bool last = i == parts.Length - 1;
+                switch (part.ToLowerInvariant())
                 {
                     case "ctrl":
                     case "control":
                         modifiers |= ModifierKeys.Control;
-                        break;
+                        continue;
                     case "alt":
                         modifiers |= ModifierKeys.Alt;
-                        break;
+                        continue;
                     case "shift":
                         modifiers |= ModifierKeys.Shift;
-                        break;
+                        continue;
                     case "win":
                     case "windows":
                         modifiers |= ModifierKeys.Windows;
-                        break;
-                    default:
-                        return false;
+                        continue;
                 }
+                if (last && Enum.TryParse(part, true, out KeyMouse parsedMouse) && parsedMouse != KeyMouse.None && !char.IsDigit(part[0]))
+                {
+                    mouse = parsedMouse;
+                    continue;
+                }
+                // One key, only names (a number would be any value of the enum); a modifier written last is a key alone
+                if (key != Key.None || part.Length == 0 || char.IsDigit(part[0]) || !Enum.TryParse(part, true, out Key parsedKey) || parsedKey == Key.None)
+                {
+                    return false;
+                }
+                key = parsedKey;
             }
-            var keyName = parts[parts.Length - 1].Trim();
-            // Only names, a number would be any value of the enum
-            if (keyName.Length == 0 || char.IsDigit(keyName[0]) || !Enum.TryParse(keyName, true, out Key key) || key == Key.None)
+            if (mouse == KeyMouse.None && key == Key.None)
             {
                 return false;
             }
-            chord = new KeyChord(key, modifiers);
+            chord = new KeyMapChord(key, modifiers, mouse);
             return true;
         }
 
         /// <summary>
         /// Several keys as one text for the ini, e.g. "Up, OemPlus, Add"; empty for none
         /// </summary>
-        public static string FormatList(IEnumerable<KeyChord> chords) => string.Join(", ", chords ?? Enumerable.Empty<KeyChord>());
+        public static string FormatList(IEnumerable<KeyMapChord> chords) => string.Join(", ", chords ?? Enumerable.Empty<KeyMapChord>());
 
         /// <summary>
         /// The keys of <see cref="FormatList"/>, what can't be read is left out
         /// </summary>
-        public static IReadOnlyList<KeyChord> ParseList(string text)
+        public static IReadOnlyList<KeyMapChord> ParseList(string text)
         {
-            var chords = new List<KeyChord>();
+            var chords = new List<KeyMapChord>();
             if (string.IsNullOrWhiteSpace(text))
             {
                 return chords;
@@ -160,7 +246,10 @@ namespace Greenshot.Base.Interfaces.Capture
         /// <param name="id">Stays the same over versions, it is the name in the ini</param>
         /// <param name="description">What the key does, in the language of the user</param>
         /// <param name="isFixed">true for a key which can't be changed (e.g. Esc, the way out)</param>
-        public KeyMapAction(string id, Func<string> description, bool isFixed = false)
+        /// <param name="input">What the editor records for it: keys (None), the wheel, a right click or keys held while drawing</param>
+        /// <param name="scope">Actions of two different scopes are never active at the same time, so they may share a key
+        /// (e.g. the wheel zooms while zoomed and changes the thickness else); null clashes with every action</param>
+        public KeyMapAction(string id, Func<string> description, bool isFixed = false, KeyMouse input = KeyMouse.None, string scope = null)
         {
             if (string.IsNullOrWhiteSpace(id))
             {
@@ -169,9 +258,15 @@ namespace Greenshot.Base.Interfaces.Capture
             Id = id;
             _description = description ?? throw new ArgumentNullException(nameof(description));
             IsFixed = isFixed;
+            Input = input;
+            Scope = scope;
         }
 
         public string Id { get; }
+
+        public KeyMouse Input { get; }
+
+        public string Scope { get; }
 
         public string Description => _description() ?? Id;
 
@@ -185,13 +280,13 @@ namespace Greenshot.Base.Interfaces.Capture
     public sealed class KeyMapBaseline
     {
         private readonly Func<string> _name;
-        private readonly Dictionary<string, IReadOnlyList<KeyChord>> _keys;
+        private readonly Dictionary<string, IReadOnlyList<KeyMapChord>> _keys;
 
-        public KeyMapBaseline(string id, Func<string> name, IDictionary<string, KeyChord[]> keys)
+        public KeyMapBaseline(string id, Func<string> name, IDictionary<string, KeyMapChord[]> keys)
         {
             Id = id ?? throw new ArgumentNullException(nameof(id));
             _name = name ?? throw new ArgumentNullException(nameof(name));
-            _keys = (keys ?? new Dictionary<string, KeyChord[]>()).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<KeyChord>)pair.Value.Distinct().ToList());
+            _keys = (keys ?? new Dictionary<string, KeyMapChord[]>()).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<KeyMapChord>)pair.Value.Distinct().ToList());
         }
 
         /// <summary>
@@ -207,17 +302,17 @@ namespace Greenshot.Base.Interfaces.Capture
         /// <summary>
         /// The keys of the action, none when the baseline has nothing for it
         /// </summary>
-        public IReadOnlyList<KeyChord> KeysOf(string actionId) =>
-            actionId != null && _keys.TryGetValue(actionId, out var chords) ? chords : Array.Empty<KeyChord>();
+        public IReadOnlyList<KeyMapChord> KeysOf(string actionId) =>
+            actionId != null && _keys.TryGetValue(actionId, out var chords) ? chords : Array.Empty<KeyMapChord>();
 
         /// <summary>
         /// A baseline which is this one with some actions on other keys. A key given to an action here is taken away from the
         /// action which had it, an action set to no keys has none.
         /// </summary>
-        public KeyMapBaseline With(string id, Func<string> name, IDictionary<string, KeyChord[]> changes)
+        public KeyMapBaseline With(string id, Func<string> name, IDictionary<string, KeyMapChord[]> changes)
         {
             var keys = _keys.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
-            var taken = new HashSet<KeyChord>(changes.Values.SelectMany(chords => chords));
+            var taken = new HashSet<KeyMapChord>(changes.Values.SelectMany(chords => chords));
             foreach (var actionId in keys.Keys.ToList())
             {
                 if (!changes.ContainsKey(actionId))
@@ -235,7 +330,7 @@ namespace Greenshot.Base.Interfaces.Capture
 
     /// <summary>
     /// The keys in use: those of the chosen baseline, except the actions the user gave other keys (overrides, in the ini as
-    /// action id = keys, see <see cref="KeyChord.FormatList"/>; an empty value is no key).
+    /// action id = keys, see <see cref="KeyMapChord.FormatList"/>; an empty value is no key).
     /// </summary>
     public static class KeyMap
     {
@@ -248,22 +343,22 @@ namespace Greenshot.Base.Interfaces.Capture
         /// <summary>
         /// The keys of the action now: the user's own when the action has them (and isn't fixed), else those of the baseline
         /// </summary>
-        public static IReadOnlyList<KeyChord> KeysOf(KeyMapAction action, KeyMapBaseline baseline, IDictionary<string, string> overrides)
+        public static IReadOnlyList<KeyMapChord> KeysOf(KeyMapAction action, KeyMapBaseline baseline, IDictionary<string, string> overrides)
         {
             if (!action.IsFixed && overrides != null && overrides.TryGetValue(action.Id, out var own))
             {
-                return KeyChord.ParseList(own);
+                return KeyMapChord.ParseList(own);
             }
-            return baseline?.KeysOf(action.Id) ?? Array.Empty<KeyChord>();
+            return baseline?.KeysOf(action.Id) ?? Array.Empty<KeyMapChord>();
         }
 
         /// <summary>
         /// The actions with a key which another action has too, with that key
         /// </summary>
-        public static IReadOnlyDictionary<string, IReadOnlyList<(KeyChord Key, KeyMapAction Other)>> Conflicts(IReadOnlyList<KeyMapAction> actions,
+        public static IReadOnlyDictionary<string, IReadOnlyList<(KeyMapChord Key, KeyMapAction Other)>> Conflicts(IReadOnlyList<KeyMapAction> actions,
             KeyMapBaseline baseline, IDictionary<string, string> overrides)
         {
-            var owners = new Dictionary<KeyChord, List<KeyMapAction>>();
+            var owners = new Dictionary<KeyMapChord, List<KeyMapAction>>();
             foreach (var action in actions)
             {
                 foreach (var chord in KeysOf(action, baseline, overrides))
@@ -276,21 +371,27 @@ namespace Greenshot.Base.Interfaces.Capture
                     list.Add(action);
                 }
             }
-            var conflicts = new Dictionary<string, IReadOnlyList<(KeyChord, KeyMapAction)>>();
+            var conflicts = new Dictionary<string, IReadOnlyList<(KeyMapChord, KeyMapAction)>>();
             foreach (var owner in owners.Where(pair => pair.Value.Count > 1))
             {
                 foreach (var action in owner.Value)
                 {
-                    var others = owner.Value.Where(other => other != action).Select(other => (owner.Key, other));
+                    var others = owner.Value.Where(other => other != action && SameScope(action, other)).Select(other => (owner.Key, other)).ToList();
+                    if (others.Count == 0)
+                    {
+                        continue;
+                    }
                     conflicts[action.Id] = conflicts.TryGetValue(action.Id, out var existing) ? existing.Concat(others).ToList() : others.ToList();
                 }
             }
             return conflicts;
         }
 
+        private static bool SameScope(KeyMapAction one, KeyMapAction other) => one.Scope == null || other.Scope == null || one.Scope == other.Scope;
+
         /// <summary>
         /// The keys as the user reads them, e.g. "Space, Ctrl+A"; empty for none
         /// </summary>
-        public static string DisplayText(IEnumerable<KeyChord> chords) => string.Join(", ", chords.Select(chord => chord.DisplayText));
+        public static string DisplayText(IEnumerable<KeyMapChord> chords) => string.Join(", ", chords.Select(chord => chord.DisplayText));
     }
 }

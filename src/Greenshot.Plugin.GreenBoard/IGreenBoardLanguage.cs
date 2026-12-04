@@ -967,5 +967,60 @@ namespace Greenshot.Plugin.GreenBoard
         /// Right click menu of the bar: a name under each button
         /// </summary>
         string BarNames { get; }
+
+        /// <summary>
+        /// Key help: held while drawing, no snapping
+        /// </summary>
+        string KeyHoldNoSnap { get; }
+
+        /// <summary>
+        /// Key help: right-aligned text
+        /// </summary>
+        string KeyTextRight { get; }
+
+        /// <summary>
+        /// Key help: hide or show the drawings
+        /// </summary>
+        string KeyHideDrawings { get; }
+
+        /// <summary>
+        /// Key help: the mouse cursor to the middle
+        /// </summary>
+        string KeyCenterCursor { get; }
+
+        /// <summary>
+        /// Key help: copy a region
+        /// </summary>
+        string KeyRegionCopy { get; }
+
+        /// <summary>
+        /// Key help: save a region
+        /// </summary>
+        string KeyRegionSave { get; }
+
+        /// <summary>
+        /// Key help: the text of a region (OCR)
+        /// </summary>
+        string KeyRegionText { get; }
+
+        /// <summary>
+        /// Key help: the wheel while zoomed
+        /// </summary>
+        string KeyZoomWheel { get; }
+
+        /// <summary>
+        /// Hint: drag around the region
+        /// </summary>
+        string RegionHint { get; }
+
+        /// <summary>
+        /// Hint: drawings hidden, {0} the keys which show them
+        /// </summary>
+        string DrawingsHiddenHint { get; }
+
+        /// <summary>
+        /// Hint: drawings shown
+        /// </summary>
+        string DrawingsShownHint { get; }
     }
 }

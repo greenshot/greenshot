@@ -74,6 +74,21 @@ internal static class GreenBoardKeys
     internal const string Break = "break";
     internal const string Monitor = "monitor";
     internal const string BarMonitor = "bar.monitor";
+    internal const string HoldLine = "hold.line";
+    internal const string HoldRectangle = "hold.rectangle";
+    internal const string HoldEllipse = "hold.ellipse";
+    internal const string HoldArrow = "hold.arrow";
+    internal const string HoldNoSnap = "hold.nosnap";
+    internal const string TextRight = "text.right";
+    internal const string CenterCursor = "cursor.center";
+    internal const string HideDrawings = "drawings.hide";
+    internal const string RegionCopy = "region.copy";
+    internal const string RegionSave = "region.save";
+    internal const string RegionText = "region.text";
+    internal const string WheelSize = "wheel.size";
+    internal const string WheelZoom = "wheel.zoom";
+    internal const string WheelSpotlight = "wheel.spotlight";
+    internal const string ClickClose = "click.close";
     internal const string Help = "help";
     internal const string Close = "close";
 
@@ -125,7 +140,14 @@ internal static class GreenBoardKeys
         actions.AddRange(new[]
         {
             new KeyMapAction(CustomColor, () => texts.KeyCustomColor),
+            // Keys held while drawing with the pen (ZoomIt)
+            new KeyMapAction(HoldLine, () => texts.KeyHoldLine, input: KeyMouse.Drag),
+            new KeyMapAction(HoldRectangle, () => texts.KeyHoldRectangle, input: KeyMouse.Drag),
+            new KeyMapAction(HoldEllipse, () => texts.KeyHoldEllipse, input: KeyMouse.Drag),
+            new KeyMapAction(HoldArrow, () => texts.KeyHoldArrow, input: KeyMouse.Drag),
+            new KeyMapAction(HoldNoSnap, () => texts.KeyHoldNoSnap, input: KeyMouse.Drag),
             new KeyMapAction(Text, () => texts.KeyText),
+            new KeyMapAction(TextRight, () => texts.KeyTextRight),
             new KeyMapAction(Blur, () => texts.KeyBlur),
             new KeyMapAction(Redact, () => texts.KeyRedact),
             new KeyMapAction(Emoji, () => texts.KeyEmoji),
@@ -136,6 +158,7 @@ internal static class GreenBoardKeys
             new KeyMapAction(Undo, () => texts.KeyUndo),
             new KeyMapAction(Clear, () => texts.KeyClear),
             new KeyMapAction(Delete, () => texts.KeyDelete),
+            new KeyMapAction(HideDrawings, () => texts.KeyHideDrawings),
             new KeyMapAction(Board, () => texts.KeyBoard),
             new KeyMapAction(Whiteboard, () => texts.KeyWhiteboard),
             new KeyMapAction(Blackboard, () => texts.KeyBlackboard),
@@ -144,6 +167,7 @@ internal static class GreenBoardKeys
             new KeyMapAction(MirrorList, () => texts.KeyMirrorWindow),
             new KeyMapAction(Pointer, () => string.Format(texts.KeyPointer, GreenBoardRecipes.GetHotkey())),
             new KeyMapAction(Cursor, () => texts.KeyCursor),
+            new KeyMapAction(CenterCursor, () => texts.KeyCenterCursor),
             new KeyMapAction(Laser, () => texts.KeyLaser),
             new KeyMapAction(Spotlight, () => texts.KeySpotlight),
             new KeyMapAction(SpotlightElement, () => texts.KeySpotlightElement),
@@ -156,10 +180,19 @@ internal static class GreenBoardKeys
             new KeyMapAction(Copy, () => texts.KeyCopy),
             new KeyMapAction(Save, () => texts.KeySave),
             new KeyMapAction(Destination, () => texts.KeyDestination),
+            new KeyMapAction(RegionCopy, () => texts.KeyRegionCopy),
+            new KeyMapAction(RegionSave, () => texts.KeyRegionSave),
+            new KeyMapAction(RegionText, () => texts.KeyRegionText),
             new KeyMapAction(Clock, () => texts.KeyClock),
             new KeyMapAction(Break, () => texts.KeyBreak),
             new KeyMapAction(Monitor, () => texts.KeyMonitor),
             new KeyMapAction(BarMonitor, () => texts.KeyBarMonitor),
+            // The wheel: the thickness (or the size of the text) while drawing, the zoom while zoomed, the spotlight
+            new KeyMapAction(WheelSize, () => texts.KeyWheel, input: KeyMouse.Wheel, scope: "draw"),
+            new KeyMapAction(WheelZoom, () => texts.KeyZoomWheel, input: KeyMouse.Wheel, scope: "zoom"),
+            // While the spotlight is on its wheel comes first
+            new KeyMapAction(WheelSpotlight, () => texts.KeyCtrlWheel, input: KeyMouse.Wheel, scope: "spotlight"),
+            new KeyMapAction(ClickClose, () => texts.KeyClose, input: KeyMouse.RightClick),
             // The way to the keys and the way out stay where they are
             new KeyMapAction(Help, () => texts.KeyHelp, isFixed: true),
             new KeyMapAction(Close, () => texts.KeyClose, isFixed: true)
@@ -167,9 +200,13 @@ internal static class GreenBoardKeys
         return actions;
     }
 
-    private static KeyChord[] Keys(params KeyChord[] chords) => chords;
+    private static KeyMapChord[] Keys(params KeyMapChord[] chords) => chords;
 
-    private static KeyChord K(Key key, ModifierKeys modifiers = ModifierKeys.None) => new KeyChord(key, modifiers);
+    private static KeyMapChord K(Key key, ModifierKeys modifiers = ModifierKeys.None) => new KeyMapChord(key, modifiers);
+
+    private static KeyMapChord Hold(ModifierKeys modifiers, Key key = Key.None) => new KeyMapChord(key, modifiers, KeyMouse.Drag);
+
+    private static KeyMapChord Wheel(ModifierKeys modifiers = ModifierKeys.None) => new KeyMapChord(Key.None, modifiers, KeyMouse.Wheel);
 
     private static KeyMapBaseline _greenshot;
     private static IReadOnlyList<KeyMapBaseline> _baselines;
@@ -181,7 +218,7 @@ internal static class GreenBoardKeys
 
     private static KeyMapBaseline CreateGreenshot()
     {
-        var keys = new Dictionary<string, KeyChord[]>
+        var keys = new Dictionary<string, KeyMapChord[]>
         {
             [Pen] = Keys(K(Key.P, ModifierKeys.Control)),
             [Highlighter] = Keys(K(Key.I, ModifierKeys.Control)),
@@ -219,6 +256,21 @@ internal static class GreenBoardKeys
             [Break] = Keys(K(Key.D3, ModifierKeys.Control | ModifierKeys.Shift)),
             [Monitor] = Keys(K(Key.M)),
             [BarMonitor] = Keys(K(Key.M, ModifierKeys.Shift)),
+            [HoldLine] = Keys(Hold(ModifierKeys.Shift)),
+            [HoldRectangle] = Keys(Hold(ModifierKeys.Control)),
+            [HoldEllipse] = Keys(Hold(ModifierKeys.None, Key.Tab)),
+            [HoldArrow] = Keys(Hold(ModifierKeys.Control | ModifierKeys.Shift)),
+            [HoldNoSnap] = Keys(Hold(ModifierKeys.Alt)),
+            [TextRight] = Keys(K(Key.T, ModifierKeys.Shift)),
+            // PowerPoint's show or hide the ink
+            [HideDrawings] = Keys(K(Key.M, ModifierKeys.Control)),
+            // ZoomIt's region (snip) and crop keys
+            [RegionCopy] = Keys(K(Key.D6, ModifierKeys.Control), K(Key.C, ModifierKeys.Control | ModifierKeys.Shift)),
+            [RegionSave] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Shift), K(Key.S, ModifierKeys.Control | ModifierKeys.Shift)),
+            [RegionText] = Keys(K(Key.D6, ModifierKeys.Control | ModifierKeys.Alt)),
+            [WheelSize] = Keys(Wheel(), Wheel(ModifierKeys.Control)),
+            [WheelZoom] = Keys(Wheel()),
+            [WheelSpotlight] = Keys(Wheel(ModifierKeys.Control)),
             [Help] = Keys(K(Key.F1)),
             [Close] = Keys(K(Key.Escape))
         };
@@ -241,9 +293,14 @@ internal static class GreenBoardKeys
     internal static IReadOnlyList<KeyMapBaseline> Baselines => _baselines ??= new[]
     {
         Greenshot,
-        // ZoomIt: W the whiteboard, K the blackboard, Ctrl+3 starts the break
-        Greenshot.With("ZoomIt", () => "ZoomIt", new Dictionary<string, KeyChord[]>
+        // ZoomIt: W the whiteboard, K the blackboard, Ctrl+3 starts the break, Space centres the cursor, Ctrl+wheel the thickness,
+        // a right click leaves
+        Greenshot.With("ZoomIt", () => "ZoomIt", new Dictionary<string, KeyMapChord[]>
         {
+            [CenterCursor] = Keys(K(Key.Space)),
+            [WheelSize] = Keys(Wheel(ModifierKeys.Control)),
+            [WheelSpotlight] = Keys(Wheel(ModifierKeys.Control)),
+            [ClickClose] = Keys(new KeyMapChord(Key.None, ModifierKeys.None, KeyMouse.RightClick)),
             [Whiteboard] = Keys(K(Key.W)),
             [Blackboard] = Keys(K(Key.K)),
             [Break] = Keys(K(Key.D3, ModifierKeys.Control)),
@@ -253,7 +310,7 @@ internal static class GreenBoardKeys
         }),
         // The slide show of PowerPoint: B or . a black screen, W or , a white screen; Ctrl+P, Ctrl+I, Ctrl+A, Ctrl+L, Ctrl+H and E
         // are the same as Greenshot's
-        Greenshot.With("PowerPoint", () => "PowerPoint", new Dictionary<string, KeyChord[]>
+        Greenshot.With("PowerPoint", () => "PowerPoint", new Dictionary<string, KeyMapChord[]>
         {
             [Blackboard] = Keys(K(Key.B), K(Key.OemPeriod)),
             [Whiteboard] = Keys(K(Key.W), K(Key.OemComma)),
@@ -270,10 +327,10 @@ internal static class GreenBoardKeys
     /// <summary>
     /// The keys of the action with the configuration: the user's own, else those of the baseline
     /// </summary>
-    internal static IReadOnlyList<KeyChord> KeysOf(IReadOnlyList<KeyMapAction> actions, IGreenBoardConfiguration configuration, string actionId)
+    internal static IReadOnlyList<KeyMapChord> KeysOf(IReadOnlyList<KeyMapAction> actions, IGreenBoardConfiguration configuration, string actionId)
     {
         var action = actions.FirstOrDefault(a => a.Id == actionId);
-        return action == null ? Array.Empty<KeyChord>() : KeyMap.KeysOf(action, Current(configuration), configuration?.KeyOverrides);
+        return action == null ? Array.Empty<KeyMapChord>() : KeyMap.KeysOf(action, Current(configuration), configuration?.KeyOverrides);
     }
 
     internal static IGreenBoardConfiguration Configuration => IniConfigRegistry.GetSection<IGreenBoardConfiguration>();

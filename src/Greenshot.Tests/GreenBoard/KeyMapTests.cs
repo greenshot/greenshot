@@ -40,12 +40,31 @@ namespace Greenshot.Tests.GreenBoard
         [InlineData("Win+Alt+F1", Key.F1, ModifierKeys.Windows | ModifierKeys.Alt)]
         public void TryParse_ReadsNamesAndModifiers(string text, Key key, ModifierKeys modifiers)
         {
-            Assert.True(KeyChord.TryParse(text, out var chord));
-            Assert.Equal(new KeyChord(key, modifiers), chord);
+            Assert.True(KeyMapChord.TryParse(text, out var chord));
+            Assert.Equal(new KeyMapChord(key, modifiers), chord);
+        }
+
+        [Theory]
+        [InlineData("Ctrl+Wheel", Key.None, ModifierKeys.Control, KeyMouse.Wheel)]
+        [InlineData("wheel", Key.None, ModifierKeys.None, KeyMouse.Wheel)]
+        [InlineData("RightClick", Key.None, ModifierKeys.None, KeyMouse.RightClick)]
+        [InlineData("Ctrl+Shift+Drag", Key.None, ModifierKeys.Control | ModifierKeys.Shift, KeyMouse.Drag)]
+        [InlineData("Tab+Drag", Key.Tab, ModifierKeys.None, KeyMouse.Drag)]
+        public void TryParse_ReadsTheMouse(string text, Key key, ModifierKeys modifiers, KeyMouse mouse)
+        {
+            var expected = new KeyMapChord(key, modifiers, mouse);
+            Assert.True(KeyMapChord.TryParse(text, out var chord));
+            Assert.Equal(expected, chord);
+            // And writes it back the same
+            Assert.True(KeyMapChord.TryParse(expected.ToString(), out var again));
+            Assert.Equal(expected, again);
         }
 
         [Theory]
         [InlineData("")]
+        [InlineData("Shift")]
+        [InlineData("Drag+Shift")]
+        [InlineData("A+B")]
         [InlineData("Ctrl+")]
         [InlineData("Hyper+K")]
         [InlineData("44")]
@@ -53,40 +72,40 @@ namespace Greenshot.Tests.GreenBoard
         [InlineData("NoSuchKey")]
         public void TryParse_RejectsWhatIsNoKey(string text)
         {
-            Assert.False(KeyChord.TryParse(text, out _));
+            Assert.False(KeyMapChord.TryParse(text, out _));
         }
 
         [Fact]
         public void FormatList_ParseList_RoundTrip()
         {
-            var chords = new[] { new KeyChord(Key.Up), new KeyChord(Key.OemPlus), new KeyChord(Key.D3, ModifierKeys.Control | ModifierKeys.Shift) };
-            string text = KeyChord.FormatList(chords);
+            var chords = new[] { new KeyMapChord(Key.Up), new KeyMapChord(Key.OemPlus), new KeyMapChord(Key.D3, ModifierKeys.Control | ModifierKeys.Shift) };
+            string text = KeyMapChord.FormatList(chords);
             Assert.Equal("Up, OemPlus, Ctrl+Shift+D3", text);
-            Assert.Equal(chords, KeyChord.ParseList(text));
+            Assert.Equal(chords, KeyMapChord.ParseList(text));
         }
 
         [Fact]
         public void ParseList_LeavesOutUnreadableAndDoubleKeys()
         {
-            Assert.Equal(new[] { new KeyChord(Key.A), new KeyChord(Key.B) }, KeyChord.ParseList("A, nonsense, B, a"));
-            Assert.Empty(KeyChord.ParseList(""));
+            Assert.Equal(new[] { new KeyMapChord(Key.A), new KeyMapChord(Key.B) }, KeyMapChord.ParseList("A, nonsense, B, a"));
+            Assert.Empty(KeyMapChord.ParseList(""));
         }
 
         [Fact]
         public void With_MovesTheKeyToTheChangedAction()
         {
-            var baseline = new KeyMapBaseline("base", () => "Base", new Dictionary<string, KeyChord[]>
+            var baseline = new KeyMapBaseline("base", () => "Base", new Dictionary<string, KeyMapChord[]>
             {
-                ["one"] = new[] { new KeyChord(Key.W), new KeyChord(Key.X) },
-                ["two"] = new[] { new KeyChord(Key.Y) }
+                ["one"] = new[] { new KeyMapChord(Key.W), new KeyMapChord(Key.X) },
+                ["two"] = new[] { new KeyMapChord(Key.Y) }
             });
-            var other = baseline.With("other", () => "Other", new Dictionary<string, KeyChord[]>
+            var other = baseline.With("other", () => "Other", new Dictionary<string, KeyMapChord[]>
             {
-                ["two"] = new[] { new KeyChord(Key.W) },
-                ["three"] = new KeyChord[0]
+                ["two"] = new[] { new KeyMapChord(Key.W) },
+                ["three"] = new KeyMapChord[0]
             });
-            Assert.Equal(new[] { new KeyChord(Key.X) }, other.KeysOf("one"));
-            Assert.Equal(new[] { new KeyChord(Key.W) }, other.KeysOf("two"));
+            Assert.Equal(new[] { new KeyMapChord(Key.X) }, other.KeysOf("one"));
+            Assert.Equal(new[] { new KeyMapChord(Key.W) }, other.KeysOf("two"));
             Assert.Empty(other.KeysOf("three"));
             // The baseline it came from stays as it was
             Assert.Equal(2, baseline.KeysOf("one").Count);
@@ -95,14 +114,14 @@ namespace Greenshot.Tests.GreenBoard
         [Fact]
         public void KeysOf_OwnKeysWin_ExceptForFixedActions()
         {
-            var baseline = new KeyMapBaseline("base", () => "Base", new Dictionary<string, KeyChord[]>
+            var baseline = new KeyMapBaseline("base", () => "Base", new Dictionary<string, KeyMapChord[]>
             {
-                ["pen"] = new[] { new KeyChord(Key.P, ModifierKeys.Control) },
-                ["close"] = new[] { new KeyChord(Key.Escape) }
+                ["pen"] = new[] { new KeyMapChord(Key.P, ModifierKeys.Control) },
+                ["close"] = new[] { new KeyMapChord(Key.Escape) }
             });
             var overrides = new Dictionary<string, string> { ["pen"] = "Q", ["close"] = "Q" };
-            Assert.Equal(new[] { new KeyChord(Key.Q) }, KeyMap.KeysOf(new KeyMapAction("pen", () => "Pen"), baseline, overrides));
-            Assert.Equal(new[] { new KeyChord(Key.Escape) }, KeyMap.KeysOf(new KeyMapAction("close", () => "Close", isFixed: true), baseline, overrides));
+            Assert.Equal(new[] { new KeyMapChord(Key.Q) }, KeyMap.KeysOf(new KeyMapAction("pen", () => "Pen"), baseline, overrides));
+            Assert.Equal(new[] { new KeyMapChord(Key.Escape) }, KeyMap.KeysOf(new KeyMapAction("close", () => "Close", isFixed: true), baseline, overrides));
             // An empty value is no key
             Assert.Empty(KeyMap.KeysOf(new KeyMapAction("pen", () => "Pen"), baseline, new Dictionary<string, string> { ["pen"] = "" }));
         }
@@ -112,16 +131,35 @@ namespace Greenshot.Tests.GreenBoard
         {
             var pen = new KeyMapAction("pen", () => "Pen");
             var text = new KeyMapAction("text", () => "Text");
-            var baseline = new KeyMapBaseline("base", () => "Base", new Dictionary<string, KeyChord[]>
+            var baseline = new KeyMapBaseline("base", () => "Base", new Dictionary<string, KeyMapChord[]>
             {
-                ["pen"] = new[] { new KeyChord(Key.P) },
-                ["text"] = new[] { new KeyChord(Key.T) }
+                ["pen"] = new[] { new KeyMapChord(Key.P) },
+                ["text"] = new[] { new KeyMapChord(Key.T) }
             });
             Assert.Empty(KeyMap.Conflicts(new[] { pen, text }, baseline, null));
             var conflicts = KeyMap.Conflicts(new[] { pen, text }, baseline, new Dictionary<string, string> { ["text"] = "P" });
             Assert.Equal(text, conflicts["pen"].Single().Other);
             Assert.Equal(pen, conflicts["text"].Single().Other);
-            Assert.Equal(new KeyChord(Key.P), conflicts["pen"].Single().Key);
+            Assert.Equal(new KeyMapChord(Key.P), conflicts["pen"].Single().Key);
+        }
+
+        [Fact]
+        public void Conflicts_NotBetweenScopes()
+        {
+            var size = new KeyMapAction("size", () => "Size", input: KeyMouse.Wheel, scope: "draw");
+            var zoom = new KeyMapAction("zoom", () => "Zoom", input: KeyMouse.Wheel, scope: "zoom");
+            var other = new KeyMapAction("other", () => "Other", input: KeyMouse.Wheel);
+            var wheel = new KeyMapChord(Key.None, ModifierKeys.None, KeyMouse.Wheel);
+            var baseline = new KeyMapBaseline("base", () => "Base", new Dictionary<string, KeyMapChord[]>
+            {
+                ["size"] = new[] { wheel },
+                ["zoom"] = new[] { wheel }
+            });
+            Assert.Empty(KeyMap.Conflicts(new[] { size, zoom, other }, baseline, null));
+            // Without a scope it clashes with both
+            var conflicts = KeyMap.Conflicts(new[] { size, zoom, other }, baseline, new Dictionary<string, string> { ["other"] = "Wheel" });
+            Assert.Equal(2, conflicts["other"].Count);
+            Assert.Single(conflicts["size"]);
         }
 
         [Fact]
@@ -138,9 +176,14 @@ namespace Greenshot.Tests.GreenBoard
                 // Every key belongs to an action of the list
                 Assert.All(actions, action => Assert.NotNull(baseline.KeysOf(action.Id)));
             }
-            Assert.Equal(new[] { new KeyChord(Key.W) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.Whiteboard));
-            Assert.Equal(new[] { new KeyChord(Key.B), new KeyChord(Key.OemPeriod) }, GreenBoardKeys.Baselines[2].KeysOf(GreenBoardKeys.Blackboard));
-            Assert.Equal(new[] { new KeyChord(Key.D3, ModifierKeys.Control) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.Break));
+            Assert.Equal(new[] { new KeyMapChord(Key.W) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.Whiteboard));
+            Assert.Equal(new[] { new KeyMapChord(Key.B), new KeyMapChord(Key.OemPeriod) }, GreenBoardKeys.Baselines[2].KeysOf(GreenBoardKeys.Blackboard));
+            Assert.Equal(new[] { new KeyMapChord(Key.D3, ModifierKeys.Control) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.Break));
+            // ZoomIt: Space centres the cursor, so the pointer keeps only Ctrl+A; Ctrl+wheel the thickness, a right click leaves
+            Assert.Equal(new[] { new KeyMapChord(Key.Space) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.CenterCursor));
+            Assert.Equal(new[] { new KeyMapChord(Key.A, ModifierKeys.Control) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.Pointer));
+            Assert.Equal(new[] { new KeyMapChord(Key.None, ModifierKeys.Control, KeyMouse.Wheel) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.WheelSize));
+            Assert.Equal(new[] { new KeyMapChord(Key.None, ModifierKeys.None, KeyMouse.RightClick) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.ClickClose));
         }
 
         [Fact]

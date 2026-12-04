@@ -1403,5 +1403,30 @@ namespace Greenshot.Base.Languages
         /// Key map editor: a key which can't be changed
         /// </summary>
         string KeyMapFixed { get; }
+
+        /// <summary>
+        /// Key map: the mouse wheel, e.g. Ctrl+Wheel
+        /// </summary>
+        string KeyMapWheel { get; }
+
+        /// <summary>
+        /// Key map: a click with the right mouse button
+        /// </summary>
+        string KeyMapRightClick { get; }
+
+        /// <summary>
+        /// Key map: recording a wheel action
+        /// </summary>
+        string KeyMapPressWheel { get; }
+
+        /// <summary>
+        /// Key map: recording a click action
+        /// </summary>
+        string KeyMapPressClick { get; }
+
+        /// <summary>
+        /// Key map: recording keys held while drawing
+        /// </summary>
+        string KeyMapPressHold { get; }
     }
 }
