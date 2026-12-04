@@ -1770,11 +1770,11 @@ namespace Greenshot.Capturing.Views
             SelectionPath.Visibility = Visibility.Visible;
             if (animate)
             {
-                AnimateSelection(ToRect(rect), completed);
+                AnimateSelection(ToSelectionRect(rect), completed);
             }
             else
             {
-                SetSelection(ToRect(rect));
+                SetSelection(ToSelectionRect(rect));
                 completed?.Invoke();
             }
         }
@@ -2390,6 +2390,12 @@ namespace Greenshot.Capturing.Views
         private static Point ToPoint(NativePoint point) => new Point(point.X, point.Y);
 
         private static Rect ToRect(NativeRect rect) => new Rect(rect.X, rect.Y, rect.Width, rect.Height);
+
+        /// <summary>
+        /// The outline of the selection: its 1 pixel border lies on the pixels around the area, so every selected pixel shows the fill, also
+        /// when the area is only 1 or 2 pixels wide or high
+        /// </summary>
+        private static Rect ToSelectionRect(NativeRect rect) => new Rect(rect.X - 0.5, rect.Y - 0.5, rect.Width + 1, rect.Height + 1);
 
         #endregion
     }
