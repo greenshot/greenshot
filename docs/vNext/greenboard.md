@@ -86,8 +86,9 @@ or Esc to finish (Shift+Enter starts a new line).
 Settings > Plugins > GreenBoard lists every action with its keys. At the top you pick the baseline, the keys to start from:
 
 - **Greenshot:** the keys of the table above.
-- **ZoomIt:** W is the whiteboard and K the blackboard, each again for the desktop; no key cycles the boards and none mirrors the
-  window you were in (Shift+W still lists the windows).
+- **ZoomIt:** W is the whiteboard and K the blackboard, each again for the desktop, and Ctrl+3 starts the break at once (the clock
+  and timer move to Ctrl+Shift+3); no key cycles the boards and none mirrors the window you were in (Shift+W still lists the
+  windows).
 - **PowerPoint:** like the slide show, B or . is the black screen and W or , the white one, each again for the desktop. B is no
   longer the blue pen (2 still picks blue), . no longer the emoji (the . of the number pad still is), and no key mirrors the
   window you were in.

@@ -241,11 +241,13 @@ internal static class GreenBoardKeys
     internal static IReadOnlyList<KeyMapBaseline> Baselines => _baselines ??= new[]
     {
         Greenshot,
-        // ZoomIt: W the whiteboard, K the blackboard
+        // ZoomIt: W the whiteboard, K the blackboard, Ctrl+3 starts the break
         Greenshot.With("ZoomIt", () => "ZoomIt", new Dictionary<string, KeyChord[]>
         {
             [Whiteboard] = Keys(K(Key.W)),
             [Blackboard] = Keys(K(Key.K)),
+            [Break] = Keys(K(Key.D3, ModifierKeys.Control)),
+            [Clock] = Keys(K(Key.D3, ModifierKeys.Control | ModifierKeys.Shift)),
             [Board] = Keys(),
             [MirrorActive] = Keys()
         }),

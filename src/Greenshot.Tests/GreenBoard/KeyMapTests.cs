@@ -140,6 +140,7 @@ namespace Greenshot.Tests.GreenBoard
             }
             Assert.Equal(new[] { new KeyChord(Key.W) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.Whiteboard));
             Assert.Equal(new[] { new KeyChord(Key.B), new KeyChord(Key.OemPeriod) }, GreenBoardKeys.Baselines[2].KeysOf(GreenBoardKeys.Blackboard));
+            Assert.Equal(new[] { new KeyChord(Key.D3, ModifierKeys.Control) }, GreenBoardKeys.Baselines[1].KeysOf(GreenBoardKeys.Break));
         }
 
         [Fact]
