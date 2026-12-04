@@ -1039,6 +1039,21 @@ namespace Greenshot.Plugin.GreenBoard
         string KeyLiveDraw { get; }
 
         /// <summary>
+        /// Key help: switch whether the live zoom shows the monitor with the mouse, also another one
+        /// </summary>
+        string KeyZoomMouseMonitor { get; }
+
+        /// <summary>
+        /// Hint: the live zoom shows the monitor with the mouse again
+        /// </summary>
+        string ZoomMouseMonitorOnHint { get; }
+
+        /// <summary>
+        /// Hint: the live zoom stays on GreenBoard's monitor
+        /// </summary>
+        string ZoomMouseMonitorOffHint { get; }
+
+        /// <summary>
         /// Key help: record a video of the monitor
         /// </summary>
         string KeyRecord { get; }

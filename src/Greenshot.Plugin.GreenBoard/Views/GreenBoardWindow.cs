@@ -945,14 +945,7 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         var position = PointFromScreen(new Point(cursor.X, cursor.Y));
-        if (_zoomingElsewhere)
-        {
-            // Back on this monitor: its drawings again
-            _zoomingElsewhere = false;
-            _stage.Visibility = Visibility.Visible;
-            _magnifier?.ShowCursor(false);
-            _followedAt = null;
-        }
+        ZoomHere();
         if (_magnifier != null)
         {
             // The live zoom follows the mouse also over the applications (pointer mode), not while a stroke is drawn
@@ -2111,6 +2104,7 @@ public sealed class GreenBoardWindow : Window
         On(GreenBoardKeys.ZoomIn, () => ChangeZoom(1));
         On(GreenBoardKeys.ZoomOut, () => ChangeZoom(-1));
         On(GreenBoardKeys.LiveDraw, DrawLive);
+        On(GreenBoardKeys.ZoomMouseMonitor, ToggleZoomMouseMonitor);
         On(GreenBoardKeys.Record, () => _ = ToggleRecordingAsync(MonitorTarget));
         On(GreenBoardKeys.RecordRegion, () =>
         {
@@ -2802,6 +2796,41 @@ public sealed class GreenBoardWindow : Window
         int x = cursor.X - (int)Math.Round((cursor.X - source.X) * (double)width / source.Width);
         int y = cursor.Y - (int)Math.Round((cursor.Y - source.Y) * (double)height / source.Height);
         _magnifier.Show(new NativeRect(x, y, width, height), _zoom);
+    }
+
+    /// <summary>
+    /// The live zoom shows this monitor again (with its drawings), after it showed another one
+    /// </summary>
+    private void ZoomHere()
+    {
+        if (!_zoomingElsewhere)
+        {
+            return;
+        }
+        _zoomingElsewhere = false;
+        _stage.Visibility = Visibility.Visible;
+        _magnifier?.ShowCursor(false);
+        _followedAt = null;
+    }
+
+    /// <summary>
+    /// Switches the setting ZoomMonitorWithMouse while presenting: off, the live zoom stays on GreenBoard's monitor
+    /// </summary>
+    private void ToggleZoomMouseMonitor()
+    {
+        if (_keyConfiguration == null)
+        {
+            return;
+        }
+        _keyConfiguration.ZoomMonitorWithMouse = !_keyConfiguration.ZoomMonitorWithMouse;
+        IniConfigRegistry.Get()?.Save();
+        if (!_keyConfiguration.ZoomMonitorWithMouse && _zoomingElsewhere)
+        {
+            // Back to this monitor, around the middle until the mouse comes back
+            ZoomHere();
+            FollowZoom(new Point(ActualWidth / 2, ActualHeight / 2));
+        }
+        ShowHint(_keyConfiguration.ZoomMonitorWithMouse ? _texts.ZoomMouseMonitorOnHint : _texts.ZoomMouseMonitorOffHint);
     }
 
     /// <summary>

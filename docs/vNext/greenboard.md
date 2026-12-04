@@ -131,7 +131,8 @@ Above the keys, Settings > Plugins > GreenBoard has these options (in greenshot.
   between the strokes.
 - **Live zoom of the monitor with the mouse** (`ZoomMonitorWithMouse`, on): with the mouse on another monitor, e.g. your own
   screen, the live zoom shows that monitor on GreenBoard's monitor, so the audience sees what you do there enlarged, with the mouse
-  cursor. GreenBoard's drawings belong to its own monitor and are hidden meanwhile; they come back with the mouse.
+  cursor. GreenBoard's drawings belong to its own monitor and are hidden meanwhile; they come back with the mouse. Off, the live
+  zoom stays on GreenBoard's monitor. The key map has an action to switch it while presenting (no key by default).
 - **Length of a break** (`BreakMinutes`, 0): the minutes of a break, like ZoomIt's 10; 0 is a break until the next full or half hour.
 - **Hide the break when you switch to another window** (`BreakHidesWhenLeft`, off): like ZoomIt, Alt+Tab hides the break and its
   countdown goes on; the GreenBoard hotkey shows it again. Off, the break stays over the monitor, e.g. while you work on another

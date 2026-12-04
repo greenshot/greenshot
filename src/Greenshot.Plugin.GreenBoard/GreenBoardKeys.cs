@@ -70,6 +70,7 @@ internal static class GreenBoardKeys
     internal const string ZoomIn = "zoom.in";
     internal const string ZoomOut = "zoom.out";
     internal const string LiveDraw = "draw.live";
+    internal const string ZoomMouseMonitor = "zoom.mouse.monitor";
     internal const string Record = "record";
     internal const string RecordRegion = "record.region";
     internal const string RecordWindow = "record.window";
@@ -191,6 +192,7 @@ internal static class GreenBoardKeys
             new KeyMapAction(ZoomIn, () => texts.KeyZoomIn, scope: "zoom"),
             new KeyMapAction(ZoomOut, () => texts.KeyZoomOut, scope: "zoom"),
             new KeyMapAction(LiveDraw, () => texts.KeyLiveDraw),
+            new KeyMapAction(ZoomMouseMonitor, () => texts.KeyZoomMouseMonitor),
             new KeyMapAction(Copy, () => texts.KeyCopy),
             new KeyMapAction(Save, () => texts.KeySave),
             new KeyMapAction(Destination, () => texts.KeyDestination),
@@ -309,6 +311,8 @@ internal static class GreenBoardKeys
             [Freeze] = Keys(K(Key.Z, ModifierKeys.Shift)),
             // GreenBoard draws on the live screen anyway, the freeze ends with its own key
             [LiveDraw] = Keys(),
+            // Whether the live zoom shows the monitor with the mouse (setting ZoomMonitorWithMouse), no key: you pick one
+            [ZoomMouseMonitor] = Keys(),
             // A video of the monitor, Shift a region, Alt the window under the mouse (like ZoomIt's Ctrl+5)
             [Record] = Keys(K(Key.R)),
             [RecordRegion] = Keys(K(Key.R, ModifierKeys.Shift)),
