@@ -243,6 +243,8 @@ public sealed class GreenBoardWindow : Window
 
     // The shape which is drawn while the mouse button is down
     private readonly Point[] _mousePoints = new Point[64];
+    // The shortest distance between two points of a stroke (device independent pixels), see AddStrokePoint
+    private const double MinStrokeStep = 1.5;
     private Point _start;
     private Shape _drawing;
     private Tool _drawingTool;
@@ -1387,13 +1389,27 @@ public sealed class GreenBoardWindow : Window
         int count = Mouse.GetIntermediatePoints(_ink, _mousePoints);
         if (count <= 0)
         {
-            polyline.Points.Add(position);
+            AddStrokePoint(polyline, position);
             return;
         }
         for (int i = count - 1; i >= 0; i--)
         {
-            polyline.Points.Add(_mousePoints[i]);
+            AddStrokePoint(polyline, _mousePoints[i]);
         }
+    }
+
+    /// <summary>
+    /// A point of a stroke, unless it is very close to the last one: a pen sends a hundred and more points per second, most of them
+    /// next to each other. Each point makes the whole stroke be built and drawn again, a long stroke gets slow.
+    /// </summary>
+    private static void AddStrokePoint(Polyline polyline, Point point)
+    {
+        var points = polyline.Points;
+        if (points.Count > 0 && (points[points.Count - 1] - point).LengthSquared < MinStrokeStep * MinStrokeStep)
+        {
+            return;
+        }
+        points.Add(point);
     }
 
     /// <summary>
@@ -1407,7 +1423,7 @@ public sealed class GreenBoardWindow : Window
         }
         foreach (var point in e.GetStylusPoints(_ink))
         {
-            polyline.Points.Add(point.ToPoint());
+            AddStrokePoint(polyline, point.ToPoint());
         }
     }
 
