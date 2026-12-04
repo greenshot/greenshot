@@ -29,5 +29,10 @@ public partial class RapidOcrConfigurationView : UserControl
     {
         DataContext = configuration;
         InitializeComponent();
+        // Two radio buttons for the enum: set from the setting, each sets it when chosen
+        AccurateButton.IsChecked = configuration.Models != RapidOcrModels.Fast;
+        FastButton.IsChecked = configuration.Models == RapidOcrModels.Fast;
+        AccurateButton.Checked += (_, _) => configuration.Models = RapidOcrModels.Accurate;
+        FastButton.Checked += (_, _) => configuration.Models = RapidOcrModels.Fast;
     }
 }

@@ -183,6 +183,7 @@ targets of a click on the tray icon (see below). Their ids stay the same, a reci
 | Capture full screen (`recipe_fullscreen`) | All displays; in the menu with more than one display a sub menu: all, or one of them | Yes | `${config.FullscreenHotkey}` |
 | Capture active window (`recipe_active_window`) | The active window right away; in the menu "Capture window from list", a sub menu of the open windows | Yes | `${config.WindowHotkey}` when *interactive window capture* is off |
 | Capture from clipboard (`recipe_clipboard`) | The image on the clipboard goes to the destinations of the settings, like a capture (the item is off while there is none) | Yes | `${config.ClipboardHotkey}` |
+| Capture from camera or capture card (`recipe_capture_device`) | The live picture of a camera, an HDMI capture card or a document camera, captured with Space or a countdown, see [capture-device.md](capture-device.md) (beta: menu item and hotkey only for beta testers) | Yes | `${config.CaptureDeviceHotkey}` |
 | Open file (`recipe_file`) | Asks for an image file and opens it, also used for files opened with Greenshot | Yes | |
 | OCR text to clipboard (`recipe_ocr`) | Select a region, its text goes to the clipboard | | |
 | Open last capture location (`recipe_open_capture_folder`) | `ShowInExplorer`: shows the last capture in the Explorer, or the folder of the screenshots | Yes | |
@@ -203,7 +204,7 @@ and 220 for the clipboard and Open file and 310 for Open last capture location; 
 separator goes between items whose order is in another hundred, so an order of 50 adds an item to the captures and 400
 a block of its own. Two more parameters only work there:
 
-- `Icon`: the image of the item, the name of an image of Greenshot's resources (e.g. `contextmenu_capturearea.Image`).
+- `Icon`: the image of the item, the name of an image of Greenshot's resources (e.g. `contextmenu_capturearea.Image`), or an icon key such as a Windows stock icon (e.g. `stock:DeviceVideoCamera`) or a plugin's own icon.
 - `Expand`: the item gets a sub menu. `Displays` (only with more than one display) lists "all" and each display, the
   chosen display is given to the recipe as `PreSuppliedRegion`. `Windows` lists the open windows, the chosen one is
   given as `TargetWindow`.
@@ -234,6 +235,14 @@ no destination added when a trigger starts it:
 
 A `Source` with `SourceType` `File` and no `Filename` asks for the file when the recipe was started by hand (tray menu,
 hotkey, a click on the tray icon); started unattended it fails as before.
+
+A `Source` with `SourceType` `CaptureDevice` takes the picture of a camera, an HDMI capture card or a document camera
+(see [capture-device.md](capture-device.md)). `Device` is its name or device id (not set: the one chosen last in the
+preview, else the first), `DeviceFormat` the format like `1920x1080@60` (not set: the largest picture with at least 25
+frames per second). With `Preview` `true` and the recipe started by hand, a window shows the live picture and the user
+captures at the right moment; otherwise, also unattended, the first picture which isn't black is taken, and the recipe
+fails after 10 seconds without one. Pictures in the first `WarmUpMs` milliseconds after the start (default 500) are skipped:
+the exposure of a camera, or the logo some capture cards show while they lock onto the signal.
 
 ### Waiting before the capture (`Delay` step)
 

@@ -28,11 +28,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
+using Dapplo.Windows.Common.Extensions;
+using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.Kernel32;
 using SixLabors.ImageSharp.PixelFormats;
 using Greenshot.Base.Core;
+using Greenshot.Base.Interfaces.Ocr;
 using Greenshot.Base.Interfaces.Plugin;
 using Microsoft.ML.OnnxRuntime;
 using Point = System.Windows.Point;
@@ -45,6 +50,7 @@ namespace Greenshot.Plugin.RapidOcr.Recognition;
 /// </summary>
 internal sealed class RapidOcrPipeline : IDisposable
 {
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(RapidOcrPipeline));
     private const int MaxSideLength = 2000;
     private const int MinSideLength = 30;
     private const int MinHeight = 30;
@@ -59,10 +65,45 @@ internal sealed class RapidOcrPipeline : IDisposable
 
     /// <summary>The overlap of the tiles of a large capture: more than the height of a line, so a line across an edge is found in both</summary>
     private const int TileOverlap = 400;
+
+    // How much of a text box must be known text before it isn't read: the boxes are larger than the text (grown by the detection)
+    private const double KnownTextShare = 0.8;
     private readonly TextDetector _detector;
+
+    /// <summary>The timings of the last read which found text, as logged</summary>
+    internal string LastTimings { get; private set; }
     private readonly TextRecognizer _recognizer;
 
-    public RapidOcrPipeline(string detectionModel, string recognitionModel)
+    public RapidOcrPipeline(string detectionModel, string recognitionModel) : this(detectionModel, recognitionModel, DefaultThreads, TextRecognizer.DefaultBatchSize)
+    {
+    }
+
+    /// <summary>
+    /// The threads of ONNX Runtime: on a CPU with performance and efficiency cores one per performance core, else its default (one per
+    /// physical core). The efficiency cores slow the shared work down: on an i5-13600K (6 + 8 cores) a 2560x1440 screen took 2.2 s with
+    /// the default and 1.8 s with 6 threads; fewer than the performance cores were slower again (4 threads 2.2 s, 2 threads 3.7 s).
+    /// </summary>
+    internal static int DefaultThreads
+    {
+        get
+        {
+            try
+            {
+                return ProcessorCores.IsHybrid ? ProcessorCores.PerformanceCoreCount : 0;
+            }
+            catch (Exception ex)
+            {
+                // Not Windows (the tests on Linux) or no processor information: ONNX Runtime decides
+                Log.Debug("No processor cores information", ex);
+                return 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// For the timing test: the threads of ONNX Runtime (0: its default, one per physical core) and the lines per recognition run
+    /// </summary>
+    internal RapidOcrPipeline(string detectionModel, string recognitionModel, int threads, int batchSize)
     {
         var options = new SessionOptions
         {
@@ -72,10 +113,14 @@ internal sealed class RapidOcrPipeline : IDisposable
             // gives it back at its end (TextModels.Run), else it keeps the largest working memory of all runs (three screens: 1.5 GB)
             EnableMemoryPattern = false
         };
+        if (threads > 0)
+        {
+            options.IntraOpNumThreads = threads;
+        }
         _detector = new TextDetector(new InferenceSession(detectionModel, options));
         try
         {
-            _recognizer = new TextRecognizer(new InferenceSession(recognitionModel, options));
+            _recognizer = new TextRecognizer(new InferenceSession(recognitionModel, options), batchSize);
         }
         catch
         {
@@ -93,10 +138,50 @@ internal sealed class RapidOcrPipeline : IDisposable
         return Read(image);
     }
 
-    internal List<IOcrLineFeature> Read(BgrImage original)
+    /// <summary>
+    /// The lines of text in one part of the image, in pixels of the whole image
+    /// </summary>
+    /// <param name="original">the whole image</param>
+    /// <param name="area">the part, in pixels of the whole image</param>
+    /// <param name="knownText">the areas whose text is known, in pixels of the whole image: boxes there aren't read. May be null.</param>
+    internal List<IOcrLineFeature> Read(BgrImage original, NativeRect area, Func<IReadOnlyList<NativeRect>> knownText = null)
     {
+        if (area.X == 0 && area.Y == 0 && area.Width == original.Width && area.Height == original.Height) return Read(original, knownText);
+
+        Func<IReadOnlyList<NativeRect>> knownInPart = knownText == null ? null : () => knownText()?.Select(rect => rect.Offset(-area.X, -area.Y)).ToList();
+        using var part = original.Crop(new PointD(area.X, area.Y), new PointD(area.X + area.Width, area.Y), new PointD(area.X, area.Y + area.Height), area.Width, area.Height);
+        var lines = Read(part, knownInPart);
+        foreach (var line in lines)
+        {
+            line.Offset(area.X, area.Y);
+        }
+        return lines;
+    }
+
+    /// <summary>
+    /// The lines of text, in pixels of the image
+    /// </summary>
+    /// <param name="original">the image</param>
+    /// <param name="knownText">asked after the detection: the areas whose text is known (read from the application), in pixels of the
+    /// image; boxes which are nearly all known text aren't read, their lines would be dropped anyway. May be null.</param>
+    internal List<IOcrLineFeature> Read(BgrImage original, Func<IReadOnlyList<NativeRect>> knownText = null)
+    {
+        var stopwatch = Stopwatch.StartNew();
         var boxes = Math.Max(original.Width, original.Height) > MaxTileSide ? FindBoxesInTiles(original) : FindBoxes(original);
-        if (boxes.Count == 0) return new List<IOcrLineFeature>();
+        long detection = stopwatch.ElapsedMilliseconds;
+        int found = boxes.Count;
+        var known = found == 0 ? null : knownText?.Invoke();
+        if (known is { Count: > 0 })
+        {
+            // Only boxes which are nearly all known text: of a box partly under it, OcrLines.AddRecognized keeps the other words
+            // (an application often gives only a link or a code span of a line)
+            boxes.RemoveAll(box => OcrLines.IsCovered(BoxOf(box).Bounds, known, KnownTextShare));
+        }
+        if (boxes.Count == 0)
+        {
+            Log.InfoFormat("RapidOCR {0}x{1}: {2} boxes found in {3} ms, none to read", original.Width, original.Height, found, detection);
+            return new List<IOcrLineFeature>();
+        }
 
         var crops = new List<BgrImage>(boxes.Count);
         // The corners in reading direction (top left, top right, bottom left, bottom right) and the length along the text, in pixels of
@@ -124,10 +209,12 @@ internal sealed class RapidOcrPipeline : IDisposable
             }
         }
 
+        long cut = stopwatch.ElapsedMilliseconds;
         RecognizedLine[] recognized;
+        RecognitionTimes times;
         try
         {
-            recognized = _recognizer.Recognize(crops);
+            recognized = _recognizer.Recognize(crops, out times);
         }
         finally
         {
@@ -156,6 +243,11 @@ internal sealed class RapidOcrPipeline : IDisposable
             lines.Add(new DetectedOcrLine(lineBox, string.Join(" ", words.Select(word => word.Text)), words, line.Score));
         }
 
+        // The time of each step, to see where it goes on other computers
+        LastTimings = string.Format("RapidOCR {0}x{1}: {2} boxes found in {3} ms, {4} under known text not read; {5} lines read in {6} ms (cutting out {7} ms, " +
+            "preparing {8} ms, model {9} ms in {10} batches, decoding {11} ms)", original.Width, original.Height, found, detection, found - boxes.Count,
+            lines.Count, stopwatch.ElapsedMilliseconds - detection, cut - detection, times.Preparing, times.Model, times.Batches, times.Decoding);
+        Log.Info(LastTimings);
         return lines;
     }
 
@@ -312,6 +404,9 @@ internal sealed class RapidOcrPipeline : IDisposable
         double left = points.Min(p => p.U), right = points.Max(p => p.U), top = points.Min(p => p.V), bottom = points.Max(p => p.V);
         return new TextBox(FromFrame(left, top), FromFrame(right, top), FromFrame(right, bottom), FromFrame(left, bottom), Math.Max(a.Score, b.Score));
     }
+
+    private static OcrBox BoxOf(TextBox box) =>
+        OcrBox.FromCorners(new Point(box.TopLeft.X, box.TopLeft.Y), new Point(box.TopRight.X, box.TopRight.Y), new Point(box.BottomLeft.X, box.BottomLeft.Y));
 
     private static TextBox Move(TextBox box, int x, int y)
     {

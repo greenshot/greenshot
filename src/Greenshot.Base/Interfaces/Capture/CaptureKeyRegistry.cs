@@ -24,13 +24,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Input;
-using Greenshot.Base.Interfaces.Capture;
 
-namespace Greenshot.Capturing
+namespace Greenshot.Base.Interfaces.Capture
 {
     /// <summary>
-    /// The keys of the CaptureWindow, registered by the window, the tools and the overlays (in that order, so the built-in keys win).
-    /// It is also the dispatch table: a key does what its binding says, a key nobody registered does nothing.
+    /// The keys of a window, e.g. of the CaptureWindow (registered by the window, the tools and the overlays, in that order, so the
+    /// built-in keys win) or of a plugin window (GreenBoard). It is also the dispatch table: a key does what its binding says, a key
+    /// nobody registered does nothing. <see cref="CaptureKeyHelp"/> shows them (F1).
     /// </summary>
     public class CaptureKeyRegistry
     {

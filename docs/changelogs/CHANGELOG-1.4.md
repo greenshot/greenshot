@@ -36,6 +36,9 @@ Continuous builds are automatically created for every commit to the `main` branc
 - The "+" after the tabs adds a new image, its size and color are in the settings
 - Closing a window with several changed captures asks once: save all, discard all or cancel
 
+**Captures land where they were on the screen**
+- A capture sent to an editor which shows a capture of the screen is placed where it was on the screen, e.g. a window on a capture of the whole screen
+
 **Viewer** (#937, #1624)
 - A new destination shows the capture in a small window of its own, e.g. kept on top to compare it with the screen
 - Real size (1:1), zoom and pan with an overview, only the capture or a thin title bar, an optional border, keys for everything (H shows them)
@@ -102,6 +105,24 @@ Continuous builds are automatically created for every commit to the `main` branc
 
 **Capture from clipboard**
 - The image from the clipboard goes to your destinations of the settings, like any other capture; 1.3 always opened it in the editor
+
+**Capture from a camera or capture card** (beta)
+- Take a picture from a webcam, an HDMI capture card or a document camera: a window shows the live picture, press Space at the right moment, or use a countdown; keep the window open to take several pictures
+- Pick the device and its format; when another program uses the camera, Greenshot shows the same picture
+- Recipes can capture from a camera too, also without the window
+- Recipes can record a camera or capture card as video with its sound, and a screen recording can take the sound of a capture card
+
+**GreenBoard** (beta, experimental)
+- Draw on the live screen and point at things while you present: pen, highlighter, shapes, arrows, text, numbered steps, emoji and stamps, with the keys of ZoomIt and PowerPoint
+- Laser pointer, spotlight, zoom, freeze, whiteboard or blackboard, a clock and break timer, a camera as the background
+- Shapes and arrows snap to the buttons and fields below and follow them when they move
+- The bar can go to another screen and is never in a screen share; copy, save or send what the audience sees
+
+**Collage** (beta, experimental)
+- Put several captures, photos or camera pictures together into one image: pick a layout or let Greenshot arrange them, drag the images into place, zoom and move each one
+- Captions, a title, step numbers, shadows, rounded corners, a free layout with tilted images, or images arranged in a shape like a heart
+- Choose the size by what it is for: screen, social media, 4K or print; Optimize fits the layout to your images
+- Save it as an image, copy it, open it in the editor with every image as its own element, or keep the collage with its images to change it later
 
 **Capture a fixed size** (#152, #1525)
 - Press F while selecting a region to capture an area of a fixed size, e.g. 1280 × 720 or 32 × 32
@@ -429,6 +450,13 @@ Continuous builds are automatically created for every commit to the `main` branc
 
 **Editor opens faster** (#1792)
 - A new editor window opens about three times faster, on slower PCs this saves seconds
+
+**Less memory after captures** (#1796)
+- Greenshot's windows are drawn without the graphics card by default: the graphics driver no longer keeps up to several hundred MB after a region capture, and the capture window needs less CPU. The setting Hardware rendering brings the old behaviour back
+- A few seconds after a capture or when a window closes, Greenshot gives the memory of the closed captures back
+- A closed editor window no longer stays in memory until Greenshot exits
+- The QR code scan of a capture needs much less memory
+- The icons of the destination picker are loaded once, not every time it opens
 
 **Large captures fit in the editor** (#1791)
 - A capture which is bigger than the screen the editor opens on is zoomed to fit, so it is shown completely

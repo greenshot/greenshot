@@ -123,6 +123,26 @@ namespace Greenshot.Tests.Core
         }
 
         [Fact]
+        public void Resources_WithAResourceDictionary_HaveNothingBesideIt()
+        {
+            // A resource next to an explicit ResourceDictionary sets Resources twice: the window can't be opened (XamlDuplicateMemberException)
+            var problems = new List<string>();
+            foreach (var (file, document) in XamlDocuments())
+            {
+                foreach (var resources in document.Descendants().Where(element => element.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
+                {
+                    var children = resources.Elements().ToList();
+                    if (children.Count > 1 && children.Any(child => child.Name.LocalName == "ResourceDictionary"))
+                    {
+                        problems.Add($"{file}:{((System.Xml.IXmlLineInfo)resources).LineNumber}: {resources.Name.LocalName} has a ResourceDictionary and other resources beside it");
+                    }
+                }
+            }
+
+            AssertNoProblems(problems);
+        }
+
+        [Fact]
         public void Texts_ComeFromTheLanguagePacks()
         {
             // A literal English text is neither translated nor read in the user's language by a screen reader

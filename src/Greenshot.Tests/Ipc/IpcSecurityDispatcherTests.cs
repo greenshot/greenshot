@@ -289,6 +289,64 @@ namespace Greenshot.Tests.Ipc
             }
         }
 
+        private sealed class TestFileOpener : Greenshot.Base.Interfaces.IFileOpener
+        {
+            public IReadOnlyCollection<Greenshot.Base.Core.FileFormat.FileFormatDefinition> FileFormats { get; } = new[]
+            {
+                new Greenshot.Base.Core.FileFormat.FileFormatDefinition("gstestdoc", new[] { "gstestdoc" }, new[] { "gstestdoc" }, "gstestdoc", "application/x-greenshot-test", null, "Test document")
+            };
+
+            public void Open(string path)
+            {
+            }
+        }
+
+        [Fact]
+        public async Task SecurityDispatcher_OpenFile_OfAPluginFileType_GoesToThePlugin()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "GreenshotTestOpener_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string testFile = Path.Combine(tempDir, "document.gstestdoc");
+            File.WriteAllText(testFile, "not an image");
+            var opener = new TestFileOpener();
+            Assert.Null(Greenshot.Base.Core.FileOpeners.For(".gstestdoc"));
+            Greenshot.Base.Core.SimpleServiceProvider.Current.AddService<Greenshot.Base.Interfaces.IFileOpener>(opener);
+            try
+            {
+                Assert.Same(opener, Greenshot.Base.Core.FileOpeners.For(".GSTESTDOC"));
+                string openedAsImage = null;
+                var envelope = new IpcEnvelope
+                {
+                    Version = 1,
+                    Source = "open_with",
+                    Command = "OPEN_FILE",
+                    Cwd = tempDir,
+                    Files = new List<string> { testFile }
+                };
+
+                using var ms = new MemoryStream();
+                var context = new IpcRequestContext(envelope, ms);
+                await IpcSecurityDispatcher.DispatchAsync(context, null, null, null, null, file => openedAsImage = file);
+
+                ms.Position = 0;
+                byte[] lenBytes = new byte[4];
+                ms.Read(lenBytes, 0, 4);
+                byte[] payloadBytes = new byte[BitConverter.ToUInt32(lenBytes, 0)];
+                ms.Read(payloadBytes, 0, payloadBytes.Length);
+                JsonObject jobj = JsonNode.Parse(Encoding.UTF8.GetString(payloadBytes)).AsObject();
+
+                // Not rejected as an unknown extension, and not given to the recipes or the editor
+                Assert.Equal("ok", jobj.Value<string>("status"));
+                Assert.Contains("Opened 1 file(s).", jobj.Value<string>("stdout"));
+                Assert.Null(openedAsImage);
+            }
+            finally
+            {
+                Greenshot.Base.Core.SimpleServiceProvider.Current.RemoveService<Greenshot.Base.Interfaces.IFileOpener>(opener);
+                Directory.Delete(tempDir, true);
+            }
+        }
+
         [Fact]
         public async Task SecurityDispatcher_OpenFile_WithCwd_ResolvesRelativePath()
         {

@@ -1189,11 +1189,8 @@ namespace Greenshot.Editor.Forms
                 tab.Dispose();
             }
 
-            if (coreConfiguration.MinimizeWorkingSetSize)
-            {
-                GC.Collect();
-                PooledMemory.Trim();
-            }
+            // The memory of the closed captures is collected once Greenshot is idle (and trimmed with MinimizeWorkingSetSize)
+            PooledMemory.ReleaseWhenIdle();
         }
 
         private void RemoveFromOpenWindows()
@@ -3370,7 +3367,8 @@ namespace Greenshot.Editor.Forms
                     if (capture?.CaptureDetails != null && capture.Image != null)
                     {
                         ((Bitmap)capture.Image).SetResolution(capture.CaptureDetails.DpiX, capture.CaptureDetails.DpiY);
-                        _surface.AddNextImageContainer((Bitmap)capture.Image);
+                        // Where the window is on the screen, when this editor shows a capture of the screen
+                        _surface.AddNextImageContainer((Bitmap)capture.Image, capture.CaptureDetails.ScreenPosition);
                     }
 
                     Activate();

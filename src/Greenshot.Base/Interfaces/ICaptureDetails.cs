@@ -91,6 +91,12 @@ namespace Greenshot.Base.Interfaces
         void CropFeatures(Dapplo.Windows.Common.Structs.NativeRect cropRectangle);
 
         /// <summary>
+        /// Where the image was on the screen when it was captured, null when it doesn't come from the screen (a file, the clipboard) or was
+        /// changed so it no longer matches the screen (scaled, rotated). Another capture sent to the editor is placed where it was on the screen.
+        /// </summary>
+        Core.ScreenPosition ScreenPosition { get; set; }
+
+        /// <summary>
         /// Add features found on the image while the crop area was <paramref name="cropAreaWhenFound"/>: when it was cropped since,
         /// they are moved with it and the ones which are no longer in the image are left out
         /// </summary>

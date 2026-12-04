@@ -77,6 +77,12 @@ The Jira upload window (`Greenshot.Plugin.Atlassian/Jira/Views/JiraUploadWindow.
   contrast, the dark palette in dark) and `EditorTheme.Changed` is raised when they change. Editor controls take their colors from there,
   never from `SystemColors` directly. The capture and its elements are never themed. The title bar follows the editor setting too: a `GreenshotForm` with its own
   theme overrides `IsDarkTitleBar` and calls `WindowFrameTheme.Update(handle)` when it changes.
+- **Resources:** with an explicit `<ResourceDictionary>` (to merge `GreenshotStyles.xaml`) every own style or template goes inside it,
+  never beside it: two children of `Window.Resources` set `Resources` twice and the window can't be opened
+  (`AccessibilityXamlTests.Resources_WithAResourceDictionary_HaveNothingBesideIt` checks this).
+- **Graphics card:** Greenshot draws its windows in software by default (less memory). A window which moves large images around
+  (e.g. dragging over a big background) takes `HardwareRendering.Use()` when it opens and disposes it when it closes: the whole
+  process draws with the graphics card while at least one such window is open, then goes back to the setting.
 - **Message boxes:** use `ThemedMessageBox.Show` (or `ShowChoice` with own button texts) instead of `MessageBox.Show`, so the message box has the theme too.
 
 ## Reuse the shared styles
@@ -87,7 +93,7 @@ looks the same and a change of the design is made in one place. Merge the dictio
 
 | File | What it gives you |
 |---|---|
-| `GreenshotStyles.xaml` | All shared styles in one: merges every file below and themes `Label`, `TextBox`, `PasswordBox`, `ComboBox`, `CheckBox`, `Button`, the list views, scroll bars, `GroupBox`, `TabControl` and `Slider` by default. Greenshot merges it once into the WPF application, so every window and panel gets it; merge it in your view as well, so the view also works in tests and the designer. Merge only this file, not the single ones. |
+| `GreenshotStyles.xaml` | All shared styles in one: merges every file below and themes `Label`, `TextBox`, `PasswordBox`, `ComboBox`, `CheckBox`, `Button`, the list views, scroll bars, `GroupBox`, `TabControl` and `Slider` by default, and shows tooltips above their control (below the mouse a large pointer covers them). Greenshot merges it once into the WPF application, so every window and panel gets it; merge it in your view as well, so the view also works in tests and the designer. Merge only this file, not the single ones. |
 | `CardStyles.xaml` | `CardStyle`: a framed block of content (a card) on the window background. |
 | `TextStyles.xaml` | `HeadingTextStyle` (the title of a card or section), `MutedTextStyle` (explaining text), `ValueTextStyle` (the value right of a slider). |
 | `ScrollBarStyles.xaml`, `GroupBoxStyles.xaml`, `TabStyles.xaml`, `SliderStyles.xaml`, `FocusStyles.xaml` | The default look of scroll bars (also the corner of a `ScrollViewer`), group boxes, tabs and sliders; `GreenshotFocusVisual` for a focus frame. |
@@ -228,6 +234,40 @@ The settings window shows the view (a `UserControl`, e.g. `JiraConfigurationView
 `CreateSettingsViewModel` returns, here the configuration section itself. Returned sections are swapped for their drafts, so OK
 applies them and Cancel drops them. A view model of its own takes its sections through `services.SettingsSection(section)`
 (e.g. `AtlassianPlugin`), else it would change the live sections.
+
+## Files of a plugin
+
+A plugin with its own file type (e.g. a document which isn't an image):
+
+A plugin describes its file formats with the `FileFormatDefinition` of the image formats (id, extensions, MIME type, display name
+in the language of Greenshot), but doesn't register them in the `IFileFormatRegistry`: they are no output format of a capture.
+Images come first: an extension an image format can load is never given to a plugin.
+
+- **Save as:** `SaveImageFileDialog.AddFileType(format)` adds the format after the image formats. After `ShowDialog()`, `FormatId` is
+  the chosen image format, or null for an added format: then the plugin writes `FileNameWithExtension` itself.
+- **Opening it** (double click, "Open with", `Greenshot.exe --file`, *Open image from file*): the plugin registers an `IFileOpener`
+  (Greenshot.Base.Interfaces) with its `FileFormats` (read each time, so the display names follow the language), e.g.
+  `services.AddServices<IFileOpener>(() => ...)`. The `OPEN_FILE` command gives such files to it on the UI thread, before the
+  recipes of the "Open file" trigger see them. The open dialog of *Open image from file* lists the formats after the image formats,
+  and a chosen file goes to the plugin instead of the editor. `FileOpeners.For(extension)` (Greenshot.Base.Core) finds the plugin of
+  a file. The installer registers the extension with a ProgID that runs `greenshot-proxy.exe --file "%1"`, in the plugin's
+  component.
+
+## Images and captures in a plugin window
+
+- **Reading an image file into a WPF window:** `ImageIO.BitmapSourceFromStream(stream, extension)` (Greenshot.Base.Core) reads
+  every format Greenshot opens, with the file format handlers in their usual order. WIC decodes straight into the `BitmapSource`
+  (turned upright by the EXIF orientation, HDR files tone mapped), other handlers give a bitmap which is copied. The result is
+  frozen, so it can be read on the thread pool. Don't go through `ImageIO.FromStream` and `ToBitmapSource()`: that is a second copy.
+  A handler which can decode straight to WPF implements `IBitmapSourceFileFormatHandler`.
+- **A preview:** `image.ScaleToFit(maxSide)` (ImageHelper) makes a smaller frozen copy with WIC's scaler, premultiplied so transparent
+  pixels don't darken the edges.
+- **Capturing for the plugin:** build a `CaptureRecipe` without a destination (e.g. Region source and selection) and run it with
+  `ICaptureFlowRunner.RunForImageAsync(recipe, (image, details) => ...)` (Greenshot.Base.Recipes.Pipeline). The callback gets the
+  final image of the flow (the capture, or its rendering when the recipe drew on it) and the capture details, when the flow completed;
+  copy what you keep, the flow disposes the image afterwards. A cancelled selection gives nothing. The flow starts like any other: one
+  interactive selection at a time, on the thread pool. `CaptureFlowContext.UseFinalImageAsync` gives the same image to code which runs
+  the flow itself (the AI tools).
 
 ## Images
 

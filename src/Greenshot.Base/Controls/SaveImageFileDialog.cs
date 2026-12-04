@@ -227,6 +227,34 @@ namespace Greenshot.Base.Controls
         }
 
         /// <summary>
+        /// Offer another file format after the image formats, e.g. a file of a plugin which isn't an image (not registered in the
+        /// <see cref="IFileFormatRegistry"/>, so it is no output format of a capture)
+        /// </summary>
+        /// <param name="format">the format: its display name, its saveable extensions and the preferred one</param>
+        public void AddFileType(FileFormatDefinition format)
+        {
+            if (format == null || !format.CanSave)
+            {
+                throw new ArgumentException("The file format needs a saveable extension", nameof(format));
+            }
+
+            _filterOptions = _filterOptions.Concat(new[]
+            {
+                new FilterOption
+                {
+                    Label = format.GetDisplayName(),
+                    PreferredExtension = format.PreferredExtension,
+                    Extensions = format.SaveableExtensions.ToArray()
+                }
+            }).ToArray();
+        }
+
+        /// <summary>
+        /// The image format of the chosen file type, null for a file format added with <see cref="AddFileType"/>
+        /// </summary>
+        public string FormatId => _filterOptions.Length == 0 ? null : _filterOptions[_filterIndex].FormatId;
+
+        /// <summary>
         /// gets or sets selected extension
         /// </summary>
         public string Extension

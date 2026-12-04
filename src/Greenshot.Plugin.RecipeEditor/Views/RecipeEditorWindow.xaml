@@ -1010,7 +1010,25 @@
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceTextOcr}" Tag="TextOcr"/>
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceCurrentEditor}" Tag="CurrentEditor"/>
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceBrowserExtension}" Tag="Extension"/>
+                                                <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceCaptureDevice}" Tag="CaptureDevice"/>
                                             </ComboBox>
+
+                                            <StackPanel Visibility="{Binding SelectedNode.IsCaptureDeviceSource, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{wpf:Text RecipeEditor.SourceCaptureDeviceName}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                                                <TextBox AutomationProperties.Name="{wpf:Text RecipeEditor.SourceCaptureDeviceName}" Text="{Binding SelectedNode.CaptureDeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Background="{Binding CardBackgroundBrush}" Foreground="{Binding TextPrimaryBrush}"
+                                                         Margin="0,0,0,8"/>
+                                                <TextBlock Text="{wpf:Text RecipeEditor.SourceCaptureDeviceFormat}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                                                <TextBox AutomationProperties.Name="{wpf:Text RecipeEditor.SourceCaptureDeviceFormat}" Text="{Binding SelectedNode.CaptureDeviceFormat, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Background="{Binding CardBackgroundBrush}" Foreground="{Binding TextPrimaryBrush}" FontFamily="Consolas"
+                                                         Margin="0,0,0,8"/>
+                                                <CheckBox Content="{wpf:Text RecipeEditor.SourceCaptureDevicePreview}" IsChecked="{Binding SelectedNode.CaptureDevicePreview, Mode=TwoWay}"
+                                                          Foreground="{Binding TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                                <TextBlock Text="{wpf:Text RecipeEditor.SourceCaptureDeviceWarmUp}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                                                <TextBox AutomationProperties.Name="{wpf:Text RecipeEditor.SourceCaptureDeviceWarmUp}" Text="{Binding SelectedNode.CaptureDeviceWarmUpMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Background="{Binding CardBackgroundBrush}" Foreground="{Binding TextPrimaryBrush}" FontFamily="Consolas"
+                                                         Margin="0,0,0,8"/>
+                                            </StackPanel>
 
                                             <StackPanel Visibility="{Binding SelectedNode.IsFileSource, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{wpf:Text RecipeEditor.SourceFilePath}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2"/>
@@ -1109,7 +1127,20 @@
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.TargetWindow}" Tag="Window"/>
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.TargetMonitor}" Tag="Monitor"/>
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.TargetRegion}" Tag="Region"/>
+                                                <ComboBoxItem Content="{wpf:Text RecipeEditor.SourceCaptureDevice}" Tag="CaptureDevice"/>
                                             </ComboBox>
+
+                                            <!-- Camera or capture card: the same parameters as the Source step -->
+                                            <StackPanel Visibility="{Binding SelectedNode.IsVideoCaptureDeviceSource, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{wpf:Text RecipeEditor.SourceCaptureDeviceName}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                                                <TextBox AutomationProperties.Name="{wpf:Text RecipeEditor.SourceCaptureDeviceName}" Text="{Binding SelectedNode.CaptureDeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Background="{Binding CardBackgroundBrush}" Foreground="{Binding TextPrimaryBrush}"
+                                                         Margin="0,0,0,8"/>
+                                                <TextBlock Text="{wpf:Text RecipeEditor.SourceCaptureDeviceFormat}" FontSize="{wpf:FontSize 11}" Foreground="{Binding TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                                                <TextBox AutomationProperties.Name="{wpf:Text RecipeEditor.SourceCaptureDeviceFormat}" Text="{Binding SelectedNode.CaptureDeviceFormat, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Background="{Binding CardBackgroundBrush}" Foreground="{Binding TextPrimaryBrush}" FontFamily="Consolas"
+                                                         Margin="0,0,0,8"/>
+                                            </StackPanel>
 
                                             <!-- Window targeting options -->
                                             <StackPanel Visibility="{Binding SelectedNode.IsVideoWindowSource, Converter={StaticResource BoolToVis}}">
@@ -1279,7 +1310,8 @@
                                                       SelectedValuePath="Tag" Margin="0,0,0,8">
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.AudioNone}" Tag="None"/>
                                                 <ComboBoxItem Content="{wpf:Text RecipeEditor.AudioMicrophone}" Tag="Microphone"/>
-                                                <ComboBoxItem Content="{wpf:Text RecipeEditor.AudioSystem}" Tag="SystemAudioLoopback"/>
+                                                <ComboBoxItem Content="{wpf:Text RecipeEditor.AudioSystem}" Tag="SystemAudio"/>
+                                                <ComboBoxItem Content="{wpf:Text RecipeEditor.AudioCaptureDevice}" Tag="CaptureDevice"/>
                                             </ComboBox>
 
                                             <!-- Canvas & Appearance -->

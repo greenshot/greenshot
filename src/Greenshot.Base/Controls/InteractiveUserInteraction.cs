@@ -104,17 +104,19 @@ namespace Greenshot.Base.Controls
             return ModalAsync(() =>
             {
                 var fileFormatRegistry = SimpleServiceProvider.Current.GetInstance<IFileFormatRegistry>(true);
-                return FileDialogs.PickFileToOpen(IntPtr.Zero, OpenImageFilter(fileFormatRegistry?.GetLoadableFileFormats()));
+                return FileDialogs.PickFileToOpen(IntPtr.Zero, OpenImageFilter(fileFormatRegistry?.GetLoadableFileFormats(), FileOpeners.AllFileFormats()));
             }, cancellationToken);
         }
 
         /// <summary>
         /// The file types of the open dialog for images: first all formats Greenshot can open together,
-        /// then each format on its own (its extensions together, e.g. jpg and jpeg), then all files
+        /// then each format on its own (its extensions together, e.g. jpg and jpeg), then the file types of the plugins (e.g. a collage),
+        /// then all files
         /// </summary>
         /// <param name="formats">the formats that can be opened, ordered as they should be listed</param>
+        /// <param name="pluginFormats">the formats the plugins open, null for none</param>
         /// <returns>the filter text for the dialog</returns>
-        internal static string OpenImageFilter(IEnumerable<FileFormatDefinition> formats)
+        internal static string OpenImageFilter(IEnumerable<FileFormatDefinition> formats, IEnumerable<FileFormatDefinition> pluginFormats = null)
         {
             var loadable = (formats ?? Enumerable.Empty<FileFormatDefinition>())
                 .Where(format => format != null && format.LoadableExtensions.Count > 0)
@@ -138,6 +140,13 @@ namespace Greenshot.Base.Controls
                     filter.Add($"{name} ({string.Join(", ", patterns)})");
                     filter.Add(string.Join(";", patterns));
                 }
+            }
+
+            foreach (var format in (pluginFormats ?? Enumerable.Empty<FileFormatDefinition>()).Where(format => format.LoadableExtensions.Count > 0))
+            {
+                var patterns = format.LoadableExtensions.Select(extension => $"*.{extension}").ToList();
+                filter.Add($"{format.GetDisplayName().Replace("|", " ")} ({string.Join(", ", patterns)})");
+                filter.Add(string.Join(";", patterns));
             }
 
             filter.Add("All files (*.*)");

@@ -26,6 +26,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Windows.Media.Imaging;
 using Dapplo.Windows.Imaging;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Core;
@@ -33,6 +34,7 @@ using Greenshot.Base.Core.FileFormat;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Native;
 using log4net;
+using PixelFormats = System.Windows.Media.PixelFormats;
 
 namespace Greenshot.Editor.FileFormatHandlers
 {
@@ -40,7 +42,7 @@ namespace Greenshot.Editor.FileFormatHandlers
     /// The file format handler for everything the Windows Imaging Component (WIC) of this PC can decode, including the codecs from the Store
     /// (HEIF/AVIF, WebP, Raw, JPEG XL), and JPEG XR for saving
     /// </summary>
-    public class WicFileFormatHandler : AbstractFileFormatHandler, IFileFormatHandler
+    public class WicFileFormatHandler : AbstractFileFormatHandler, IFileFormatHandler, IBitmapSourceFileFormatHandler
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(WicFileFormatHandler));
 
@@ -311,10 +313,11 @@ namespace Greenshot.Editor.FileFormatHandlers
             }
         }
 
-        /// <inheritdoc />
-        public override bool TryLoadFromStream(Stream stream, string extension, out Bitmap bitmap)
+        /// <summary>
+        /// An HDR file (half or float pixels) is tone mapped like an HDR capture: WIC's conversion to 8 bit would clip everything above 80 nits
+        /// </summary>
+        private static bool TryLoadHdr(Stream stream, out Bitmap bitmap)
         {
-            // An HDR file (half or float pixels) is tone mapped like an HDR capture: WIC's conversion to 8 bit would clip everything above 80 nits
             var hdrDecoder = SimpleServiceProvider.Current.GetInstance<IHdrImageDecoder>(true);
             if (hdrDecoder != null && hdrDecoder.TryDecode(stream, out var hdrImage))
             {
@@ -323,6 +326,72 @@ namespace Greenshot.Editor.FileFormatHandlers
                     bitmap = HdrImageToneMapping.ToBitmap(hdrImage);
                     return true;
                 }
+            }
+
+            bitmap = null;
+            return false;
+        }
+
+        /// <summary>
+        /// Only a resolution the file stores: without one WIC reports the default of the decoder (72 for WebP, 96 for PNG)
+        /// </summary>
+        private static (double X, double Y) ResolutionOf(WicFrameInfo frameInfo) =>
+            frameInfo.HasResolution && frameInfo.DpiX > 0 && frameInfo.DpiY > 0 ? (frameInfo.DpiX, frameInfo.DpiY) : (96, 96);
+
+        /// <inheritdoc />
+        public bool TryLoadBitmapSource(Stream stream, string extension, out BitmapSource bitmapSource)
+        {
+            if (TryLoadHdr(stream, out var hdrBitmap))
+            {
+                using (hdrBitmap)
+                {
+                    bitmapSource = hdrBitmap.ToBitmapSource();
+                    return true;
+                }
+            }
+
+            IntPtr pixels = IntPtr.Zero;
+            try
+            {
+                int width = 0, height = 0, stride = 0;
+                // WIC writes the pixels into memory of our own, converted to 32 bit BGRA and rotated by the EXIF orientation;
+                // BitmapSource.Create copies them once into the WPF image
+                var frameInfo = WicImage.Decode(stream, WicPixelFormats.Format32bppBgra, (WicFrameInfo info, out int rowStride) =>
+                {
+                    width = info.Width;
+                    height = info.Height;
+                    stride = rowStride = checked(info.Width * 4);
+                    pixels = Marshal.AllocHGlobal(checked(stride * height));
+                    return pixels;
+                }, ApplyExifOrientation);
+                var (dpiX, dpiY) = ResolutionOf(frameInfo);
+                bitmapSource = BitmapSource.Create(width, height, dpiX, dpiY, PixelFormats.Bgra32, null, pixels, checked(stride * height), stride);
+                bitmapSource.Freeze();
+                return true;
+            }
+            catch (COMException ex)
+            {
+                // Also WicCodecNotFoundException: no codec for the stream, or a codec which can't be initialized
+                Log.Warn($"Couldn't load the {extension} image: {ex.Message}");
+            }
+            finally
+            {
+                if (pixels != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(pixels);
+                }
+            }
+
+            bitmapSource = null;
+            return false;
+        }
+
+        /// <inheritdoc />
+        public override bool TryLoadFromStream(Stream stream, string extension, out Bitmap bitmap)
+        {
+            if (TryLoadHdr(stream, out bitmap))
+            {
+                return true;
             }
 
             Bitmap result = null;
@@ -339,15 +408,8 @@ namespace Greenshot.Editor.FileFormatHandlers
                 }, ApplyExifOrientation);
                 result.UnlockBits(bitmapData);
                 bitmapData = null;
-                // Only a resolution the file stores: without one WIC reports the default of the decoder (72 for WebP, 96 for PNG)
-                if (frameInfo.HasResolution && frameInfo.DpiX > 0 && frameInfo.DpiY > 0)
-                {
-                    result.SetResolution((float)frameInfo.DpiX, (float)frameInfo.DpiY);
-                }
-                else
-                {
-                    result.SetResolution(96, 96);
-                }
+                var (dpiX, dpiY) = ResolutionOf(frameInfo);
+                result.SetResolution((float)dpiX, (float)dpiY);
 
                 bitmap = result;
                 return true;

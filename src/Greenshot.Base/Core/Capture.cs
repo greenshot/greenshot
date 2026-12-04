@@ -305,6 +305,8 @@ namespace Greenshot.Base.Core
 
             // What was found outside the selection is no longer in the capture
             CaptureDetails.CropFeatures(cropRectangle);
+            // Right after the capture: the displays are as they were
+            CaptureDetails.ScreenPosition = CaptureDetails.ScreenPosition?.Crop(cropRectangle);
 
             if (hdrParts != null)
             {

@@ -25,6 +25,7 @@ using System.Drawing;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Greenshot.Base.Core;
 using Greenshot.Base.Core.FileFormat;
@@ -200,18 +201,19 @@ namespace Greenshot.Base.Interfaces.Ocr
 
         /// <summary>
         /// Add the lines the OCR found, except where the capture has text read from the application: that text is exact, the OCR only
-        /// adds the rest (text in images, a remote desktop, an application without UI Automation text)
+        /// adds the rest (text in images, a remote desktop, an application without UI Automation text). A line which is only partly
+        /// under application text keeps its other words (an application often gives only a link or a code span of a line).
         /// </summary>
         /// <param name="captureDetails">the details of the capture, which keep the lines</param>
-        /// <param name="recognized">the lines of the OCR</param>
-        /// <param name="cropAreaWhenFound">the crop area of the capture when the OCR read it, see <see cref="ICaptureDetails.AddFeatures"/></param>
+        /// <param name="recognized">the lines the OCR found</param>
+        /// <param name="cropAreaWhenFound">the crop area of the capture when the OCR ran, see <see cref="ICaptureDetails.AddFeatures"/></param>
         public static void AddRecognized(ICaptureDetails captureDetails, IEnumerable<IOcrLineFeature> recognized, NativeRect cropAreaWhenFound)
         {
-            var applicationText = Find(captureDetails).Where(line => line.Source == TextSource.UiAutomation).Select(line => line.Bounds).ToList();
-            // The lines are moved to the crop area of now when they are added
+            // The application text in the pixels the OCR read: the lines are moved to the crop area of now when they are added
             int dx = captureDetails.CropArea.X - cropAreaWhenFound.X, dy = captureDetails.CropArea.Y - cropAreaWhenFound.Y;
+            var applicationText = Find(captureDetails).Where(line => line.Source == TextSource.UiAutomation).Select(line => line.Bounds.Offset(dx, dy)).ToList();
             var outside = recognized
-                .Where(line => !applicationText.Any(text => line.Box.Offset(-dx, -dy).IntersectsWith(text)))
+                .SelectMany(line => Outside(line, applicationText))
                 .Cast<IDetectedFeature>()
                 .ToList();
             if (applicationText.Count > 0)
@@ -219,6 +221,75 @@ namespace Greenshot.Base.Interfaces.Ocr
                 Log.Info($"OCR found {outside.Count} lines outside the {applicationText.Count} lines of application text");
             }
             captureDetails.AddFeatures(outside, cropAreaWhenFound);
+        }
+
+        /// <summary>
+        /// What of an OCR line isn't under the text of an application: the whole line when it doesn't touch it, else its words which
+        /// aren't mostly under it, each run of words as a line of its own; nothing when every word (or a line without words) is under it
+        /// </summary>
+        /// <param name="line">the OCR line</param>
+        /// <param name="applicationText">where the application text is, in the same pixels as the line</param>
+        public static IEnumerable<IOcrLineFeature> Outside(IOcrLineFeature line, IReadOnlyList<NativeRect> applicationText)
+        {
+            if (!applicationText.Any(text => line.Box.IntersectsWith(text)))
+            {
+                yield return line;
+                yield break;
+            }
+
+            var words = line.Words ?? new List<OcrWordInfo>();
+            var run = new List<OcrWordInfo>();
+            foreach (var word in words)
+            {
+                if (!IsCovered(word.Bounds, applicationText))
+                {
+                    run.Add(word);
+                    continue;
+                }
+                if (run.Count > 0)
+                {
+                    yield return PartOf(line, run);
+                    run = new List<OcrWordInfo>();
+                }
+            }
+            if (run.Count == words.Count && run.Count > 0)
+            {
+                // It only touches the application text, e.g. a box which is a little larger
+                yield return line;
+            }
+            else if (run.Count > 0)
+            {
+                yield return PartOf(line, run);
+            }
+        }
+
+        /// <summary>
+        /// A part of a line: some of its words, joined as the line joins them (without spaces for Chinese and Japanese)
+        /// </summary>
+        private static IOcrLineFeature PartOf(IOcrLineFeature line, List<OcrWordInfo> words)
+        {
+            string separator = line.Words.Count > 1 && line.Text?.IndexOf(' ') < 0 ? "" : " ";
+            return new DetectedOcrLine(default(OcrBox), string.Join(separator, words.Select(word => word.Text)), words, line.Score) { Source = line.Source };
+        }
+
+        /// <summary>
+        /// At least the share of the area is under the other areas (which don't overlap each other much, as lines of text)
+        /// </summary>
+        /// <param name="area">e.g. a word or a text box of the OCR</param>
+        /// <param name="others">e.g. the lines of application text</param>
+        /// <param name="share">0 to 1, half by default</param>
+        public static bool IsCovered(NativeRect area, IReadOnlyList<NativeRect> others, double share = 0.5)
+        {
+            long size = (long)area.Width * area.Height;
+            if (size <= 0) return false;
+            long covered = 0;
+            foreach (var other in others)
+            {
+                long width = Math.Min(area.X + area.Width, other.X + other.Width) - Math.Max(area.X, other.X);
+                long height = Math.Min(area.Y + area.Height, other.Y + other.Height) - Math.Max(area.Y, other.Y);
+                if (width > 0 && height > 0) covered += width * height;
+            }
+            return covered >= size * share;
         }
 
         /// <summary>
@@ -234,11 +305,20 @@ namespace Greenshot.Base.Interfaces.Ocr
                 // The lines are moved to the crop area of now, those outside it aren't added
                 captureDetails.AddFeatures(lines, cropAreaWhenFound);
                 var added = lines.Where(line => captureDetails.Features.Contains(line)).Select(line => line.Bounds).ToList();
-                int replaced = captureDetails.Features.RemoveAll(feature =>
-                    feature is IOcrLineFeature { Source: TextSource.Ocr } ocrLine && added.Any(text => ocrLine.Box.IntersectsWith(text)));
+                // OCR lines under it give way; of a line only partly under it the other words stay, in its place
+                int replaced = 0;
+                for (int index = captureDetails.Features.Count - 1; index >= 0; index--)
+                {
+                    if (captureDetails.Features[index] is not IOcrLineFeature { Source: TextSource.Ocr } ocrLine) continue;
+                    var parts = Outside(ocrLine, added).ToList();
+                    if (parts.Count == 1 && ReferenceEquals(parts[0], ocrLine)) continue;
+                    captureDetails.Features.RemoveAt(index);
+                    captureDetails.Features.InsertRange(index, parts);
+                    replaced++;
+                }
                 if (replaced > 0)
                 {
-                    Log.Info($"Application text replaced {replaced} OCR lines");
+                    Log.Info($"Application text replaced {replaced} OCR lines (or parts of them)");
                 }
             }
         }

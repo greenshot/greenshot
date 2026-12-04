@@ -208,6 +208,8 @@ namespace Greenshot.Recipes.Steps
                     // The cursor was somewhere on the screen, not in the new image
                     payload.RawCapture.CursorVisible = false;
                     payload.RawCapture.Image = image;
+                    // Its image starts at the top left corner of the selection
+                    payload.RawCapture.CaptureDetails.ScreenPosition = ScreenPosition.FromArea(new NativeRect(screenOffsetRect.Location, new NativeSize(image.Width, image.Height)));
                 }
             }
             else if (live)
@@ -259,6 +261,7 @@ namespace Greenshot.Recipes.Steps
                 bitmap.SetResolution(capture.CaptureDetails.DpiX, capture.CaptureDetails.DpiY);
             }
             capture.Image = result.Image;
+            capture.CaptureDetails.ScreenPosition = result.ScreenPosition;
             if (area.IsEmpty)
             {
                 capture.Location = result.Location;

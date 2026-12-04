@@ -28,7 +28,10 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Shell;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Languages;
 
 namespace Greenshot.Base.Wpf
@@ -88,6 +91,9 @@ namespace Greenshot.Base.Wpf
         private readonly Button _closeButton;
         // Without an icon of its own, Windows shows the icon of the exe in the title bar: this one does the same
         private static readonly Lazy<ImageSource> ApplicationIcon = new Lazy<ImageSource>(LoadApplicationIcon);
+        private static readonly DependencyPropertyDescriptor WindowTitleDescriptor = DependencyPropertyDescriptor.FromProperty(Window.TitleProperty, typeof(Window));
+        private static readonly DependencyPropertyDescriptor WindowIconDescriptor = DependencyPropertyDescriptor.FromProperty(Window.IconProperty, typeof(Window));
+        private static readonly DependencyPropertyDescriptor WindowResizeModeDescriptor = DependencyPropertyDescriptor.FromProperty(Window.ResizeModeProperty, typeof(Window));
         private Window _window;
         private WindowStyle _customWindowStyle;
 
@@ -276,6 +282,10 @@ namespace Greenshot.Base.Wpf
                 return;
             }
 
+            if (_window != null)
+            {
+                DetachFromWindow(_window);
+            }
             _window = window;
             _customWindowStyle = window.WindowStyle;
             window.StateChanged += (s, e) => UpdateButtons();
@@ -290,13 +300,82 @@ namespace Greenshot.Base.Wpf
                     WindowFrameTheme.CloakUntilRendered(window);
                 }
                 UpdateMode();
+                HwndSource.FromHwnd(new WindowInteropHelper(window).Handle)?.AddHook(OnWindowMessage);
             };
-            DependencyPropertyDescriptor.FromProperty(Window.TitleProperty, typeof(Window)).AddValueChanged(window, (s, e) => UpdateTitle());
-            DependencyPropertyDescriptor.FromProperty(Window.IconProperty, typeof(Window)).AddValueChanged(window, (s, e) => UpdateTitle());
-            DependencyPropertyDescriptor.FromProperty(Window.ResizeModeProperty, typeof(Window)).AddValueChanged(window, (s, e) => UpdateMode());
+            WindowTitleDescriptor.AddValueChanged(window, OnWindowTitleChanged);
+            WindowIconDescriptor.AddValueChanged(window, OnWindowTitleChanged);
+            WindowResizeModeDescriptor.AddValueChanged(window, OnWindowResizeModeChanged);
+            window.Closed += OnWindowClosed;
             UpdateTitle();
             UpdateMode();
         }
+
+        /// <summary>
+        /// AddValueChanged keeps the window in a static table of WPF until RemoveValueChanged: without this every closed window
+        /// with this title bar (Settings with all its pages) stayed in memory.
+        /// </summary>
+        private void DetachFromWindow(Window window)
+        {
+            WindowTitleDescriptor.RemoveValueChanged(window, OnWindowTitleChanged);
+            WindowIconDescriptor.RemoveValueChanged(window, OnWindowTitleChanged);
+            WindowResizeModeDescriptor.RemoveValueChanged(window, OnWindowResizeModeChanged);
+            window.Closed -= OnWindowClosed;
+        }
+
+        private void OnWindowClosed(object sender, EventArgs e) => DetachFromWindow((Window)sender);
+
+        private const int WmGetMinMaxInfo = 0x0024;
+
+        /// <summary>
+        /// MINMAXINFO of Windows, in physical pixels
+        /// </summary>
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MinMaxInfo
+        {
+            public Dapplo.Windows.Common.Structs.NativePoint Reserved;
+            public Dapplo.Windows.Common.Structs.NativePoint MaxSize;
+            public Dapplo.Windows.Common.Structs.NativePoint MaxPosition;
+            public Dapplo.Windows.Common.Structs.NativePoint MinTrackSize;
+            public Dapplo.Windows.Common.Structs.NativePoint MaxTrackSize;
+        }
+
+        /// <summary>
+        /// Without the frame of Windows (WindowStyle None) Windows maximizes the window over the whole monitor, like a full screen game:
+        /// the task bar covered its bottom (e.g. the buttons of the collage window). Maximized it gets the work area of its monitor instead.
+        /// </summary>
+        private IntPtr OnWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (message != WmGetMinMaxInfo || IsSystemTitleBar || lParam == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+
+            var monitor = User32Api.MonitorFromWindow(hwnd, MonitorFrom.DefaultToNearest);
+            if (monitor == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+
+            var display = User32Api.GetDisplayInfo(monitor, 0);
+            var work = display.WorkingArea;
+            var bounds = display.Bounds;
+            if (work.Width <= 0 || work.Height <= 0)
+            {
+                return IntPtr.Zero;
+            }
+
+            var info = System.Runtime.InteropServices.Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            // Relative to the monitor of the window
+            info.MaxPosition = new Dapplo.Windows.Common.Structs.NativePoint(work.Left - bounds.Left, work.Top - bounds.Top);
+            info.MaxSize = new Dapplo.Windows.Common.Structs.NativePoint(work.Width, work.Height);
+            System.Runtime.InteropServices.Marshal.StructureToPtr(info, lParam, false);
+            // Not handled: WPF still adds MinWidth, MaxWidth, ... of the window
+            return IntPtr.Zero;
+        }
+
+        private void OnWindowTitleChanged(object sender, EventArgs e) => UpdateTitle();
+
+        private void OnWindowResizeModeChanged(object sender, EventArgs e) => UpdateMode();
 
         private void OnThemeChanged(object sender, PropertyChangedEventArgs e)
         {
