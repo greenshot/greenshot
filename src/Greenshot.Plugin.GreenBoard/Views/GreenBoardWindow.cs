@@ -3466,7 +3466,7 @@ public sealed class GreenBoardWindow : Window
         for (int i = 0; i < Palette.Length; i++)
         {
             int index = i;
-            var swatch = ToolbarButton(string.Empty, null, string.Format(_texts.Color, Palette[i].Name(_texts), Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), () => SelectColor(index));
+            var swatch = ToolbarButton(string.Empty, string.Format(_texts.Color, Palette[i].Name(_texts), Palette[i].Letter == Key.None ? $"{i + 1}" : $"{Palette[i].Letter}, {i + 1}"), null, () => SelectColor(index));
             swatch.Width = 28;
             swatch.Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Palette[i].Color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
             _colorButtons.Add(swatch);
@@ -3826,7 +3826,7 @@ public sealed class GreenBoardWindow : Window
             _labelled.Add((button, symbol, label));
         }
         ShowName(button, symbol, label);
-        AutomationProperties.SetName(button, name);
+        AutomationProperties.SetName(button, name ?? string.Empty);
         button.Click += (_, _) =>
         {
             DismissNotice();
