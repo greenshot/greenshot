@@ -400,6 +400,26 @@ namespace Greenshot.Plugin.GreenBoard
         /// </summary>
         string CaptureCardNone { get; }
 
+        /// <summary>
+        /// Play its sound (menu of the camera or capture card)
+        /// </summary>
+        string CaptureCardSound { get; }
+
+        /// <summary>
+        /// Volume (menu of the camera or capture card)
+        /// </summary>
+        string CaptureCardVolume { get; }
+
+        /// <summary>
+        /// The sound of {0} can't be played (the microphone isn't allowed, or no speakers)
+        /// </summary>
+        string CaptureCardSoundFailed { get; }
+
+        /// <summary>
+        /// No pointer over a background: the clicks would go to applications which can't be seen
+        /// </summary>
+        string BackgroundNoPointer { get; }
+
 
 
         /// <summary>

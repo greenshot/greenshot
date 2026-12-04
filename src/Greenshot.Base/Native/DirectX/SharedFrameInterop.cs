@@ -44,6 +44,14 @@ internal static class SharedFrameInterop
     private const int VT_IDXGIResource_GetSharedHandle = 8;
     // IUnknown (3), ID3D11DeviceChild (4), then the 104 methods of ID3D11DeviceContext before Flush
     private const int VT_ID3D11DeviceContext_Flush = 111;
+    private static readonly Guid IID_IDXGISurface2 = new Guid("aba496dd-b617-4cb8-a866-bc44d7eb1fa2");
+    private static readonly Guid IID_ID3D11Texture2D = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
+    // IUnknown (3), IDXGIObject (4), IDXGIDeviceSubObject (1), IDXGISurface (3), IDXGISurface1 (2), then GetResource
+    private const int VT_IDXGISurface2_GetResource = 13;
+    // IUnknown (3), then the first method of ID3D11DeviceChild
+    private const int VT_ID3D11DeviceChild_GetDevice = 3;
+    // IUnknown (3), then the 37 methods of ID3D11Device before GetImmediateContext
+    private const int VT_ID3D11Device_GetImmediateContext = 40;
 
     private const uint D3D_SDK_VERSION = 32;
     private const int D3DDEVTYPE_HAL = 1;
@@ -84,6 +92,15 @@ internal static class SharedFrameInterop
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate void FlushDelegate(IntPtr self);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int GetResourceDelegate(IntPtr self, ref Guid riid, out IntPtr parentResource, out uint subresourceIndex);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate void GetDeviceDelegate(IntPtr self, out IntPtr device);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate void GetImmediateContextDelegate(IntPtr self, out IntPtr context);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int CreateDeviceExDelegate(IntPtr self, uint adapter, int deviceType, IntPtr focusWindow, uint behaviorFlags,
@@ -220,6 +237,75 @@ internal static class SharedFrameInterop
         {
             // The surface keeps the texture
             Marshal.Release(texture);
+        }
+    }
+
+    /// <summary>
+    /// The texture behind a Direct3D surface of Windows.Media (a video frame which is on the graphics card), and which part of it
+    /// the frame is: video frames are often slices of one texture array.
+    /// </summary>
+    /// <param name="access">The surface, as IDirect3DDxgiInterfaceAccess</param>
+    /// <param name="subresource">The index of the frame in the texture</param>
+    /// <returns>The texture, released by the caller with Marshal.ReleaseComObject</returns>
+    internal static ID3D11Texture2D GetSurfaceTexture(IDirect3DDxgiInterfaceAccess access, out uint subresource)
+    {
+        var surfaceIid = IID_IDXGISurface2;
+        IntPtr surface = access.GetInterface(ref surfaceIid);
+        try
+        {
+            var textureIid = IID_ID3D11Texture2D;
+            int hr = GetVtableDelegate<GetResourceDelegate>(surface, VT_IDXGISurface2_GetResource)(surface, ref textureIid, out IntPtr texture, out subresource);
+            Marshal.ThrowExceptionForHR(hr);
+            try
+            {
+                return (ID3D11Texture2D)Marshal.GetObjectForIUnknown(texture);
+            }
+            finally
+            {
+                Marshal.Release(texture);
+            }
+        }
+        finally
+        {
+            Marshal.Release(surface);
+        }
+    }
+
+    /// <summary>
+    /// The device a texture belongs to, as a pointer
+    /// </summary>
+    /// <returns>ID3D11Device pointer, release it with Marshal.Release</returns>
+    internal static IntPtr GetDevicePointer(ID3D11Texture2D texture)
+    {
+        IntPtr pTexture = Marshal.GetComInterfaceForObject(texture, typeof(ID3D11Texture2D));
+        try
+        {
+            GetVtableDelegate<GetDeviceDelegate>(pTexture, VT_ID3D11DeviceChild_GetDevice)(pTexture, out IntPtr device);
+            return device;
+        }
+        finally
+        {
+            Marshal.Release(pTexture);
+        }
+    }
+
+    /// <summary>
+    /// The device and its immediate context for a device pointer
+    /// </summary>
+    /// <param name="devicePointer">ID3D11Device pointer, it stays with the caller</param>
+    /// <param name="device">The device, released by the caller with Marshal.ReleaseComObject</param>
+    /// <param name="context">The immediate context, released by the caller with Marshal.ReleaseComObject</param>
+    internal static void GetDevice(IntPtr devicePointer, out ID3D11Device device, out ID3D11DeviceContext context)
+    {
+        GetVtableDelegate<GetImmediateContextDelegate>(devicePointer, VT_ID3D11Device_GetImmediateContext)(devicePointer, out IntPtr pContext);
+        try
+        {
+            device = (ID3D11Device)Marshal.GetObjectForIUnknown(devicePointer);
+            context = (ID3D11DeviceContext)Marshal.GetObjectForIUnknown(pContext);
+        }
+        finally
+        {
+            Marshal.Release(pContext);
         }
     }
 

@@ -51,6 +51,14 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("Your own colour of the bar (the + after the colours), e.g. #FF8800, empty for none")]
     [DefaultValue("")]
     string CustomColor { get; set; }
+
+    [Description("True when the sound of the camera or capture card plays while it is the background (right click on its button)")]
+    [DefaultValue(true)]
+    bool CaptureCardSound { get; set; }
+
+    [Description("The volume of the sound of the camera or capture card, 0 to 100")]
+    [DefaultValue(100)]
+    int CaptureCardVolume { get; set; }
 }
 
 /// <summary>
