@@ -243,6 +243,12 @@ public sealed class GreenBoardWindow : Window
 
     // The shape which is drawn while the mouse button is down
     private readonly Point[] _mousePoints = new Point[64];
+    // The stroke being drawn, in pieces, see StartStroke
+    private const int StrokePiecePoints = 64;
+    private Canvas _strokeLayer;
+    private Canvas _strokePieces;
+    private Polyline _strokePiece;
+    private Brush _strokeBrush;
     // The shortest distance between two points of a stroke (device independent pixels), see AddStrokePoint
     private const double MinStrokeStep = 1.5;
     private Point _start;
@@ -1253,7 +1259,14 @@ public sealed class GreenBoardWindow : Window
                 e.Handled = true;
                 return;
         }
-        _drawingLayer.Children.Add(_drawing);
+        if (_drawing is Polyline stroke)
+        {
+            StartStroke(stroke);
+        }
+        else
+        {
+            _drawingLayer.Children.Add(_drawing);
+        }
         UpdateDrawing(_start);
         _surface.CaptureMouse();
         e.Handled = true;
@@ -1399,10 +1412,61 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// A point of a stroke, unless it is very close to the last one: a pen sends a hundred and more points per second, most of them
-    /// next to each other. Each point makes the whole stroke be built and drawn again, a long stroke gets slow.
+    /// A pen, highlighter or blur stroke while it is drawn: the stroke itself (with all points) only joins the drawings when it ends.
+    /// Until then pieces of it are shown: the finished pieces as one cached picture, only the last piece (at most
+    /// <see cref="StrokePiecePoints"/> points) is drawn again. Otherwise a long stroke is built and drawn completely again for every
+    /// point and every frame of a live picture, and the frames stutter. The pieces are opaque in a layer with the transparency of the
+    /// highlighter, so where they overlap it isn't darker, like in one stroke.
     /// </summary>
-    private static void AddStrokePoint(Polyline polyline, Point point)
+    private void StartStroke(Polyline stroke)
+    {
+        var brush = stroke.Stroke;
+        double opacity = 1;
+        if (brush is SolidColorBrush solid && solid.Color.A < 255)
+        {
+            opacity = solid.Color.A / 255.0;
+            brush = new SolidColorBrush(Color.FromRgb(solid.Color.R, solid.Color.G, solid.Color.B));
+        }
+        _strokeBrush = brush;
+        _strokePieces = new Canvas();
+        if (!_zoomed)
+        {
+            _strokePieces.CacheMode = new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX) { SnapsToDevicePixels = false };
+        }
+        _strokeLayer = new Canvas { Opacity = opacity };
+        _strokeLayer.Children.Add(_strokePieces);
+        _strokePiece = NewStrokePiece(stroke);
+        foreach (var point in stroke.Points)
+        {
+            _strokePiece.Points.Add(point);
+        }
+        _strokeLayer.Children.Add(_strokePiece);
+        _drawingLayer.Children.Add(_strokeLayer);
+    }
+
+    private Polyline NewStrokePiece(Polyline stroke) => new Polyline
+    {
+        Stroke = _strokeBrush,
+        StrokeThickness = stroke.StrokeThickness,
+        StrokeLineJoin = stroke.StrokeLineJoin,
+        StrokeStartLineCap = stroke.StrokeStartLineCap,
+        StrokeEndLineCap = stroke.StrokeEndLineCap
+    };
+
+    private void EndStroke()
+    {
+        _drawingLayer.Children.Clear();
+        _strokeLayer = null;
+        _strokePieces = null;
+        _strokePiece = null;
+        _strokeBrush = null;
+    }
+
+    /// <summary>
+    /// A point of a stroke, unless it is very close to the last one: a pen sends a hundred and more points per second, most of them
+    /// next to each other.
+    /// </summary>
+    private void AddStrokePoint(Polyline polyline, Point point)
     {
         var points = polyline.Points;
         if (points.Count > 0 && (points[points.Count - 1] - point).LengthSquared < MinStrokeStep * MinStrokeStep)
@@ -1410,6 +1474,21 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         points.Add(point);
+        if (_strokePiece == null)
+        {
+            return;
+        }
+        _strokePiece.Points.Add(point);
+        if (_strokePiece.Points.Count < StrokePiecePoints)
+        {
+            return;
+        }
+        // The piece is finished: into the cached picture, the next one starts where it ends
+        _strokeLayer.Children.Remove(_strokePiece);
+        _strokePieces.Children.Add(_strokePiece);
+        _strokePiece = NewStrokePiece(polyline);
+        _strokePiece.Points.Add(point);
+        _strokeLayer.Children.Add(_strokePiece);
     }
 
     /// <summary>
@@ -1445,6 +1524,7 @@ public sealed class GreenBoardWindow : Window
         bool tooSmall = _drawingTool != Tool.Pen && _drawingTool != Tool.Highlighter && _drawingTool != Tool.Blur && (end - _start).Length < 3;
         // Finished: it joins the other drawings
         _drawingLayer.Children.Remove(_drawing);
+        EndStroke();
         if (tooSmall && _snapAtDown is { } snapped && _drawing is Rectangle or Ellipse)
         {
             // A click without dragging: the shape around the part under the mouse
@@ -1493,7 +1573,7 @@ public sealed class GreenBoardWindow : Window
         switch (_drawing)
         {
             case Polyline polyline:
-                polyline.Points.Add(point);
+                AddStrokePoint(polyline, point);
                 break;
             case Line line:
                 line.X2 = point.X;
