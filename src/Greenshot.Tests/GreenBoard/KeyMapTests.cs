@@ -187,6 +187,24 @@ namespace Greenshot.Tests.GreenBoard
         }
 
         [Fact]
+        public void Baselines_LockOnlyTheKeysOfTheMimickedApplication()
+        {
+            var zoomIt = GreenBoardKeys.Baselines[1];
+            var powerPoint = GreenBoardKeys.Baselines[2];
+            Assert.True(zoomIt.IsLocked(GreenBoardKeys.Whiteboard));
+            Assert.True(zoomIt.IsLocked(GreenBoardKeys.PenColor(0)));
+            // GreenBoard's own: ZoomIt has no laser
+            Assert.False(zoomIt.IsLocked(GreenBoardKeys.Laser));
+            Assert.True(powerPoint.IsLocked(GreenBoardKeys.Laser));
+            Assert.False(powerPoint.IsLocked(GreenBoardKeys.Text));
+            // Greenshot cycles the boards on K, which isn't ZoomIt's
+            Assert.False(GreenBoardKeys.Baselines[0].IsLocked(GreenBoardKeys.Board));
+            Assert.True(GreenBoardKeys.Baselines[0].IsLocked(GreenBoardKeys.Pen));
+            // Without a list all are locked
+            Assert.True(new KeyMapBaseline("x", () => "x", new Dictionary<string, KeyMapChord[]>()).IsLocked("anything"));
+        }
+
+        [Fact]
         public void FindBaseline_UnknownIdIsTheFirst()
         {
             Assert.Equal("Greenshot", KeyMap.FindBaseline(GreenBoardKeys.Baselines, "nothing").Id);

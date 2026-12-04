@@ -208,6 +208,31 @@ internal static class GreenBoardKeys
 
     private static KeyMapChord Wheel(ModifierKeys modifiers = ModifierKeys.None) => new KeyMapChord(Key.None, modifiers, KeyMouse.Wheel);
 
+    /// <summary>
+    /// The actions which have ZoomIt's keys (v12.31) in the ZoomIt baseline, they are locked there
+    /// </summary>
+    private static IEnumerable<string> ZoomItKeys =>
+        Enumerable.Range(0, 6).SelectMany(i => new[] { PenColor(i), HighlighterColor(i) }).Concat(new[]
+        {
+            HoldLine, HoldRectangle, HoldEllipse, HoldArrow, Text, TextRight, Blur, Thicker, Thinner, Undo, Clear, Whiteboard, Blackboard,
+            CenterCursor, Copy, Save, RegionCopy, RegionSave, RegionText, Zoom, WheelSize, WheelZoom, Break, ClickClose, Close
+        });
+
+    /// <summary>
+    /// The actions which have the keys of PowerPoint's slide show in the PowerPoint baseline, they are locked there
+    /// </summary>
+    private static IEnumerable<string> PowerPointKeys => new[]
+    {
+        Pen, Highlighter, Pointer, Clear, Cursor, Laser, Whiteboard, Blackboard, HideDrawings, Close
+    };
+
+    /// <summary>
+    /// The Greenshot baseline takes the keys of ZoomIt and PowerPoint, those are locked; not where it differs (K cycles the boards,
+    /// Space is the pointer, Ctrl+3 the clock, no right click)
+    /// </summary>
+    private static IEnumerable<string> GreenshotLocked => ZoomItKeys.Concat(PowerPointKeys)
+        .Except(new[] { Whiteboard, Blackboard, CenterCursor, Break, ClickClose }).Concat(new[] { Help });
+
     private static KeyMapBaseline _greenshot;
     private static IReadOnlyList<KeyMapBaseline> _baselines;
 
@@ -284,7 +309,7 @@ internal static class GreenBoardKeys
                 keys[HighlighterColor(i)] = Keys(K(ColorLetters[i], ModifierKeys.Shift));
             }
         }
-        return new KeyMapBaseline("Greenshot", () => "Greenshot", keys);
+        return new KeyMapBaseline("Greenshot", () => "Greenshot", keys, GreenshotLocked);
     }
 
     /// <summary>
@@ -307,7 +332,7 @@ internal static class GreenBoardKeys
             [Clock] = Keys(K(Key.D3, ModifierKeys.Control | ModifierKeys.Shift)),
             [Board] = Keys(),
             [MirrorActive] = Keys()
-        }),
+        }, ZoomItKeys),
         // The slide show of PowerPoint: B or . a black screen, W or , a white screen; Ctrl+P, Ctrl+I, Ctrl+A, Ctrl+L, Ctrl+H and E
         // are the same as Greenshot's
         Greenshot.With("PowerPoint", () => "PowerPoint", new Dictionary<string, KeyMapChord[]>
@@ -316,7 +341,7 @@ internal static class GreenBoardKeys
             [Whiteboard] = Keys(K(Key.W), K(Key.OemComma)),
             [Board] = Keys(),
             [MirrorActive] = Keys()
-        })
+        }, PowerPointKeys)
     };
 
     /// <summary>

@@ -281,9 +281,16 @@ namespace Greenshot.Base.Interfaces.Capture
     {
         private readonly Func<string> _name;
         private readonly Dictionary<string, IReadOnlyList<KeyMapChord>> _keys;
+        private readonly HashSet<string> _locked;
 
-        public KeyMapBaseline(string id, Func<string> name, IDictionary<string, KeyMapChord[]> keys)
+        /// <param name="id">The name in the ini</param>
+        /// <param name="name">The name shown to the user</param>
+        /// <param name="keys">The keys of the actions</param>
+        /// <param name="locked">The actions whose keys are those of the application this baseline mimics: they are locked in the editor,
+        /// the others can be changed right away; null locks all</param>
+        public KeyMapBaseline(string id, Func<string> name, IDictionary<string, KeyMapChord[]> keys, IEnumerable<string> locked = null)
         {
+            _locked = locked == null ? null : new HashSet<string>(locked);
             Id = id ?? throw new ArgumentNullException(nameof(id));
             _name = name ?? throw new ArgumentNullException(nameof(name));
             _keys = (keys ?? new Dictionary<string, KeyMapChord[]>()).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<KeyMapChord>)pair.Value.Distinct().ToList());
@@ -300,6 +307,11 @@ namespace Greenshot.Base.Interfaces.Capture
         public string Name => _name() ?? Id;
 
         /// <summary>
+        /// True when the keys of the action are those of the application this baseline mimics, the editor locks them
+        /// </summary>
+        public bool IsLocked(string actionId) => actionId != null && (_locked == null || _locked.Contains(actionId));
+
+        /// <summary>
         /// The keys of the action, none when the baseline has nothing for it
         /// </summary>
         public IReadOnlyList<KeyMapChord> KeysOf(string actionId) =>
@@ -309,7 +321,8 @@ namespace Greenshot.Base.Interfaces.Capture
         /// A baseline which is this one with some actions on other keys. A key given to an action here is taken away from the
         /// action which had it, an action set to no keys has none.
         /// </summary>
-        public KeyMapBaseline With(string id, Func<string> name, IDictionary<string, KeyMapChord[]> changes)
+        /// <param name="locked">The actions whose keys are those of the mimicked application, see the constructor</param>
+        public KeyMapBaseline With(string id, Func<string> name, IDictionary<string, KeyMapChord[]> changes, IEnumerable<string> locked = null)
         {
             var keys = _keys.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
             var taken = new HashSet<KeyMapChord>(changes.Values.SelectMany(chords => chords));
@@ -324,7 +337,7 @@ namespace Greenshot.Base.Interfaces.Capture
             {
                 keys[change.Key] = change.Value;
             }
-            return new KeyMapBaseline(id, name, keys);
+            return new KeyMapBaseline(id, name, keys, locked);
         }
     }
 

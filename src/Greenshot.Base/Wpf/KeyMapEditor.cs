@@ -165,7 +165,9 @@ namespace Greenshot.Base.Wpf
             foreach (var action in _actions)
             {
                 conflicts.TryGetValue(action.Id, out var conflict);
-                _rows[action.Id].Show(KeyMap.KeysOf(action, baseline, _overrides), _overrides.ContainsKey(action.Id), _unlocked.Contains(action.Id), conflict);
+                // Only the keys of the mimicked application are locked, the others can be changed right away
+                bool locked = baseline?.IsLocked(action.Id) ?? true;
+                _rows[action.Id].Show(KeyMap.KeysOf(action, baseline, _overrides), _overrides.ContainsKey(action.Id), locked, _unlocked.Contains(action.Id), conflict);
             }
         }
 
@@ -213,7 +215,7 @@ namespace Greenshot.Base.Wpf
                     }
                 };
                 _keys.LostKeyboardFocus += (_, _) => _keys.Text = _shownKeys;
-                _lock = new ToggleButton { Width = 28, Margin = new Thickness(0, 2, 2, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), Focusable = true };
+                _lock = new ToggleButton { Width = 28, MinWidth = 0, Padding = new Thickness(0), Margin = new Thickness(0, 2, 2, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), Focusable = true };
                 _lock.Click += (_, _) =>
                 {
                     if (_lock.IsChecked == true)
@@ -227,10 +229,10 @@ namespace Greenshot.Base.Wpf
                         _editor.Reset(_action);
                     }
                 };
-                _remove = new Button { Content = "", Width = 28, Margin = new Thickness(0, 2, 2, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = texts.KeyMapRemove };
+                _remove = new Button { Content = "", Width = 28, MinWidth = 0, Padding = new Thickness(0), Margin = new Thickness(0, 2, 2, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = texts.KeyMapRemove };
                 AutomationProperties.SetName(_remove, texts.KeyMapRemove);
                 _remove.Click += (_, _) => _editor.SetKeys(_action, Array.Empty<KeyMapChord>());
-                _reset = new Button { Content = "", Width = 28, Margin = new Thickness(0, 2, 0, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = texts.KeyMapReset };
+                _reset = new Button { Content = "", Width = 28, MinWidth = 0, Padding = new Thickness(0), Margin = new Thickness(0, 2, 0, 2), FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = texts.KeyMapReset };
                 AutomationProperties.SetName(_reset, texts.KeyMapReset);
                 _reset.Click += (_, _) => _editor.Reset(_action);
                 if (action.IsFixed)
@@ -259,7 +261,7 @@ namespace Greenshot.Base.Wpf
                 Place(_reset, 4);
             }
 
-            public void Show(IReadOnlyList<KeyMapChord> chords, bool isOwn, bool unlocked, IReadOnlyList<(KeyMapChord Key, KeyMapAction Other)> conflicts)
+            public void Show(IReadOnlyList<KeyMapChord> chords, bool isOwn, bool locked, bool unlocked, IReadOnlyList<(KeyMapChord Key, KeyMapAction Other)> conflicts)
             {
                 var texts = Texts.Settings;
                 _shownKeys = chords.Count == 0 ? texts.KeyMapNoKey : KeyMap.DisplayText(chords);
@@ -268,8 +270,10 @@ namespace Greenshot.Base.Wpf
                     _keys.Text = _shownKeys;
                 }
                 _keys.FontWeight = isOwn ? FontWeights.SemiBold : FontWeights.Normal;
-                bool open = !_action.IsFixed && (unlocked || isOwn);
+                bool open = !_action.IsFixed && (!locked || unlocked || isOwn);
                 _lock.IsChecked = open;
+                // Without a lock of the baseline there is nothing to unlock
+                _lock.Visibility = locked || _action.IsFixed ? Visibility.Visible : Visibility.Hidden;
                 // Lock and unlock (Segoe MDL2 Assets)
                 _lock.Content = open ? "" : "";
                 string lockText = _action.IsFixed ? texts.KeyMapFixed : open ? texts.KeyMapReset : texts.KeyMapUnlock;
