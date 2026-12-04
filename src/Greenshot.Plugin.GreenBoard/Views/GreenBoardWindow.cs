@@ -247,6 +247,7 @@ public sealed class GreenBoardWindow : Window
     private const int StrokePiecePoints = 64;
     private Canvas _strokeLayer;
     private Canvas _strokePieces;
+    private RenderTargetBitmap _strokeBitmap;
     private Polyline _strokePiece;
     private Brush _strokeBrush;
     // The shortest distance between two points of a stroke (device independent pixels), see AddStrokePoint
@@ -1413,10 +1414,11 @@ public sealed class GreenBoardWindow : Window
 
     /// <summary>
     /// A pen, highlighter or blur stroke while it is drawn: the stroke itself (with all points) only joins the drawings when it ends.
-    /// Until then pieces of it are shown: the finished pieces as one cached picture, only the last piece (at most
-    /// <see cref="StrokePiecePoints"/> points) is drawn again. Otherwise a long stroke is built and drawn completely again for every
-    /// point and every frame of a live picture, and the frames stutter. The pieces are opaque in a layer with the transparency of the
-    /// highlighter, so where they overlap it isn't darker, like in one stroke.
+    /// Until then pieces of it are shown: each finished piece is painted once into a picture of the monitor, only the last piece (at
+    /// most <see cref="StrokePiecePoints"/> points) is drawn again. Otherwise a long stroke is built and drawn completely again for
+    /// every point and every frame of a live picture, and the frames stutter; a cache of all pieces would be built again from all of
+    /// them for every new piece. While zoomed the pieces stay shapes, a picture would be blurred. The pieces are opaque in a layer
+    /// with the transparency of the highlighter, so where they overlap it isn't darker, like in one stroke.
     /// </summary>
     private void StartStroke(Polyline stroke)
     {
@@ -1428,13 +1430,20 @@ public sealed class GreenBoardWindow : Window
             brush = new SolidColorBrush(Color.FromRgb(solid.Color.R, solid.Color.G, solid.Color.B));
         }
         _strokeBrush = brush;
-        _strokePieces = new Canvas();
-        if (!_zoomed)
-        {
-            _strokePieces.CacheMode = new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX) { SnapsToDevicePixels = false };
-        }
         _strokeLayer = new Canvas { Opacity = opacity };
-        _strokeLayer.Children.Add(_strokePieces);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int width = (int)Math.Ceiling(_stage.ActualWidth * dpi.DpiScaleX);
+        int height = (int)Math.Ceiling(_stage.ActualHeight * dpi.DpiScaleY);
+        if (!_zoomed && width > 0 && height > 0)
+        {
+            _strokeBitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            _strokeLayer.Children.Add(new Image { Source = _strokeBitmap, Width = _stage.ActualWidth, Height = _stage.ActualHeight, IsHitTestVisible = false });
+        }
+        else
+        {
+            _strokePieces = new Canvas();
+            _strokeLayer.Children.Add(_strokePieces);
+        }
         _strokePiece = NewStrokePiece(stroke);
         foreach (var point in stroke.Points)
         {
@@ -1458,6 +1467,7 @@ public sealed class GreenBoardWindow : Window
         _drawingLayer.Children.Clear();
         _strokeLayer = null;
         _strokePieces = null;
+        _strokeBitmap = null;
         _strokePiece = null;
         _strokeBrush = null;
     }
@@ -1483,9 +1493,18 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
-        // The piece is finished: into the cached picture, the next one starts where it ends
+        // The piece is finished: painted into the picture (or added to the pieces), the next one starts where it ends
         _strokeLayer.Children.Remove(_strokePiece);
-        _strokePieces.Children.Add(_strokePiece);
+        if (_strokeBitmap != null)
+        {
+            _strokePiece.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            _strokePiece.Arrange(new Rect(new Size(_strokeBitmap.Width, _strokeBitmap.Height)));
+            _strokeBitmap.Render(_strokePiece);
+        }
+        else
+        {
+            _strokePieces.Children.Add(_strokePiece);
+        }
         _strokePiece = NewStrokePiece(polyline);
         _strokePiece.Points.Add(point);
         _strokeLayer.Children.Add(_strokePiece);
