@@ -147,6 +147,8 @@ share. To keep something hidden, don't scroll, or use the frozen monitor (L).
 
 Applications which don't tell Windows about their parts (some games, remote desktops, pictures of a screen) only have the
 window to snap to. On the frozen monitor the parts are those of the live applications, so they fit as long as nothing moved.
+While the whiteboard, blackboard, camera or capture card covers the monitor, nothing snaps: the applications underneath
+aren't visible.
 
 ## Whiteboard, blackboard, camera
 

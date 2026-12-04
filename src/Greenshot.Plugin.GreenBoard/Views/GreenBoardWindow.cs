@@ -863,7 +863,7 @@ public sealed class GreenBoardWindow : Window
         }
         _spotElementChecked = now;
         // While zoomed the elements aren't where the applications are: the circle
-        var bounds = _zoom > 1 ? null : _snapper.BoundsAt(cursor, 0);
+        var bounds = _zoom > 1 || HasBackground ? null : _snapper.BoundsAt(cursor, 0);
         if (bounds is not { } element)
         {
             _spotElement.Visibility = Visibility.Collapsed;
@@ -2301,9 +2301,6 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// A white or black board over the desktop (or the camera), the same key again shows the desktop
-    /// </summary>
-    /// <summary>
     /// A camera, capture card, whiteboard or blackboard covers the desktop
     /// </summary>
     private bool HasBackground => _cardSource != null || _cardStarting || _board.Visibility == Visibility.Visible;
@@ -2364,7 +2361,7 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void Follow(UIElement element, Point point)
     {
-        if (!_snapOn)
+        if (!_snapOn || HasBackground)
         {
             return;
         }
@@ -2480,9 +2477,14 @@ public sealed class GreenBoardWindow : Window
 
     /// <summary>
     /// The part of the application under the point, in the units of the drawings, null when UI Automation knows none (yet)
+    /// or a background covers the applications
     /// </summary>
     private Rect? ElementAt(Point point, int level)
     {
+        if (HasBackground)
+        {
+            return null;
+        }
         var bounds = _snapper.BoundsAt(InkToScreen(point), level);
         return bounds is { } found ? ScreenToInk(found) : null;
     }
