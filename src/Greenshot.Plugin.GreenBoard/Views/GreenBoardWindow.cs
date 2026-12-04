@@ -177,6 +177,7 @@ public sealed class GreenBoardWindow : Window
     private readonly Ellipse _tip;
     private Button _cursorButton;
     private Button _cardButton;
+    private Button _monitorButton;
 
     // The emoji tool: the emoji which a click places, picked in the emoji picker of the editor (colour emoji with Twemoji)
     private const int EmojiRenderSize = 256;
@@ -492,7 +493,32 @@ public sealed class GreenBoardWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         var exStyle = (ExtendedWindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE);
         User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_EXSTYLE, new IntPtr((uint)(exStyle | ExtendedWindowStyleFlags.WS_EX_TOOLWINDOW)));
+        HwndSource.FromHwnd(handle)?.AddHook(OnDisplayChange);
         PlaceWindow();
+    }
+
+    /// <summary>
+    /// A monitor was connected or removed (WM_DISPLAYCHANGE)
+    /// </summary>
+    private IntPtr OnDisplayChange(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == 0x007E)
+        {
+            _ = Dispatcher.BeginInvoke(new Action(UpdateMonitorButton));
+        }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// The button for the next monitor only shows when there is one
+    /// </summary>
+    private void UpdateMonitorButton()
+    {
+        if (_monitorButton != null)
+        {
+            // Read now, not from the cached display list which may not have heard of the change yet
+            _monitorButton.Visibility = User32Api.GetSystemMetrics(SystemMetric.SM_CMONITORS) > 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -3516,7 +3542,9 @@ public sealed class GreenBoardWindow : Window
         // Out and away
         Group();
         AddButton(ToolbarButton(BarIcon.Share, _texts.ExportDestination, _texts.LabelShare, () => _ = ExportAsync(nameof(WellKnownDestinations.DestinationWindow), true)));
-        AddButton(ToolbarButton(BarIcon.TVMonitor, _texts.NextMonitor, _texts.LabelMonitor, MoveToNextMonitor, drawsFirst: false));
+        _monitorButton = ToolbarButton(BarIcon.TVMonitor, _texts.NextMonitor, _texts.LabelMonitor, MoveToNextMonitor, drawsFirst: false);
+        AddButton(_monitorButton);
+        UpdateMonitorButton();
         AddButton(ToolbarButton(BarIcon.KeyboardClassic, _texts.Help, _texts.LabelKeys, ToggleHelp));
         AddButton(ToolbarButton(BarIcon.ChromeClose, _texts.Close, _texts.LabelClose, Close, drawsFirst: false));
 

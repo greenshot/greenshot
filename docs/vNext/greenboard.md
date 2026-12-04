@@ -111,7 +111,7 @@ The buttons are in groups, and a group stays together when the bar wraps:
 | Options | snapping, hide the cursor, undo, clear |
 | Present | laser, spotlight, zoom, freeze, clock |
 | Background | whiteboard, blackboard, camera |
-| Out | export, next monitor, keys, close |
+| Out | export, next monitor (only with more than one monitor), keys, close |
 
 **Your own colour:** the + after the colours opens the colour picker of the editor, with its pipette. The colour gets a dot
 of its own (key 9), and GreenBoard remembers it.
