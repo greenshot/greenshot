@@ -342,6 +342,26 @@ namespace Greenshot.Base.Languages
         string DestinationNotLoaded { get; }
 
         /// <summary>
+        /// The menus, the destination picker and the destination window show the destinations in this order. Drag a destination, or move it with Alt and the arrow keys.
+        /// </summary>
+        string DestinationOrderHint { get; }
+
+        /// <summary>
+        /// Move up
+        /// </summary>
+        string DestinationMoveUp { get; }
+
+        /// <summary>
+        /// Move down
+        /// </summary>
+        string DestinationMoveDown { get; }
+
+        /// <summary>
+        /// Reset order
+        /// </summary>
+        string DestinationOrderReset { get; }
+
+        /// <summary>
         /// Plugins are switched on or off at the next start of Greenshot.
         /// </summary>
         string PluginsRestart { get; }
