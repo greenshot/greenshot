@@ -226,6 +226,7 @@ public sealed class GreenBoardWindow : Window
     private readonly LiveCaptureImage _cardImage = new LiveCaptureImage();
     private readonly Border _cardBackground;
     private CaptureDeviceSource _cardSource;
+    private CaptureDeviceSound _cardSound;
     private bool _cardStarting;
 
     // A whiteboard or blackboard instead of the desktop (W and K, like ZoomIt)
@@ -740,6 +741,11 @@ public sealed class GreenBoardWindow : Window
         DismissNotice();
         if (_pointer == pointer || _seeThrough == null)
         {
+            return;
+        }
+        if (pointer && HasBackground)
+        {
+            ShowHint(_texts.BackgroundNoPointer);
             return;
         }
         if (pointer)
@@ -1701,6 +1707,11 @@ public sealed class GreenBoardWindow : Window
             {
                 EndBreak();
             }
+            else if (HasBackground)
+            {
+                // The desktop again, so you see what is there
+                RemoveBackground();
+            }
             else
             {
                 ActOnRelease(Key.Escape, Close);
@@ -2166,6 +2177,18 @@ public sealed class GreenBoardWindow : Window
     /// <summary>
     /// A white or black board over the desktop (or the camera), the same key again shows the desktop
     /// </summary>
+    /// <summary>
+    /// A camera, capture card, whiteboard or blackboard covers the desktop
+    /// </summary>
+    private bool HasBackground => _cardSource != null || _cardStarting || _board.Visibility == Visibility.Visible;
+
+    private void RemoveBackground()
+    {
+        StopCard();
+        _board.Visibility = Visibility.Collapsed;
+        UpdateToolbar();
+    }
+
     private void ToggleBoard(Brush brush)
     {
         bool show = _board.Visibility != Visibility.Visible || !ReferenceEquals(_board.Background, brush);
@@ -2657,7 +2680,14 @@ public sealed class GreenBoardWindow : Window
             StopCard();
             return;
         }
+        if (device == null && await OpenCardPickerAsync())
+        {
+            // Several devices: the pick starts one
+            return;
+        }
         StopCard();
+        // The clicks of the pointer would go to the applications under the picture
+        SetPointer(false);
         var coreConfiguration = IniConfigRegistry.GetSection<ICoreConfiguration>();
         bool sameDevice = device == null || string.Equals(device, coreConfiguration?.CaptureDevice, StringComparison.OrdinalIgnoreCase);
         device ??= coreConfiguration?.CaptureDevice;
@@ -2679,6 +2709,10 @@ public sealed class GreenBoardWindow : Window
             _cardBackground.Visibility = Visibility.Visible;
             _board.Visibility = Visibility.Collapsed;
             ShowHint(string.Format(_texts.CaptureCardHint, _cardSource.Device.Name));
+            if (IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.CaptureCardSound != false)
+            {
+                _ = StartCardSoundAsync(source);
+            }
         }
         catch (CaptureDeviceException ex)
         {
@@ -2703,6 +2737,7 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         _cardSource = null;
+        StopCardSound();
         source.Closed -= OnCardClosed;
         _cardImage.CaptureSource = null;
         _cardBackground.Visibility = Visibility.Collapsed;
@@ -2724,21 +2759,98 @@ public sealed class GreenBoardWindow : Window
         }));
     }
 
-    private void OnCardMenuOpening(object sender, ContextMenuEventArgs e) => _ = FillCardMenuAsync();
-
-    private async Task FillCardMenuAsync()
+    /// <summary>
+    /// Play the sound of the device while it is the background, when it has one
+    /// </summary>
+    private async Task StartCardSoundAsync(CaptureDeviceSource source)
     {
-        var menu = _cardButton.ContextMenu;
-        menu.Items.Clear();
-        menu.Items.Add(new MenuItem { Header = _texts.CaptureCardSearching, IsEnabled = false });
-        IReadOnlyList<CaptureDeviceInfo> devices;
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        double volume = Math.Max(0, Math.Min(100, configuration?.CaptureCardVolume ?? 100)) / 100.0;
+        CaptureDeviceSound sound;
         try
         {
-            devices = await CaptureDeviceInfo.FindAllAsync();
+            // null: the device has no sound (e.g. a webcam without microphone)
+            sound = await CaptureDeviceSound.StartAsync(source.Device, volume);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Playing the sound of '{source.Device.Name}' failed: {ex.Message}");
+            if (ReferenceEquals(source, _cardSource))
+            {
+                ShowHint(string.Format(_texts.CaptureCardSoundFailed, source.Device.Name));
+            }
+            return;
+        }
+        if (!ReferenceEquals(source, _cardSource) || _cardSound != null)
+        {
+            // The card was switched off (or the sound started twice) meanwhile
+            sound?.Dispose();
+            return;
+        }
+        _cardSound = sound;
+    }
+
+    private void StopCardSound()
+    {
+        _cardSound?.Dispose();
+        _cardSound = null;
+    }
+
+    private void OnCardMenuOpening(object sender, ContextMenuEventArgs e) => _ = FillCardMenuAsync(null);
+
+    /// <summary>
+    /// V or the button with several cameras or capture cards: they are offered to pick one
+    /// </summary>
+    /// <returns>true when the picker is open</returns>
+    private async Task<bool> OpenCardPickerAsync()
+    {
+        var devices = await FindCardsAsync();
+        if (devices.Count < 2 || !IsLoaded)
+        {
+            return false;
+        }
+        await FillCardMenuAsync(devices);
+        var menu = _cardButton.ContextMenu;
+        // Over its button, or in the middle of the monitor when the bar isn't shown
+        bool onButton = _cardButton.IsVisible;
+        menu.PlacementTarget = onButton ? _cardButton : _surface;
+        menu.Placement = onButton ? PlacementMode.Top : PlacementMode.Center;
+        void Reset(object sender, RoutedEventArgs e)
+        {
+            // A right click opens it at the mouse again
+            menu.Closed -= Reset;
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            menu.ClearValue(ContextMenu.PlacementProperty);
+        }
+        menu.Closed += Reset;
+        menu.IsOpen = true;
+        return true;
+    }
+
+    private static async Task<IReadOnlyList<CaptureDeviceInfo>> FindCardsAsync()
+    {
+        try
+        {
+            return await CaptureDeviceInfo.FindAllAsync();
         }
         catch (Exception)
         {
-            devices = Array.Empty<CaptureDeviceInfo>();
+            return Array.Empty<CaptureDeviceInfo>();
+        }
+    }
+
+    /// <summary>
+    /// The devices to pick from, then the sound: on or off, and its volume
+    /// </summary>
+    /// <param name="devices">The devices, null to look for them</param>
+    private async Task FillCardMenuAsync(IReadOnlyList<CaptureDeviceInfo> devices)
+    {
+        var menu = _cardButton.ContextMenu;
+        if (devices == null)
+        {
+            menu.Items.Clear();
+            menu.Items.Add(new MenuItem { Header = _texts.CaptureCardSearching, IsEnabled = false });
+            devices = await FindCardsAsync();
         }
         menu.Items.Clear();
         if (devices.Count == 0)
@@ -2746,13 +2858,62 @@ public sealed class GreenBoardWindow : Window
             menu.Items.Add(new MenuItem { Header = _texts.CaptureCardNone, IsEnabled = false });
             return;
         }
+        // The one shown, else the one used last
+        string current = _cardSource?.Device.Id ?? IniConfigRegistry.GetSection<ICoreConfiguration>()?.CaptureDevice;
         foreach (var info in devices)
         {
-            var item = new MenuItem { Header = info.Name, IsChecked = _cardSource?.Device.Id == info.Id };
+            var item = new MenuItem { Header = info.Name, IsChecked = string.Equals(current, info.Id, StringComparison.OrdinalIgnoreCase) };
             string id = info.Id;
             item.Click += (_, _) => _ = ToggleCardAsync(id);
             menu.Items.Add(item);
         }
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        var soundItem = new MenuItem { Header = _texts.CaptureCardSound, IsCheckable = true, IsChecked = configuration?.CaptureCardSound != false, StaysOpenOnClick = true };
+        soundItem.Click += (_, _) =>
+        {
+            if (configuration != null)
+            {
+                configuration.CaptureCardSound = soundItem.IsChecked;
+            }
+            if (!soundItem.IsChecked)
+            {
+                StopCardSound();
+            }
+            else if (_cardSource != null && _cardSound == null)
+            {
+                _ = StartCardSoundAsync(_cardSource);
+            }
+        };
+        menu.Items.Add(soundItem);
+        var volume = new Slider
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Width = 140,
+            SmallChange = 5,
+            LargeChange = 10,
+            IsMoveToPointEnabled = true,
+            Value = Math.Max(0, Math.Min(100, configuration?.CaptureCardVolume ?? 100)),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(volume, _texts.CaptureCardVolume);
+        volume.ValueChanged += (_, e) =>
+        {
+            int value = (int)Math.Round(e.NewValue);
+            if (configuration != null)
+            {
+                configuration.CaptureCardVolume = value;
+            }
+            if (_cardSound != null)
+            {
+                _cardSound.Volume = value / 100.0;
+            }
+        };
+        var volumeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        volumeRow.Children.Add(new TextBlock { Text = _texts.CaptureCardVolume, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+        volumeRow.Children.Add(volume);
+        menu.Items.Add(new MenuItem { Header = volumeRow, StaysOpenOnClick = true });
     }
 
     /// <summary>
