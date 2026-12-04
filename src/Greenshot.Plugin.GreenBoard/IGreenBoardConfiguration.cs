@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using Dapplo.Ini.Attributes;
 using Dapplo.Ini.Interfaces;
+using Greenshot.Base.Interfaces.Video;
 
 namespace Greenshot.Plugin.GreenBoard;
 
@@ -87,6 +88,10 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("True when the break hides when you switch to another window (Alt+Tab, like ZoomIt), the GreenBoard hotkey shows it again")]
     [DefaultValue(false)]
     bool BreakHidesWhenLeft { get; set; }
+
+    [Description("The sound in the videos of R (like ZoomIt's Ctrl+5): None, SystemAudio, Microphone or SystemAudioAndMicrophone")]
+    [DefaultValue(AudioCaptureSource.None)]
+    AudioCaptureSource RecordingAudio { get; set; }
 }
 
 /// <summary>

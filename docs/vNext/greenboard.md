@@ -137,6 +137,8 @@ Above the keys, Settings > Plugins > GreenBoard has these options (in greenshot.
 - **Hide the break when you switch to another window** (`BreakHidesWhenLeft`, off): like ZoomIt, Alt+Tab hides the break and its
   countdown goes on; the GreenBoard hotkey shows it again. Off, the break stays over the monitor, e.g. while you work on another
   monitor.
+- **Sound in the videos** (`RecordingAudio`, `None`): the sound recorded with R: `None`, `SystemAudio` (what you hear),
+  `Microphone` or `SystemAudioAndMicrophone`.
 
 ## The bar
 
@@ -273,7 +275,8 @@ Behavior above.
 R (⏺ button) records a video of the monitor GreenBoard is on, Shift+R of a region (drag around it), Alt+R of the window under the
 mouse (the part of the monitor it covers), like ZoomIt's Ctrl+5. The drawings, the zoom, the laser and the spotlight are in the
 video, the bar isn't. The same key (or the button) stops it, the button is red while it records. The video is an MP4 in
-Videos\Greenshot, the hint shows its name; closing GreenBoard stops and keeps it.
+Videos\Greenshot, the hint shows its name; closing GreenBoard stops and keeps it. The sound is set in the Behavior section: none (the
+default), the sound of the computer, the microphone, or both.
 
 ## Blur pen and redact box
 

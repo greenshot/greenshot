@@ -1144,6 +1144,31 @@ namespace Greenshot.Plugin.GreenBoard
         string SettingBreakHides { get; }
 
         /// <summary>
+        /// Settings: the sound in the videos
+        /// </summary>
+        string SettingRecordingAudio { get; }
+
+        /// <summary>
+        /// Settings: videos without sound
+        /// </summary>
+        string RecordingAudioNone { get; }
+
+        /// <summary>
+        /// Settings: videos with the sound of the computer
+        /// </summary>
+        string RecordingAudioSystem { get; }
+
+        /// <summary>
+        /// Settings: videos with the microphone
+        /// </summary>
+        string RecordingAudioMicrophone { get; }
+
+        /// <summary>
+        /// Settings: videos with the sound of the computer and the microphone
+        /// </summary>
+        string RecordingAudioBoth { get; }
+
+        /// <summary>
         /// Settings: the live zoom shows the monitor with the mouse
         /// </summary>
         string SettingZoomMonitorWithMouse { get; }

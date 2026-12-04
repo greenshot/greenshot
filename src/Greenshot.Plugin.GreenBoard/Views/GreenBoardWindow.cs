@@ -2697,7 +2697,7 @@ public sealed class GreenBoardWindow : Window
                 ShowHint(string.Format(_texts.RecordingFailed, "Windows Graphics Capture"));
                 return;
             }
-            _recording = await service.StartRecordingAsync(new VideoCaptureOptions { Target = what, CaptureCursor = true });
+            _recording = await service.StartRecordingAsync(new VideoCaptureOptions { Target = what, CaptureCursor = true, AudioSource = _keyConfiguration?.RecordingAudio ?? AudioCaptureSource.None });
         }
         catch (Exception ex)
         {

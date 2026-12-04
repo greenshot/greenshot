@@ -24,6 +24,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using Greenshot.Base.Interfaces.Video;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
 
@@ -60,6 +61,19 @@ public sealed class GreenBoardSettingsView : UserControl
         var breakMinutes = new TextBox { Width = 60, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         breakMinutes.SetBinding(TextBox.TextProperty, new Binding(nameof(IGreenBoardConfiguration.BreakMinutes)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
         var breakLabel = new Label { Content = texts.SettingBreakMinutes, Target = breakMinutes, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        var audio = new ComboBox { SelectedValuePath = nameof(ComboBoxItem.Tag), MinWidth = 200, Margin = new Thickness(8, 0, 0, 0) };
+        foreach (var (source, text) in new[]
+                 {
+                     (AudioCaptureSource.None, texts.RecordingAudioNone),
+                     (AudioCaptureSource.SystemAudio, texts.RecordingAudioSystem),
+                     (AudioCaptureSource.Microphone, texts.RecordingAudioMicrophone),
+                     (AudioCaptureSource.SystemAudioAndMicrophone, texts.RecordingAudioBoth)
+                 })
+        {
+            audio.Items.Add(new ComboBoxItem { Content = text, Tag = source });
+        }
+        audio.SetBinding(Selector.SelectedValueProperty, new Binding(nameof(IGreenBoardConfiguration.RecordingAudio)) { Mode = BindingMode.TwoWay });
+        var audioLabel = new Label { Content = texts.SettingRecordingAudio, Target = audio, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         Content = new StackPanel
         {
             Margin = new Thickness(8),
@@ -70,6 +84,7 @@ public sealed class GreenBoardSettingsView : UserControl
                 zoomMouseMonitor,
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakLabel, breakMinutes } },
                 breakHides,
+                new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { audioLabel, audio } },
                 new TextBlock { Text = texts.LabelKeys, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },
                 editor
             }
