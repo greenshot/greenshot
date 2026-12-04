@@ -86,7 +86,8 @@ namespace Greenshot.Base.Wpf
         }
 
         /// <summary>
-        /// A frame arrived on a thread of the pool: show it on the UI thread, at most one waits (frames between are skipped)
+        /// A frame arrived on a thread of the pool: show it on the UI thread, at most one waits (frames between are skipped).
+        /// With the priority of input the mouse and pen messages which are waiting go first: drawing on a live picture stays smooth.
         /// </summary>
         private void OnFrameArrived(object sender, EventArgs e)
         {
@@ -94,7 +95,7 @@ namespace Greenshot.Base.Wpf
             {
                 return;
             }
-            _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
             {
                 Interlocked.Exchange(ref _presentPending, 0);
                 Present();

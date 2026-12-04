@@ -134,18 +134,30 @@ namespace Greenshot.Base.Capturing
         /// <summary>
         /// Choose the format to use from what the device offers.
         /// With a wanted format: that size, the frame rate closest to the wanted one (or the highest), uncompressed before MJPEG.
-        /// Without one, or when the device doesn't offer that size: the largest picture with at least 25 frames per second (else the largest),
+        /// Without one, or when the device doesn't offer that size: the largest picture with 25 to 60 frames per second (else the largest),
         /// uncompressed before MJPEG (a screenshot without compression artifacts), then the highest frame rate up to 60.
+        /// With a largest size only the formats which fit into it count, when the device has any: a live picture on a monitor
+        /// needs no more pixels than the monitor has, every frame more is work for nothing.
         /// </summary>
         /// <param name="formats">The formats of the device</param>
         /// <param name="wanted">e.g. "1920x1080@60", null or empty for the best</param>
+        /// <param name="maxWidth">The largest width which is useful, 0 for any</param>
+        /// <param name="maxHeight">The largest height which is useful, 0 for any</param>
         /// <returns>CaptureDeviceFormat, null when the device offers nothing Greenshot can use</returns>
-        public static CaptureDeviceFormat Choose(IEnumerable<CaptureDeviceFormat> formats, string wanted = null)
+        public static CaptureDeviceFormat Choose(IEnumerable<CaptureDeviceFormat> formats, string wanted = null, int maxWidth = 0, int maxHeight = 0)
         {
             var usable = (formats ?? Enumerable.Empty<CaptureDeviceFormat>()).Where(f => f != null && f.IsUsable).ToList();
             if (usable.Count == 0)
             {
                 return null;
+            }
+            if (maxWidth > 0 && maxHeight > 0)
+            {
+                var fitting = usable.Where(f => f.Width <= maxWidth && f.Height <= maxHeight).ToList();
+                if (fitting.Count > 0)
+                {
+                    usable = fitting;
+                }
             }
             if (TryParse(wanted, out int width, out int height, out double frameRate))
             {
@@ -158,7 +170,8 @@ namespace Greenshot.Base.Capturing
                         .First();
                 }
             }
-            var smooth = usable.Where(f => f.FrameRate >= 24.9).ToList();
+            // Smooth, but not more than a monitor shows: 144 or 240 frames per second only cost time
+            var smooth = usable.Where(f => f.FrameRate >= 24.9 && f.FrameRate <= 60.5).ToList();
             var candidates = smooth.Count > 0 ? smooth : usable;
             return candidates
                 .OrderByDescending(f => (long)f.Width * f.Height)

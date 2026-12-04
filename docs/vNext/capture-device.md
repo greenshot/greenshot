@@ -25,7 +25,7 @@ format, the countdown and **Close after capture** for the next time.
 
 ## Which format
 
-Without a choice Greenshot takes the largest picture with at least 25 frames per second, uncompressed when the device
+Without a choice Greenshot takes the largest picture with 25 to 60 frames per second, uncompressed when the device
 offers it (no compression artifacts), e.g. 3840 x 2160 at 30 for a 4K capture card. Smaller formats with more frames per
 second make a smoother preview. Greenshot uses 8-bit YUV formats and MJPEG: a 10-bit (HDR) format of a capture card isn't offered, and neither are RGB
 formats (devices send them upside down in memory, Windows can't convert that; every device which offers RGB also offers
@@ -98,4 +98,6 @@ When another program uses the device, Windows may not allow a second program to 
 *... is used by another program*.
 
 For developers: the live picture comes from `CaptureDeviceSource`, an `ILiveFrameSource` which
-`LiveCaptureImage` shows, see [live-capture-for-plugins.md](live-capture-for-plugins.md).
+`LiveCaptureImage` shows, see [live-capture-for-plugins.md](live-capture-for-plugins.md). Windows converts (and decodes) the frames
+on the graphics card when there is one, they stay there; only without one they go through the CPU. A source for a monitor
+(like GreenBoard's background) passes the monitor size as `largest` to `StartAsync`: a bigger picture is only work.

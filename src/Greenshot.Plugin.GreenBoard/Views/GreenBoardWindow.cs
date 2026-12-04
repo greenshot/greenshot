@@ -239,6 +239,7 @@ public sealed class GreenBoardWindow : Window
     private double _thickness = 4;
 
     // The shape which is drawn while the mouse button is down
+    private readonly Point[] _mousePoints = new Point[64];
     private Point _start;
     private Shape _drawing;
     private Tool _drawingTool;
@@ -417,6 +418,7 @@ public sealed class GreenBoardWindow : Window
 
         _surface.MouseLeftButtonDown += OnMouseDown;
         _surface.MouseMove += OnMouseMove;
+        _surface.StylusMove += OnStylusMove;
         _surface.MouseLeftButtonUp += OnMouseUp;
         _surface.MouseWheel += (_, e) => OnWheel(e.Delta > 0 ? 1 : -1);
         _surface.MouseLeave += (_, _) =>
@@ -1339,7 +1341,15 @@ public sealed class GreenBoardWindow : Window
             UpdateSnap(position, SnapsToElements(_tool));
             return;
         }
-        if (_drawing != null)
+        if (_drawing is Polyline polyline)
+        {
+            // A pen (or touch) adds its points in OnStylusMove
+            if (e.StylusDevice == null)
+            {
+                AddMousePoints(polyline, position);
+            }
+        }
+        else if (_drawing != null)
         {
             // The tip of an arrow snaps to the part it points at
             UpdateSnap(position, _drawingTool == Tool.Arrow);
@@ -1352,6 +1362,40 @@ public sealed class GreenBoardWindow : Window
             offset.Y += position.Y - _moveLast.Y;
             _moveLast = position;
             UpdateSelectionBox();
+        }
+    }
+
+    /// <summary>
+    /// Windows merges mouse moves while the program is busy: the points between the last two moves are added too,
+    /// else a quick curve becomes a straight line
+    /// </summary>
+    private void AddMousePoints(Polyline polyline, Point position)
+    {
+        // Newest first, from this move back to the previous one, including this one
+        int count = Mouse.GetIntermediatePoints(_ink, _mousePoints);
+        if (count <= 0)
+        {
+            polyline.Points.Add(position);
+            return;
+        }
+        for (int i = count - 1; i >= 0; i--)
+        {
+            polyline.Points.Add(_mousePoints[i]);
+        }
+    }
+
+    /// <summary>
+    /// A pen or a finger: every point it sent since the last move, also those collected while the program was busy
+    /// </summary>
+    private void OnStylusMove(object sender, StylusEventArgs e)
+    {
+        if (e.InAir || _drawing is not Polyline polyline)
+        {
+            return;
+        }
+        foreach (var point in e.GetStylusPoints(_ink))
+        {
+            polyline.Points.Add(point.ToPoint());
         }
     }
 
@@ -2621,7 +2665,8 @@ public sealed class GreenBoardWindow : Window
         _cardStarting = true;
         try
         {
-            var source = await CaptureDeviceSource.StartAsync(device, format);
+            // No more pixels than the monitor shows: a 4K picture on a smaller monitor is only work for every frame
+            var source = await CaptureDeviceSource.StartAsync(device, format, largest: new NativeSize(_monitorBounds.Width, _monitorBounds.Height));
             if (!IsLoaded)
             {
                 // GreenBoard was closed while the device started

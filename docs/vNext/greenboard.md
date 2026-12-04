@@ -152,7 +152,8 @@ window to snap to. On the frozen monitor the parts are those of the live applica
 
 - **W / K:** a white or black board over the desktop, to sketch on a clean surface. Press the same key again for the desktop.
 - **V (▣ button):** the live picture of a camera or capture card fills the monitor, and you draw on it. It starts with the device
-  and format you used last for a capture from a camera or capture card. Right-click the button to pick another device.
+  and format you used last for a capture from a camera or capture card, when that format fits the monitor; otherwise with the
+  best format which fits (a 4K picture on a 1080p monitor is only work). Right-click the button to pick another device.
 
 ## Emoji, stamps and QR codes
 
