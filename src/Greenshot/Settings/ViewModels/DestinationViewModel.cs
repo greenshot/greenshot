@@ -87,6 +87,46 @@ namespace Greenshot.Settings.ViewModels
             }
         }
 
+        private int _position;
+        private bool _canMoveUp;
+        private bool _canMoveDown;
+
+        /// <summary>
+        /// The place in the order of the destinations, starting at 1; 0 for a destination which isn't registered (it has no place)
+        /// </summary>
+        public int Position
+        {
+            get => _position;
+            set => SetField(ref _position, value, nameof(Position));
+        }
+
+        /// <summary>
+        /// Not the first one: can move one place up
+        /// </summary>
+        public bool CanMoveUp
+        {
+            get => _canMoveUp;
+            set => SetField(ref _canMoveUp, value, nameof(CanMoveUp));
+        }
+
+        /// <summary>
+        /// Not the last one: can move one place down
+        /// </summary>
+        public bool CanMoveDown
+        {
+            get => _canMoveDown;
+            set => SetField(ref _canMoveDown, value, nameof(CanMoveDown));
+        }
+
+        private void SetField<T>(ref T field, T value, string propertyName)
+        {
+            if (!Equals(field, value))
+            {
+                field = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            }
+        }
+
         /// <summary>
         /// False when the administrator blocked the destination, or doesn't let the user switch destinations off
         /// </summary>
