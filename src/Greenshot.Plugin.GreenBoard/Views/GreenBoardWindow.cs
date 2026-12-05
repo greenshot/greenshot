@@ -210,6 +210,7 @@ public sealed class GreenBoardWindow : Window
     private Border _inputIndicator;
     private TextBlock _inputText;
     private readonly List<UIElement> _drawn = new List<UIElement>();
+    private readonly Stack<UndoStep> _undo = new Stack<UndoStep>();
     private readonly Rectangle _selectionBox;
     private readonly Ellipse _tip;
     private Button _cursorButton;
@@ -311,6 +312,7 @@ public sealed class GreenBoardWindow : Window
     private UIElement _selected;
     private bool _moving;
     private Point _moveLast;
+    private Point _moveFrom;
 
     // The bar is a window of its own: it can be on another monitor (the presenter's screen) and it is in no capture or screen share
     private Window _barWindow;
@@ -1369,6 +1371,8 @@ public sealed class GreenBoardWindow : Window
             {
                 _moving = true;
                 _moveLast = _start;
+                var offset = Offset(_selected);
+                _moveFrom = new Point(offset.X, offset.Y);
                 _surface.CaptureMouse();
             }
             e.Handled = true;
@@ -1756,6 +1760,19 @@ public sealed class GreenBoardWindow : Window
         {
             _moving = false;
             _surface.ReleaseMouseCapture();
+            if (_selected != null)
+            {
+                var offset = Offset(_selected);
+                var from = _moveFrom;
+                if (offset.X != from.X || offset.Y != from.Y)
+                {
+                    PushUndo(() =>
+                    {
+                        offset.X = from.X;
+                        offset.Y = from.Y;
+                    });
+                }
+            }
             return;
         }
         if (_drawing == null)
@@ -1772,15 +1789,13 @@ public sealed class GreenBoardWindow : Window
         if (tooSmall && _snapAtDown is { } snapped && _drawing is Rectangle or Ellipse)
         {
             // A click without dragging: the shape around the part under the mouse
-            _ink.Children.Add(_drawing);
+            AddDrawn(_drawing);
             FitAround(_drawing, snapped);
-            _drawn.Add(_drawing);
             Follow(_drawing, _start);
         }
         else if (!tooSmall)
         {
-            _ink.Children.Add(_drawing);
-            _drawn.Add(_drawing);
+            AddDrawn(_drawing);
             // An arrow whose tip snapped to a part goes along with it
             if (_drawingTool == Tool.Arrow && _snapRect is { } part && part.Contains(end) && !part.Contains(_start))
             {
@@ -1923,8 +1938,7 @@ public sealed class GreenBoardWindow : Window
         };
         Canvas.SetLeft(text, Canvas.GetLeft(editing));
         Canvas.SetTop(text, Canvas.GetTop(editing));
-        _ink.Children.Insert(index, text);
-        _drawn.Add(text);
+        AddDrawn(text, index);
         Activate();
     }
 
@@ -2077,11 +2091,16 @@ public sealed class GreenBoardWindow : Window
         On(GreenBoardKeys.Thinner, () => ChangeSize(-1));
         On(GreenBoardKeys.Undo, Undo);
         On(GreenBoardKeys.Clear, ClearAll);
+        // The selected drawing, without a selection the last one drawn
         On(GreenBoardKeys.Delete, () =>
         {
             if (_selected != null)
             {
                 RemoveSelected();
+            }
+            else
+            {
+                RemoveLast();
             }
         });
         On(GreenBoardKeys.Board, NextBoard);
@@ -3537,8 +3556,7 @@ public sealed class GreenBoardWindow : Window
         center.Y = Math.Max(bounds.Top + size / 2, Math.Min(center.Y, bounds.Bottom - size / 2));
         Canvas.SetLeft(step, center.X - size / 2);
         Canvas.SetTop(step, center.Y - size / 2);
-        _ink.Children.Add(step);
-        _drawn.Add(step);
+        AddDrawn(step);
         if (part != null)
         {
             Follow(step, point);
@@ -3613,6 +3631,14 @@ public sealed class GreenBoardWindow : Window
         if (_selected is Image picture)
         {
             // The longer side grows or shrinks, the shape stays
+            double width = picture.Width;
+            double height = picture.Height;
+            PushUndo(() =>
+            {
+                picture.Width = width;
+                picture.Height = height;
+                UpdateResolution(picture);
+            }, picture);
             double longer = Math.Max(picture.Width, picture.Height);
             double size = Math.Max(16, Math.Min(1024, longer + step * Math.Max(4, Math.Round(longer / 8))));
             picture.Width *= size / longer;
@@ -3623,6 +3649,8 @@ public sealed class GreenBoardWindow : Window
         }
         if (_selected is TextBlock text)
         {
+            double fontSize = text.FontSize;
+            PushUndo(() => text.FontSize = fontSize, text);
             text.FontSize = NextFontSize(text.FontSize, step);
             UpdateSelectionBox();
             ShowHint(string.Format(_texts.TextSizeHint, Math.Round(text.FontSize)));
@@ -3706,10 +3734,91 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
-        _drawn.Remove(_selected);
-        _ink.Children.Remove(_selected);
-        StopFollowing(_selected);
-        Select(null);
+        RemoveDrawn(_selected);
+    }
+
+    /// <summary>
+    /// Delete without a selection: the drawing drawn last goes
+    /// </summary>
+    private void RemoveLast()
+    {
+        CommitText();
+        if (_drawn.Count > 0)
+        {
+            RemoveDrawn(_drawn[_drawn.Count - 1]);
+        }
+    }
+
+    /// <summary>
+    /// A new drawing, at the end or at the index in the ink (a text where its text box was)
+    /// </summary>
+    private void AddDrawn(UIElement element, int inkIndex = -1)
+    {
+        if (inkIndex < 0)
+        {
+            _ink.Children.Add(element);
+        }
+        else
+        {
+            _ink.Children.Insert(inkIndex, element);
+        }
+        _drawn.Add(element);
+        PushUndo(() => RemoveFromBoard(element));
+    }
+
+    /// <summary>
+    /// The drawing goes, undo puts it back at its place in the order
+    /// </summary>
+    private void RemoveDrawn(UIElement element)
+    {
+        int drawnIndex = _drawn.IndexOf(element);
+        int inkIndex = _ink.Children.IndexOf(element);
+        if (drawnIndex < 0)
+        {
+            return;
+        }
+        RemoveFromBoard(element);
+        PushUndo(() =>
+        {
+            _drawn.Insert(Math.Min(drawnIndex, _drawn.Count), element);
+            _ink.Children.Insert(Math.Max(0, Math.Min(inkIndex, _ink.Children.Count)), element);
+        });
+    }
+
+    private void RemoveFromBoard(UIElement element)
+    {
+        _drawn.Remove(element);
+        _ink.Children.Remove(element);
+        StopFollowing(element);
+        if (element == _selected)
+        {
+            Select(null);
+        }
+    }
+
+    /// <summary>
+    /// What undo does to take back the last change. Resizing the same drawing again and again is one change.
+    /// </summary>
+    private void PushUndo(Action revert, UIElement resized = null)
+    {
+        if (resized != null && _undo.Count > 0 && _undo.Peek().Resized == resized)
+        {
+            return;
+        }
+        _undo.Push(new UndoStep(revert, resized));
+    }
+
+    private sealed class UndoStep
+    {
+        public UndoStep(Action revert, UIElement resized)
+        {
+            Revert = revert;
+            Resized = resized;
+        }
+
+        public Action Revert { get; }
+
+        public UIElement Resized { get; }
     }
 
     /// <summary>
@@ -4209,8 +4318,7 @@ public sealed class GreenBoardWindow : Window
         AutomationProperties.SetName(picture, _emoji);
         Canvas.SetLeft(picture, at.X - size / 2);
         Canvas.SetTop(picture, at.Y - size / 2);
-        _ink.Children.Add(picture);
-        _drawn.Add(picture);
+        AddDrawn(picture);
         // Like the editor: the placed emoji or stamp is selected, to move or size it right away
         SelectTool(Tool.Select);
         Select(picture);
@@ -4373,8 +4481,7 @@ public sealed class GreenBoardWindow : Window
         UpdateResolution(picture);
         Canvas.SetLeft(picture, at.X - picture.Width / 2);
         Canvas.SetTop(picture, at.Y - picture.Height / 2);
-        _ink.Children.Add(picture);
-        _drawn.Add(picture);
+        AddDrawn(picture);
         // Like the editor: the placed emoji or stamp is selected, to move or size it right away
         SelectTool(Tool.Select);
         Select(picture);
@@ -4438,20 +4545,24 @@ public sealed class GreenBoardWindow : Window
         ShowHint(string.Format(_texts.ThicknessHint, _thickness));
     }
 
+    /// <summary>
+    /// Takes back the last change: a new drawing goes, a removed or cleared one comes back, a moved or resized one goes back to how it was
+    /// </summary>
     private void Undo()
     {
         CommitText();
-        if (_drawn.Count == 0)
+        if (_undo.Count == 0)
         {
             return;
         }
-        var last = _drawn[_drawn.Count - 1];
-        _drawn.RemoveAt(_drawn.Count - 1);
-        _ink.Children.Remove(last);
-        StopFollowing(last);
-        if (last == _selected)
+        _undo.Pop().Revert();
+        if (_selected != null && !_drawn.Contains(_selected))
         {
             Select(null);
+        }
+        else
+        {
+            UpdateSelectionBox();
         }
     }
 
@@ -4459,6 +4570,19 @@ public sealed class GreenBoardWindow : Window
     {
         CommitText();
         Select(null);
+        if (_drawn.Count > 0)
+        {
+            var drawn = _drawn.ToList();
+            var ink = _ink.Children.Cast<UIElement>().ToList();
+            PushUndo(() =>
+            {
+                foreach (var element in ink)
+                {
+                    _ink.Children.Add(element);
+                }
+                _drawn.AddRange(drawn);
+            });
+        }
         _drawn.Clear();
         _ink.Children.Clear();
         foreach (var element in _followers.Keys.ToList())
@@ -4925,8 +5049,7 @@ public sealed class GreenBoardWindow : Window
         var bounds = StageBounds();
         Canvas.SetLeft(picture, bounds.Width / 2 - width / 2);
         Canvas.SetTop(picture, bounds.Height / 2 - height / 2);
-        _ink.Children.Add(picture);
-        _drawn.Add(picture);
+        AddDrawn(picture);
         SelectTool(Tool.Select);
         Select(picture);
     }

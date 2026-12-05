@@ -50,8 +50,8 @@ the keys of the Greenshot baseline; the key map below changes them or starts fro
 | S | select: drag a drawing, text or emoji to move it; the wheel sizes a selected text or emoji |
 | N | numbered step: each click places the next number (1, 2, 3, ...), on a button or field at its corner |
 | Mouse wheel, + and - | thicker or thinner (also the + and - of the number pad); they set the size of the text you type (the wheel) or have selected. While zoomed the wheel zooms; on a break they give a minute more or less |
-| Ctrl+Z | undo |
-| Delete | remove the selected drawing |
+| Ctrl+Z | undo the last change, again and again: a new drawing goes, a removed or cleared one comes back, a moved or resized one goes back to where and how it was |
+| Delete | remove the selected drawing; without a selection the drawing made last (Ctrl+Z brings it back) |
 | Ctrl+Delete | clear all |
 | Ctrl+H | hide the drawings, again (or drawing) shows them |
 | B | whiteboard, blackboard and the desktop in turn |
@@ -199,7 +199,7 @@ Automation). The rectangle, ellipse, redact box and numbered step show a dashed 
 - **Page up / Page down** pick the larger part around it (a group, the window) or a smaller one again.
 - **Arrow:** when you end an arrow on a part, its tip goes to the side of that part nearest to the mouse, so it doesn't cover
   it.
-- **Numbered step (N, ① button):** each click places the next number, on a part at its top left corner. Undo and clear remove
+- **Numbered step (N, ① button):** each click places the next number, on a part at its top left corner. Delete and clear remove
   them, the next one counts on from the ones still there.
 - **Element spotlight (Shift+F):** like the spotlight, but the clear part is the button, field or text under the mouse. Where
   GreenBoard finds none, and while zoomed, it is the circle.
