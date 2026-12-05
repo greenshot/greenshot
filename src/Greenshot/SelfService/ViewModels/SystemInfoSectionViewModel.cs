@@ -21,8 +21,9 @@
 
 using System;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text;
+using Dapplo.Windows.Kernel32;
+using Dapplo.Windows.User32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Languages;
 
@@ -71,32 +72,6 @@ namespace Greenshot.SelfService.ViewModels
         public string EnvironmentReport { get => _environmentReport; private set { _environmentReport = value; OnPropertyChanged(); } }
         public string StatusMessage { get => _statusMessage; set { _statusMessage = value; OnPropertyChanged(); } }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
-        private class MEMORYSTATUSEX
-        {
-            public uint dwLength;
-            public uint dwMemoryLoad;
-            public ulong ullTotalPhys;
-            public ulong ullAvailPhys;
-            public ulong ullTotalPageFile;
-            public ulong ullAvailPageFile;
-            public ulong ullTotalVirtual;
-            public ulong ullAvailVirtual;
-            public ulong ullAvailExtendedVirtual;
-
-            public MEMORYSTATUSEX()
-            {
-                dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
-            }
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
-
-        [DllImport("user32.dll")]
-        private static extern uint GetGuiResources(IntPtr hProcess, uint uiFlags);
-
         public SystemInfoSectionViewModel()
         {
             Refresh();
@@ -124,13 +99,12 @@ namespace Greenshot.SelfService.ViewModels
                 PrivateMemoryText = FormatBytes(priv);
                 GcMemoryText = FormatBytes(gcMem);
 
-                var memStatus = new MEMORYSTATUSEX();
-                if (GlobalMemoryStatusEx(memStatus))
+                if (Kernel32Api.TryGetMemoryStatus(out var memStatus))
                 {
-                    double totalGb = memStatus.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
-                    double availGb = memStatus.ullAvailPhys / (1024.0 * 1024.0 * 1024.0);
+                    double totalGb = memStatus.TotalPhysical / (1024.0 * 1024.0 * 1024.0);
+                    double availGb = memStatus.AvailablePhysical / (1024.0 * 1024.0 * 1024.0);
                     SystemMemoryText = string.Format(Texts.SelfService.SysMemoryFree, availGb.ToString("F1"), totalGb.ToString("F1"));
-                    MemoryLoadText = string.Format(Texts.SelfService.SysMemoryInUse, memStatus.dwMemoryLoad);
+                    MemoryLoadText = string.Format(Texts.SelfService.SysMemoryInUse, memStatus.MemoryLoad);
                 }
                 else
                 {
@@ -142,8 +116,8 @@ namespace Greenshot.SelfService.ViewModels
                 uint userObjects = 0;
                 try
                 {
-                    gdiObjects = GetGuiResources(proc.Handle, 0);
-                    userObjects = GetGuiResources(proc.Handle, 1);
+                    gdiObjects = User32Api.GetGuiResources(proc.Handle, 0);
+                    userObjects = User32Api.GetGuiResources(proc.Handle, 1);
                 }
                 catch
                 {

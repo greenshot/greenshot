@@ -34,6 +34,7 @@ using Dapplo.Windows.Desktop;
 using Dapplo.Windows.DesktopWindowsManager;
 using Dapplo.Windows.DesktopWindowsManager.Enums;
 using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Core;
 using Greenshot.Base.Hdr;
 using Greenshot.Base.Native.DirectX;
@@ -756,7 +757,7 @@ namespace Greenshot.Base.Native
                 return (null, null);
             }
 
-            var topLevelWindow = GetAncestor(window, GetAncestorRoot);
+            var topLevelWindow = User32Api.GetAncestor(window, GetAncestorFlags.GA_ROOT);
             if (topLevelWindow == IntPtr.Zero)
             {
                 topLevelWindow = window;
@@ -786,7 +787,7 @@ namespace Greenshot.Base.Native
                 return (bitmap, hdrImage);
             }
 
-            if (!GetWindowRect(window, out var childBounds))
+            if (!User32Api.GetWindowRect(window, out var childBounds))
             {
                 bitmap.Dispose();
                 hdrImage?.Dispose();
@@ -835,7 +836,7 @@ namespace Greenshot.Base.Native
         {
             cropRectangle = Rectangle.Empty;
             // The capture of a top-level window covers its visible frame (the extended frame bounds, without the invisible resize borders)
-            if (!TryGetExtendedFrameBounds(topLevelWindow, out var captureBounds) && !GetWindowRect(topLevelWindow, out captureBounds))
+            if (!TryGetExtendedFrameBounds(topLevelWindow, out var captureBounds) && !User32Api.GetWindowRect(topLevelWindow, out captureBounds))
             {
                 Log.Debug($"Can't determine the bounds of window {topLevelWindow}, the area {screenArea} isn't captured.");
                 return false;
@@ -858,15 +859,6 @@ namespace Greenshot.Base.Native
             var result = DwmApi.DwmGetWindowAttribute(window, DwmWindowAttributes.ExtendedFrameBounds, out bounds, Marshal.SizeOf(typeof(NativeRect)));
             return result.Succeeded() && bounds.Width > 0 && bounds.Height > 0;
         }
-
-        internal const uint GetAncestorRoot = 2; // GA_ROOT
-
-        [DllImport("user32.dll", ExactSpelling = true)]
-        internal static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rectangle);
 
         /// <summary>
         /// Captures the image of the specified monitor and returns it as a Bitmap object.

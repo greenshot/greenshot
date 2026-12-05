@@ -25,11 +25,11 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Windows.Forms;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
+using Dapplo.Windows.Gdi32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Drawing;
@@ -45,10 +45,6 @@ namespace Greenshot.Editor.Drawing
     [Serializable]
     public class TextContainer : RectangleContainer, ITextContainer
     {
-        [DllImport("gdi32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DeleteObject(IntPtr hObject);
-
         // If makeUndoable is true the next text-change will make the change undoable.
         // This is set to true AFTER the first change is made, as there is already a "add element" on the undo stack
         // Although the name is wrong, we can't change it due to file serialization
@@ -520,7 +516,7 @@ namespace Greenshot.Editor.Drawing
                 // ArgumentException for fonts that cannot be represented as a GDI HFONT
                 // (e.g. faces no longer installed, or invalid metrics from old .greenshot files).
                 var hFont = newFont.ToHfont();
-                DeleteObject(hFont);
+                Gdi32Api.DeleteObject(hFont);
             }
             catch (ArgumentException)
             {

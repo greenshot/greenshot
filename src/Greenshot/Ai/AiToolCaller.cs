@@ -27,6 +27,8 @@ using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Dapplo.Ini;
+using Dapplo.Windows.Kernel32;
+using Dapplo.Windows.Kernel32.Enums;
 using Greenshot.Base.Core;
 using Greenshot.Ipc;
 using log4net;
@@ -203,7 +205,7 @@ namespace Greenshot.Ai
         private static bool TryGetParent(uint processId, out uint parentId)
         {
             parentId = 0;
-            using var process = PipeClientProcess.OpenProcess(PipeClientProcess.ProcessQueryLimitedInformation, false, processId);
+            using var process = Kernel32Api.OpenProcessHandle(ProcessAccessRights.QueryLimitedInformation, (int)processId);
             if (process.IsInvalid)
             {
                 return false;
@@ -219,14 +221,14 @@ namespace Greenshot.Ai
                 return false;
             }
 
-            using var parent = PipeClientProcess.OpenProcess(PipeClientProcess.ProcessQueryLimitedInformation, false, parentId);
+            using var parent = Kernel32Api.OpenProcessHandle(ProcessAccessRights.QueryLimitedInformation, (int)parentId);
             if (parent.IsInvalid ||
-                !GetProcessTimes(process, out long childStart, out _, out _, out _) ||
-                !GetProcessTimes(parent, out long parentStart, out _, out _, out _))
+                !Kernel32Api.TryGetProcessTimes(process, out var childTimes) ||
+                !Kernel32Api.TryGetProcessTimes(parent, out var parentTimes))
             {
                 return false;
             }
-            return parentStart <= childStart;
+            return parentTimes.CreationTime <= childTimes.CreationTime;
         }
 
         /// <summary>
@@ -302,10 +304,6 @@ namespace Greenshot.Ai
             public IntPtr UniqueProcessId;
             public IntPtr InheritedFromUniqueProcessId;
         }
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetProcessTimes(SafeProcessHandle process, out long creationTime, out long exitTime, out long kernelTime, out long userTime);
 
         [DllImport("ntdll.dll")]
         private static extern int NtQueryInformationProcess(SafeProcessHandle process, int processInformationClass, ref ProcessBasicInformation processInformation, int processInformationLength, out int returnLength);

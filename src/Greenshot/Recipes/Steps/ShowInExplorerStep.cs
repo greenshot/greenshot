@@ -24,6 +24,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Ini;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Recipes;
 using Greenshot.Base.Recipes.Contracts;
@@ -71,7 +72,7 @@ namespace Greenshot.Recipes.Steps
             }
 
             // The shell call needs the UI (STA) thread
-            await context.Ui.InvokeAsync(() => ExplorerHelper.OpenInExplorer(path), cancellationToken).ConfigureAwait(false);
+            await context.Ui.InvokeAsync(() => Shell32Api.OpenFolderAndSelect(path), cancellationToken).ConfigureAwait(false);
             context.Properties[ShownPathVariable] = path;
             context.LogStep($"[ShowInExplorer] {path}");
             Log.DebugFormat("Showed '{0}' in the Explorer.", path);

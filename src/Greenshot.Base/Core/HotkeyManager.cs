@@ -21,9 +21,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using Dapplo.Windows.Input.Enums;
@@ -77,22 +75,6 @@ public static class HotkeyManager
         public Action Handler { get; set; }
         public int Id { get; set; }
     }
-
-    [SuppressMessage("ReSharper", "InconsistentNaming")]
-    private enum MapType : uint
-    {
-        MAPVK_VK_TO_VSC = 0,
-        MAPVK_VSC_TO_VK = 1,
-        MAPVK_VK_TO_CHAR = 2,
-        MAPVK_VSC_TO_VK_EX = 3,
-        MAPVK_VK_TO_VSC_EX = 4
-    }
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern uint MapVirtualKey(uint uCode, uint uMapType);
-
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern int GetKeyNameText(uint lParam, [Out] StringBuilder lpString, int nSize);
 
     private static bool IsModifierKey(VirtualKeyCode key)
     {
@@ -619,81 +601,13 @@ public static class HotkeyManager
     /// </summary>
     public static string GetKeyName(Keys givenKey)
     {
-        StringBuilder keyName = new StringBuilder();
-        const uint numpad = 55;
-
-        Keys virtualKey = givenKey;
-        string keyString;
-        switch (virtualKey)
+        var virtualKey = givenKey switch
         {
-            case Keys.Alt:
-                virtualKey = Keys.LMenu;
-                break;
-            case Keys.Control:
-                virtualKey = Keys.ControlKey;
-                break;
-            case Keys.Shift:
-                virtualKey = Keys.LShiftKey;
-                break;
-            case Keys.Multiply:
-                GetKeyNameText(numpad << 16, keyName, 100);
-                keyString = keyName.ToString().Replace("*", string.Empty).Trim().ToLower();
-                if (keyString.IndexOf("(", StringComparison.Ordinal) >= 0)
-                {
-                    return "* " + keyString;
-                }
-
-                keyString = keyString.Substring(0, 1).ToUpper() + keyString.Substring(1).ToLower();
-                return keyString + " *";
-            case Keys.Divide:
-                GetKeyNameText(numpad << 16, keyName, 100);
-                keyString = keyName.ToString().Replace("*", string.Empty).Trim().ToLower();
-                if (keyString.IndexOf("(", StringComparison.Ordinal) >= 0)
-                {
-                    return "/ " + keyString;
-                }
-
-                keyString = keyString.Substring(0, 1).ToUpper() + keyString.Substring(1).ToLower();
-                return keyString + " /";
-        }
-
-        uint scanCode = MapVirtualKey((uint)virtualKey, (uint)MapType.MAPVK_VK_TO_VSC);
-
-        switch (virtualKey)
-        {
-            case Keys.Left:
-            case Keys.Up:
-            case Keys.Right:
-            case Keys.Down:
-            case Keys.Prior:
-            case Keys.Next:
-            case Keys.End:
-            case Keys.Home:
-            case Keys.Insert:
-            case Keys.Delete:
-            case Keys.NumLock:
-                scanCode |= 0x100;
-                break;
-            case Keys.PrintScreen:
-                scanCode = 311;
-                break;
-            case Keys.Pause:
-                scanCode = 69;
-                break;
-        }
-
-        scanCode |= 0x200;
-        if (GetKeyNameText(scanCode << 16, keyName, 100) != 0)
-        {
-            string visibleName = keyName.ToString();
-            if (visibleName.Length > 1)
-            {
-                visibleName = visibleName.Substring(0, 1) + visibleName.Substring(1).ToLower();
-            }
-
-            return visibleName;
-        }
-
-        return givenKey.ToString();
+            Keys.Alt => VirtualKeyCode.Menu,
+            Keys.Control => VirtualKeyCode.Control,
+            Keys.Shift => VirtualKeyCode.Shift,
+            _ => (VirtualKeyCode)(givenKey & Keys.KeyCode)
+        };
+        return KeyHelper.VirtualCodeToLocaleDisplayText(virtualKey);
     }
 }
