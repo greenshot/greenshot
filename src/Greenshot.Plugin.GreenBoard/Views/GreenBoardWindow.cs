@@ -1711,15 +1711,17 @@ public sealed class GreenBoardWindow : Window
         {
             return;
         }
-        // The piece is finished: painted into the picture (or added to the pieces), the next one starts where it ends
-        _strokeLayer.Children.Remove(_strokePiece);
+        // The piece is finished: painted into the picture (or added to the pieces), the next one starts where it ends.
+        // Painted while it is still shown: out of the window WPF skips Measure and Arrange, the picture would get the piece as it
+        // was at the last layout, without the points added since, and the stroke would have gaps until it ends.
         if (_strokeBitmap != null)
         {
             _strokePiece.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             _strokePiece.Arrange(new Rect(new Size(_strokeBitmap.Width, _strokeBitmap.Height)));
             _strokeBitmap.Render(_strokePiece);
         }
-        else
+        _strokeLayer.Children.Remove(_strokePiece);
+        if (_strokeBitmap == null)
         {
             _strokePieces.Children.Add(_strokePiece);
         }
