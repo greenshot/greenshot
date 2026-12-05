@@ -1199,6 +1199,11 @@ namespace Greenshot.Plugin.GreenBoard
         string OpenAnimationsFolder { get; }
 
         /// <summary>
+        /// Settings: the line before the links to sites with free animations
+        /// </summary>
+        string AnimationsFindMore { get; }
+
+        /// <summary>
         /// Settings: the animation shown in the break
         /// </summary>
         string SettingBreakAnimation { get; }

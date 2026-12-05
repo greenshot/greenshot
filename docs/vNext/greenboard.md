@@ -275,6 +275,10 @@ next to greenshot.ini), so Greenshot itself stays small. Without the download no
   (`BreakAnimation`).
 - **Your own animations:** put them in the `Animations` folder next to greenshot.ini (*Open folder* in the settings); sub folders
   are categories in the picker. You can also drop a file on the board.
+- **Where to find animations:** free Lottie animations are on [LottieFiles](https://lottiefiles.com/free-animations),
+  [useAnimations](https://useanimations.com), [Icons8](https://icons8.com/icons/set/popular--animated) and
+  [IconKing](https://www.iconking.net/all-assets?price=free&type=lottie) ([preview](https://www.iconking.net/preview) to look at a
+  file first); the settings link to them too. Each site has its own license: check it before you use an animation in a talk.
 
 Settings: `Animations` (off), `BreakAnimation` (`*` = random), `QuickAnimations` (number = `animation; place; size; Once|Loop`).
 

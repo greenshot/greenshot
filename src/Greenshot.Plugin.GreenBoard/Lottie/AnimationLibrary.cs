@@ -120,6 +120,19 @@ internal static class AnimationLibrary
     }
 
     /// <summary>
+    /// Sites with free Lottie animations, named in the settings (names of sites, not translated). Their licenses differ: the user
+    /// checks them, Greenshot doesn't download from them itself.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Url)> Sites { get; } = new[]
+    {
+        ("LottieFiles", "https://lottiefiles.com/free-animations"),
+        ("useAnimations", "https://useanimations.com"),
+        ("Icons8", "https://icons8.com/icons/set/popular--animated"),
+        ("IconKing", "https://www.iconking.net/all-assets?price=free&type=lottie"),
+        ("IconKing preview", "https://www.iconking.net/preview")
+    };
+
+    /// <summary>
     /// Forgets the animations which were read (GreenBoard closed): the picker reads all of them, they aren't kept for the rest of
     /// Greenshot's run
     /// </summary>

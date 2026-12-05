@@ -19,12 +19,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Documents;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Controls;
 using Greenshot.Base.Interfaces.Capture;
 using Greenshot.Base.Interfaces.Video;
@@ -130,6 +133,7 @@ public sealed class GreenBoardSettingsView : UserControl
                         animations,
                         new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakAnimationLabel, breakAnimation } },
                         openAnimations,
+                        AnimationSites(texts),
                         new TextBlock { Text = texts.SettingQuickAnimations, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) },
                         quickAnimations
                     }
@@ -137,6 +141,27 @@ public sealed class GreenBoardSettingsView : UserControl
                 Section(texts.LabelKeys, editor)
             }
         };
+    }
+
+    /// <summary>
+    /// Where to find more animations: links which open in the browser
+    /// </summary>
+    private static TextBlock AnimationSites(IGreenBoardLanguage texts)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+        text.Inlines.Add(new Run(texts.AnimationsFindMore));
+        foreach (var (name, url) in AnimationLibrary.Sites)
+        {
+            text.Inlines.Add(new Run(" "));
+            var link = new Hyperlink(new Run(name)) { NavigateUri = new Uri(url), ToolTip = url };
+            link.RequestNavigate += (_, e) =>
+            {
+                DefaultBrowser.Open(e.Uri.AbsoluteUri);
+                e.Handled = true;
+            };
+            text.Inlines.Add(link);
+        }
+        return text;
     }
 
     /// <summary>
