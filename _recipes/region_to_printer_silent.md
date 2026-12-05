@@ -28,8 +28,8 @@
    "printer"
   ],
   "sha256": "2a7af1c035aaca975c33b8a9d3eddbd9415ffe69bf41ac626b2b4523ed17a331",
-  "url": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/5cbb67e3753556761ba67631168cca04913b6164/recipes/region_to_printer_silent/recipe.gsrecipe.json",
-  "readme": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/5cbb67e3753556761ba67631168cca04913b6164/recipes/region_to_printer_silent/README.md"
+  "url": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/616cf64ffe99194b6502ad22fd2ae21331beac5a/recipes/region_to_printer_silent/recipe.gsrecipe.json",
+  "readme": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/616cf64ffe99194b6502ad22fd2ae21331beac5a/recipes/region_to_printer_silent/README.md"
  }
 }
 ---

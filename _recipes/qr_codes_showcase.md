@@ -36,8 +36,8 @@
    "annotation"
   ],
   "sha256": "d99e0f67634b0c90e6d4971b44f31e5f4a4c8861a0dc6abf349c87c7e495ebce",
-  "url": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/5cbb67e3753556761ba67631168cca04913b6164/recipes/qr_codes_showcase/recipe.gsrecipe.json",
-  "readme": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/5cbb67e3753556761ba67631168cca04913b6164/recipes/qr_codes_showcase/README.md"
+  "url": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/616cf64ffe99194b6502ad22fd2ae21331beac5a/recipes/qr_codes_showcase/recipe.gsrecipe.json",
+  "readme": "https://raw.githubusercontent.com/greenshot/greenshot-recipes/616cf64ffe99194b6502ad22fd2ae21331beac5a/recipes/qr_codes_showcase/README.md"
  }
 }
 ---
