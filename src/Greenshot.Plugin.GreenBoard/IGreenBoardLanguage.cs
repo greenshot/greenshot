@@ -579,9 +579,9 @@ namespace Greenshot.Plugin.GreenBoard
         string KeyClear { get; }
 
         /// <summary>
-        /// Key help: remove the selected drawing
+        /// Key help: remove the selected drawing, without a selection the last one
         /// </summary>
-        string KeyDeleteSelection { get; }
+        string KeyDeleteDrawing { get; }
 
         /// <summary>
         /// Key help (F1): what the key does

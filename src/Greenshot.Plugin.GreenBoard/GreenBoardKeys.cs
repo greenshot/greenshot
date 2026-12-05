@@ -168,7 +168,7 @@ internal static class GreenBoardKeys
             new KeyMapAction(Thinner, () => texts.KeyThinner, scope: "draw"),
             new KeyMapAction(Undo, () => texts.KeyUndo),
             new KeyMapAction(Clear, () => texts.KeyClear),
-            new KeyMapAction(Delete, () => texts.KeyDeleteSelection),
+            new KeyMapAction(Delete, () => texts.KeyDeleteDrawing),
             new KeyMapAction(HideDrawings, () => texts.KeyHideDrawings),
             new KeyMapAction(Board, () => texts.KeyBoard),
             new KeyMapAction(Whiteboard, () => texts.KeyWhiteboard),
