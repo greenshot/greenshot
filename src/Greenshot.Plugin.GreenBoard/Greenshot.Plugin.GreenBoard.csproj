@@ -10,6 +10,10 @@
     </None>
     <!-- Greenshot's own animations (a few KB), listed before those of the user's Animations folder -->
     <EmbeddedResource Include="Animations\*.json" LogicalName="Greenshot.Plugin.GreenBoard.Animations.%(Filename)%(Extension)" />
+    <!-- The licenses of SkiaSharp go with the plug-in, see Licenses\NOTICE.txt -->
+    <None Include="Licenses\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>
