@@ -123,16 +123,38 @@ public sealed class GreenBoardSettingsView : UserControl
                 breakHides,
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { audioLabel, audio } },
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { directoryLabel, directory, browse } },
-                new TextBlock { Text = texts.LabelAnimations, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },
-                animations,
-                new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakAnimationLabel, breakAnimation } },
-                openAnimations,
-                new TextBlock { Text = texts.SettingQuickAnimations, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) },
-                quickAnimations,
-                new TextBlock { Text = texts.LabelKeys, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },
-                editor
+                Section(texts.LabelAnimations, new StackPanel
+                {
+                    Children =
+                    {
+                        animations,
+                        new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakAnimationLabel, breakAnimation } },
+                        openAnimations,
+                        new TextBlock { Text = texts.SettingQuickAnimations, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) },
+                        quickAnimations
+                    }
+                }),
+                Section(texts.LabelKeys, editor)
             }
         };
+    }
+
+    /// <summary>
+    /// A group which is closed until it is opened, so the page isn't too long: the animations and the keys
+    /// </summary>
+    private static Expander Section(string header, UIElement content)
+    {
+        var expander = new Expander
+        {
+            Header = new TextBlock { Text = header, FontWeight = FontWeights.SemiBold },
+            IsExpanded = false,
+            Margin = new Thickness(0, 12, 0, 0),
+            Content = new Border { Margin = new Thickness(0, 6, 0, 0), Child = content }
+        };
+        // The themed expander of Greenshot.Base (ExpanderStyles.xaml), the plain one where it isn't loaded
+        expander.SetResourceReference(FrameworkElement.StyleProperty, "ExpanderStyle");
+        AutomationProperties.SetName(expander, header);
+        return expander;
     }
 
     /// <summary>
