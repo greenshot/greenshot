@@ -1876,6 +1876,20 @@ public sealed class GreenBoardWindow : Window
         _ink.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = false };
     }
 
+    /// <summary>
+    /// After a drawing left the ink: a drawing added to the ink is drawn into its cache at once, one removed stayed on the screen
+    /// until the next drawing (Delete, undo). A new cache draws the ink again.
+    /// </summary>
+    private void RedrawInkCache()
+    {
+        if (_ink.CacheMode == null)
+        {
+            return;
+        }
+        _ink.CacheMode = null;
+        UpdateInkCache();
+    }
+
     private void UpdateDrawing(Point point)
     {
         switch (_drawing)
@@ -3838,6 +3852,7 @@ public sealed class GreenBoardWindow : Window
     {
         _drawn.Remove(element);
         _ink.Children.Remove(element);
+        RedrawInkCache();
         StopFollowing(element);
         if (element == _selected)
         {
@@ -4634,6 +4649,7 @@ public sealed class GreenBoardWindow : Window
         }
         _drawn.Clear();
         _ink.Children.Clear();
+        RedrawInkCache();
         foreach (var element in _followers.Keys.ToList())
         {
             StopFollowing(element);
