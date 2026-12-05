@@ -20,10 +20,9 @@
  */
 
 using System;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Greenshot.Base.Core;
+using Greenshot.Base.Http;
 using Greenshot.Base.Interfaces.Ocr;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
@@ -45,19 +44,7 @@ public class RapidOcrPlugin : IGreenshotPlugin, IConfigurablePlugin
     /// <summary>
     /// RapidOCR next to greenshot.ini, so the portable Greenshot keeps it next to itself
     /// </summary>
-    internal static string FilesDirectory
-    {
-        get
-        {
-            string iniDirectory = Path.GetDirectoryName(GreenshotEnvironment.ConfigLocation);
-            if (string.IsNullOrEmpty(iniDirectory))
-            {
-                iniDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Greenshot");
-            }
-
-            return Path.Combine(iniDirectory, "RapidOCR");
-        }
-    }
+    internal static string FilesDirectory => DownloadFolder.NextToSettings("RapidOCR");
 
     public void ConfigureServices(IPluginServices services)
     {

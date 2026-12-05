@@ -1,8 +1,8 @@
-<Window x:Class="Greenshot.Plugin.RapidOcr.Views.RapidOcrDownloadWindow"
+<Window x:Class="Greenshot.Base.Wpf.Views.DownloadWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:wpf="clr-namespace:Greenshot.Base.Wpf;assembly=Greenshot.Base"
-        Title="{wpf:Text RapidOcr.DownloadTitle}"
+        xmlns:wpf="clr-namespace:Greenshot.Base.Wpf"
+        Title="{Binding Texts.Title}"
         Width="500" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -28,20 +28,20 @@
             <Grid DockPanel.Dock="Bottom" Margin="16,0,16,16">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                             Visibility="{Binding IsAsking, Converter={StaticResource VisibleWhenTrue}}">
-                    <Button x:Name="DownloadButton" Content="{wpf:Text RapidOcr.DownloadButton}" Style="{StaticResource PrimaryButtonStyle}"
+                    <Button x:Name="DownloadButton" Content="{Binding Texts.Download}" Style="{StaticResource PrimaryButtonStyle}"
                             IsDefault="{Binding IsAsking}" Margin="0,0,6,0" Click="Download_Click"/>
                     <Button Content="{Binding DeclineText}" Style="{StaticResource SecondaryButtonStyle}"
                             IsCancel="{Binding IsAsking}" Click="Later_Click"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                             Visibility="{Binding IsDownloading, Converter={StaticResource VisibleWhenTrue}}">
-                    <Button x:Name="InformButton" Content="{wpf:Text RapidOcr.DownloadInform}" Style="{StaticResource PrimaryButtonStyle}"
+                    <Button x:Name="InformButton" Content="{Binding Texts.Inform}" Style="{StaticResource PrimaryButtonStyle}"
                             IsDefault="{Binding IsDownloading}" IsCancel="{Binding IsDownloading}" Margin="0,0,6,0" Click="Inform_Click"/>
                     <Button Content="{wpf:Text Core.Cancel}" Style="{StaticResource SecondaryButtonStyle}" Click="Cancel_Click"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                             Visibility="{Binding IsFinished, Converter={StaticResource VisibleWhenTrue}}">
-                    <Button x:Name="CloseButton" Content="{wpf:Text RapidOcr.DownloadClose}" Style="{StaticResource PrimaryButtonStyle}"
+                    <Button x:Name="CloseButton" Content="{Binding Texts.Close}" Style="{StaticResource PrimaryButtonStyle}"
                             IsDefault="{Binding IsFinished}" IsCancel="{Binding IsFinished}" Click="Close_Click"/>
                 </StackPanel>
             </Grid>
@@ -51,12 +51,12 @@
                            Visibility="{Binding IsAsking, Converter={StaticResource VisibleWhenTrue}}"/>
 
                 <StackPanel Visibility="{Binding IsDownloading, Converter={StaticResource VisibleWhenTrue}}">
-                    <TextBlock Text="{wpf:Text RapidOcr.DownloadRunning}" TextWrapping="Wrap" Margin="0,0,0,10" wpf:LiveRegion.Mode="Polite"/>
+                    <TextBlock Text="{Binding Texts.Running}" TextWrapping="Wrap" Margin="0,0,0,10" wpf:LiveRegion.Mode="Polite"/>
                     <ProgressBar x:Name="DownloadProgressBar" Height="8" Minimum="0" Maximum="100" Value="{Binding Percentage, Mode=OneWay}"
                                  BorderThickness="0"
                                  Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
                                  Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}"
-                                 AutomationProperties.Name="{wpf:Text RapidOcr.DownloadTitle}"/>
+                                 AutomationProperties.Name="{Binding Texts.Title}"/>
                     <DockPanel Margin="0,6,0,0">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" Margin="12,0,0,0"
                                    Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"/>

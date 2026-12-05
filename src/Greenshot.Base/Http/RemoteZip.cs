@@ -27,15 +27,14 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Greenshot.Base.Http;
 
-namespace Greenshot.Plugin.RapidOcr.Files;
+namespace Greenshot.Base.Http;
 
 /// <summary>
 /// Reads one file out of a zip on a web server with range requests, so only that file is downloaded
 /// (e.g. onnxruntime.dll, 6 MB, out of the 80 MB release zip of ONNX Runtime)
 /// </summary>
-internal static class RemoteZip
+public static class RemoteZip
 {
     private const uint EndOfCentralDirectory = 0x06054b50;
     private const uint CentralDirectoryEntry = 0x02014b50;

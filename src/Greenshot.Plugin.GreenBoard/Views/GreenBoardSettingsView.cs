@@ -26,9 +26,12 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using Greenshot.Base.Controls;
+using Greenshot.Base.Interfaces.Capture;
 using Greenshot.Base.Interfaces.Video;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
+using Greenshot.Base.Threading;
+using Greenshot.Plugin.GreenBoard.Lottie;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
 
@@ -38,6 +41,8 @@ namespace Greenshot.Plugin.GreenBoard.Views;
 /// </summary>
 public sealed class GreenBoardSettingsView : UserControl
 {
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(GreenBoardSettingsView));
+
     public GreenBoardSettingsView(IGreenBoardConfiguration configuration)
     {
         DataContext = configuration;
@@ -88,6 +93,23 @@ public sealed class GreenBoardSettingsView : UserControl
                 configuration.RecordingDirectory = folder;
             }
         };
+        // The animations: turning them on downloads the player (once), cancelling or a failed download turns them off again
+        var animations = new CheckBox { Content = texts.SettingAnimations, Margin = new Thickness(0, 0, 0, 6) };
+        animations.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(IGreenBoardConfiguration.Animations)) { Mode = BindingMode.TwoWay });
+        animations.Checked += (_, _) => PrepareAnimationsAsync(configuration, animations).FireAndLog("Animation player download", Log);
+        var openAnimations = new Button { Content = texts.OpenAnimationsFolder, Padding = new Thickness(8, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
+        openAnimations.Click += (_, _) => OpenAnimationsFolder();
+        var breakAnimation = new ComboBox { SelectedValuePath = nameof(ComboBoxItem.Tag), MinWidth = 200, Margin = new Thickness(8, 0, 0, 0) };
+        breakAnimation.Items.Add(new ComboBoxItem { Content = texts.BreakAnimationNone, Tag = string.Empty });
+        breakAnimation.Items.Add(new ComboBoxItem { Content = texts.BreakAnimationRandom, Tag = "*" });
+        foreach (var entry in AnimationLibrary.List(texts.AnimationsOwnCategory))
+        {
+            breakAnimation.Items.Add(new ComboBoxItem { Content = string.IsNullOrEmpty(entry.Category) ? entry.Name : $"{entry.Category}: {entry.Name}", Tag = entry.Key });
+        }
+        breakAnimation.SetBinding(Selector.SelectedValueProperty, new Binding(nameof(IGreenBoardConfiguration.BreakAnimation)) { Mode = BindingMode.TwoWay });
+        breakAnimation.SetBinding(IsEnabledProperty, new Binding(nameof(IGreenBoardConfiguration.Animations)));
+        var breakAnimationLabel = new Label { Content = texts.SettingBreakAnimation, Target = breakAnimation, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        var quickAnimations = QuickAnimationsGrid(configuration, texts);
         var directoryLabel = new Label { Content = texts.SettingRecordingDirectory, Target = directory, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         Content = new StackPanel
         {
@@ -101,9 +123,133 @@ public sealed class GreenBoardSettingsView : UserControl
                 breakHides,
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { audioLabel, audio } },
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { directoryLabel, directory, browse } },
+                new TextBlock { Text = texts.LabelAnimations, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },
+                animations,
+                new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { breakAnimationLabel, breakAnimation } },
+                openAnimations,
+                new TextBlock { Text = texts.SettingQuickAnimations, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) },
+                quickAnimations,
                 new TextBlock { Text = texts.LabelKeys, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6) },
                 editor
             }
         };
+    }
+
+    /// <summary>
+    /// Turned on: the player is downloaded when it isn't there yet; declined, cancelled or failed turns the animations off again
+    /// </summary>
+    private async System.Threading.Tasks.Task PrepareAnimationsAsync(IGreenBoardConfiguration configuration, CheckBox animations)
+    {
+        if (await LottieRuntime.PrepareAsync(Window.GetWindow(this)).ConfigureAwait(true))
+        {
+            return;
+        }
+        configuration.Animations = false;
+        animations.IsChecked = false;
+    }
+
+    /// <summary>
+    /// The Animations folder in Explorer, made when it isn't there yet
+    /// </summary>
+    internal static void OpenAnimationsFolder()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(AnimationLibrary.Directory);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AnimationLibrary.Directory) { UseShellExecute = true });
+        }
+        catch (System.Exception ex) when (ex is System.IO.IOException or System.UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log.Warn($"Couldn't open {AnimationLibrary.Directory}", ex);
+        }
+    }
+
+    /// <summary>
+    /// One row for each quick animation: its keys (from the key map), the animation, the place, the size and loop. Each change
+    /// writes a new dictionary into the setting QuickAnimations, so the ini sees it.
+    /// </summary>
+    private static Grid QuickAnimationsGrid(IGreenBoardConfiguration configuration, IGreenBoardLanguage texts)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        grid.SetBinding(IsEnabledProperty, new Binding(nameof(IGreenBoardConfiguration.Animations)));
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        }
+        void Cell(UIElement element, int row, int column)
+        {
+            if (element is FrameworkElement framework)
+            {
+                framework.Margin = new Thickness(0, 2, 8, 2);
+                framework.VerticalAlignment = VerticalAlignment.Center;
+            }
+            Grid.SetRow(element, row);
+            Grid.SetColumn(element, column);
+            grid.Children.Add(element);
+        }
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        string[] headers = { texts.QuickAnimationKey, texts.QuickAnimationAnimation, texts.QuickAnimationPlace, texts.QuickAnimationSize, texts.QuickAnimationLoop };
+        for (int column = 0; column < headers.Length; column++)
+        {
+            Cell(new TextBlock { Text = headers[column], FontWeight = FontWeights.SemiBold }, 0, column);
+        }
+        var entries = AnimationLibrary.List(texts.AnimationsOwnCategory);
+        var places = new (QuickAnimationPlace Place, string Text)[]
+        {
+            (QuickAnimationPlace.Middle, texts.PlaceMiddle), (QuickAnimationPlace.Whole, texts.PlaceWhole), (QuickAnimationPlace.Top, texts.PlaceTop), (QuickAnimationPlace.Bottom, texts.PlaceBottom),
+            (QuickAnimationPlace.TopLeft, texts.PlaceTopLeft), (QuickAnimationPlace.TopRight, texts.PlaceTopRight),
+            (QuickAnimationPlace.BottomLeft, texts.PlaceBottomLeft), (QuickAnimationPlace.BottomRight, texts.PlaceBottomRight),
+            (QuickAnimationPlace.Mouse, texts.PlaceMouse)
+        };
+        // Q, 1 and so on: the key of the quick animations and the number
+        string leader = KeyMap.DisplayText(GreenBoardKeys.KeysOf(GreenBoardKeys.Actions(texts), configuration, GreenBoardKeys.QuickAnimation));
+        for (int number = 1; number <= QuickAnimation.Count; number++)
+        {
+            int row = number;
+            int slot = number;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var quick = QuickAnimation.Of(configuration.QuickAnimations, slot);
+            Cell(new TextBlock { Text = leader.Length == 0 ? slot.ToString(System.Globalization.CultureInfo.CurrentCulture) : $"{leader}, {slot}" }, row, 0);
+
+            var animation = new ComboBox { MinWidth = 180 };
+            animation.Items.Add(new ComboBoxItem { Content = texts.BreakAnimationNone, Tag = string.Empty });
+            foreach (var entry in entries)
+            {
+                animation.Items.Add(new ComboBoxItem { Content = string.IsNullOrEmpty(entry.Category) ? entry.Name : $"{entry.Category}: {entry.Name}", Tag = entry.Key });
+            }
+            animation.SelectedValuePath = nameof(ComboBoxItem.Tag);
+            animation.SelectedValue = quick.Animation;
+            AutomationProperties.SetName(animation, $"{texts.QuickAnimationAnimation} {slot}");
+            var place = new ComboBox { SelectedValuePath = nameof(ComboBoxItem.Tag) };
+            foreach (var (value, text) in places)
+            {
+                place.Items.Add(new ComboBoxItem { Content = text, Tag = value });
+            }
+            place.SelectedValue = quick.Place;
+            AutomationProperties.SetName(place, $"{texts.QuickAnimationPlace} {slot}");
+            var size = new TextBox { Width = 50, Text = quick.Size.ToString(System.Globalization.CultureInfo.CurrentCulture) };
+            AutomationProperties.SetName(size, $"{texts.QuickAnimationSize} {slot}");
+            var loop = new CheckBox { IsChecked = quick.Loop };
+            AutomationProperties.SetName(loop, $"{texts.QuickAnimationLoop} {slot}");
+
+            void Store()
+            {
+                int percent = int.TryParse(size.Text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.CurrentCulture, out int parsed) ? parsed : 50;
+                var changed = new QuickAnimation(animation.SelectedValue as string ?? string.Empty,
+                    place.SelectedValue is QuickAnimationPlace chosen ? chosen : QuickAnimationPlace.Middle, percent, loop.IsChecked == true);
+                var all = configuration.QuickAnimations == null ? new Dictionary<string, string>() : new Dictionary<string, string>(configuration.QuickAnimations);
+                all[QuickAnimation.Name(slot)] = changed.ToString();
+                configuration.QuickAnimations = all;
+            }
+            animation.SelectionChanged += (_, _) => Store();
+            place.SelectionChanged += (_, _) => Store();
+            size.LostFocus += (_, _) => Store();
+            loop.Click += (_, _) => Store();
+            Cell(animation, row, 1);
+            Cell(place, row, 2);
+            Cell(size, row, 3);
+            Cell(loop, row, 4);
+        }
+        return grid;
     }
 }

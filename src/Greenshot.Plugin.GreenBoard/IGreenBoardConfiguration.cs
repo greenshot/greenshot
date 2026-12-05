@@ -96,6 +96,17 @@ public interface IGreenBoardConfiguration : IIniSection
     [Description("The folder for the videos of R; empty is Videos\\Greenshot")]
     [DefaultValue("")]
     string RecordingDirectory { get; set; }
+
+    [Description("True when GreenBoard plays Lottie animations (.json, .lottie); turning it on downloads the player (libSkiaSharp.dll of Skia, 4.6 MB) once")]
+    [DefaultValue(false)]
+    bool Animations { get; set; }
+
+    [Description("The animation of the break: empty for none, * for a random one, else its file in the Animations folder next to greenshot.ini (greenshot:name for Greenshot's own)")]
+    [DefaultValue("*")]
+    string BreakAnimation { get; set; }
+
+    [Description("The quick animations, each on its own key (Alt+1 to Alt+4): number=\"animation; place; size in % of the monitor's height; Once or Loop\", e.g. 1=\"greenshot:fireworks.json; Middle; 70; Once\". Places: Middle, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight, Mouse")]
+    Dictionary<string, string> QuickAnimations { get; set; }
 }
 
 /// <summary>

@@ -74,6 +74,9 @@ the keys of the Greenshot baseline; the key map below changes them or starts fro
 | Ctrl+D | export: the monitor with the drawings in the destination window, to pick the editor, a file, an upload, ... The editor gets the drawings as elements |
 | Ctrl+T | clock and timer: one click counts down to the next full or half hour (two buttons with the time), or for 5 to 60 minutes; also the current time, a time of day (15:15) or a duration (10, 10:30). A running countdown gets −5, +5 or +10 minutes there; drag it to move it |
 | Ctrl+B | break: the monitor covered, the countdown large in the middle, until the next full or half hour or for the minutes of the settings; + and - (or the wheel) a minute more or less; Esc or a click ends it |
+| I | animation: pick a Lottie animation (when the animations are on in the settings), each click places it, playing in a loop |
+| Q, then 1 to 9 | quick animation: plays the animation of that number at its place (e.g. 1 fireworks in the middle, 2 cheer over the whole monitor), once or in a loop; Q and the number again stop it |
+| Shift+Q | the panel of the quick animations, to play them with the mouse from another monitor |
 | R, Shift+R, Alt+R | record a video of the monitor, of a region (drag around it), of the window under the mouse; the drawings are in it, the bar isn't. The same key again stops it, the video goes to Videos\Greenshot |
 | M | GreenBoard to the next monitor (the bar goes along when it was on the same monitor) |
 | Shift+M | the bar to the next monitor, e.g. your own screen |
@@ -252,6 +255,28 @@ aren't visible.
   (see [insert-providers.md](insert-providers.md)).
 - After you place one, the select tool is on, so you can move it right away.
 
+## Animations
+
+GreenBoard plays Lottie animations (`.json` and `.lottie`), e.g. fireworks after a demo, a cheer over the whole screen, or a
+coffee cup during a break. They are off until you turn them on in **Settings > Plugins > GreenBoard > Animations**. Turning them on
+asks once to download the player (Skia, about 5 MB, from nuget.org; checked against a fixed SHA-256 and kept in a `Skia` folder
+next to greenshot.ini), so Greenshot itself stays small. Without the download nothing changes.
+
+- **I (▶ button):** pick an animation; each click on the board places it, playing in a loop. It is selected at once, so you can
+  move and size it like a stamp; Delete and Ctrl+Z remove it.
+- **Q and a number:** a quick animation plays at its place, without a click: in the middle, over the whole monitor, at an edge,
+  in a corner or at the mouse, as large as the settings say. *Once* goes away at its end, *Loop* plays until Q and the number
+  again. The hint lists the numbers after Q; any other key ends the choice. Defaults: 1 fireworks in the middle, 2 cheer over the
+  whole monitor.
+- **Shift+Q (✨ button):** the quick animations as buttons in a panel on another monitor (with one monitor in the bottom right
+  corner). A click plays one, GreenBoard keeps the keys. Like the bar, the panel is in no screen share, recording or capture.
+- **Break:** during a break (Ctrl+B) an animation plays under the countdown: a random one, one you pick, or none
+  (`BreakAnimation`).
+- **Your own animations:** put them in the `Animations` folder next to greenshot.ini (*Open folder* in the settings); sub folders
+  are categories in the picker. You can also drop a file on the board.
+
+Settings: `Animations` (off), `BreakAnimation` (`*` = random), `QuickAnimations` (number = `animation; place; size; Once|Loop`).
+
 ## Zoom
 
 Z (⊕ button) enlarges the monitor twice around the mouse, like ZoomIt's LiveZoom: the applications keep running, videos play, and
@@ -327,6 +352,7 @@ pulses and counts on in red (+1:23).
   which matters for the ZoomIt baseline.
 - ZoomIt's keys work only while GreenBoard is open; they don't open GreenBoard from anywhere (its hotkey does).
 - The drawings are gone when GreenBoard closes.
+- Animations are always above the drawings, and they only play on 64-bit Windows.
 - Popups opened from the bar (emoji, stamps, clock settings) are in screen shares. Only the bar itself is left out.
 
 ## How it works

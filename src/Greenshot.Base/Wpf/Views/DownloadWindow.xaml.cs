@@ -23,21 +23,21 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
 using Greenshot.Base.Threading;
-using Greenshot.Plugin.RapidOcr.ViewModels;
+using Greenshot.Base.Wpf.ViewModels;
 
-namespace Greenshot.Plugin.RapidOcr.Views;
+namespace Greenshot.Base.Wpf.Views;
 
 /// <summary>
-/// The download of RapidOCR, see <see cref="RapidOcrDownloadViewModel"/>. Not modal: closing it while the files are downloaded
+/// The download of optional files, see <see cref="DownloadViewModel"/>. Not modal: closing it while the files are downloaded
 /// lets the download go on.
 /// </summary>
-public partial class RapidOcrDownloadWindow : Window
+public partial class DownloadWindow : Window
 {
-    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(RapidOcrDownloadWindow));
-    private readonly RapidOcrDownloadViewModel _viewModel;
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(DownloadWindow));
+    private readonly DownloadViewModel _viewModel;
     private bool _closed;
 
-    internal RapidOcrDownloadWindow(RapidOcrDownloadViewModel viewModel)
+    public DownloadWindow(DownloadViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = viewModel;
@@ -65,7 +65,7 @@ public partial class RapidOcrDownloadWindow : Window
     /// </summary>
     private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(RapidOcrDownloadViewModel.Stage) || _closed) return;
+        if (e.PropertyName != nameof(DownloadViewModel.Stage) || _closed) return;
         // After the layout, when the buttons of the stage are visible
         Dispatcher.InvokeAsync(() =>
         {
@@ -77,10 +77,10 @@ public partial class RapidOcrDownloadWindow : Window
             {
                 CloseButton.Focus();
             }
-        }, DispatcherPriority.Loaded).Task.FireAndLog("RapidOCR download focus", Log);
+        }, DispatcherPriority.Loaded).Task.FireAndLog("Download focus", Log);
     }
 
-    private void Download_Click(object sender, RoutedEventArgs e) => _viewModel.DownloadAsync().FireAndLog("RapidOCR download", Log);
+    private void Download_Click(object sender, RoutedEventArgs e) => _viewModel.DownloadAsync().FireAndLog("Download", Log);
 
     private void Later_Click(object sender, RoutedEventArgs e) => _viewModel.Decline();
 
