@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -34,12 +35,21 @@ namespace Greenshot.Plugin.GreenBoard.Lottie;
 
 /// <summary>
 /// Plays a Lottie animation in a WPF Image: Skottie draws each frame into the back buffer of a WriteableBitmap (Skia's CPU
-/// rasterizer, the frame is then a picture like any other for WPF). The cost stays small: drawn at the size the picture has on the
-/// screen (not the whole monitor), at most 30 frames a second, and only while the picture is shown.
+/// rasterizer, the frame is then a picture like any other for WPF). The cost stays small:
+/// <list type="bullet">
+/// <item>drawn at the size the picture has on the screen (not the whole monitor), at most 30 frames a second;</item>
+/// <item>only while the picture is shown, its time stands still while it is hidden;</item>
+/// <item>drawn on a worker thread: the UI thread only locks the bitmap before and unlocks it after (WriteableBitmap allows writing
+/// the locked back buffer from another thread), so the pen never waits for a frame.</item>
+/// </list>
+/// Each frame is drawn whole: Skottie's damage tracking (InvalidationController) left changed pixels out in tests, e.g. the steam
+/// of the coffee break, which wider margins didn't fix.
 /// </summary>
 internal sealed class LottiePlayer : IDisposable
 {
-    // One clock for all players: one timer, not one per animation. Below the input (Background), the pen never waits for a frame
+    // One clock for all players: one timer, not one per animation. Below the input (Background), the pen never waits for it. It
+    // ticks at Windows' timer step (15.6 ms): with 33 ms the steps made frames of 31 and 47 ms, with 15 ms each 30 fps frame comes
+    // on the first tick after its time, which is even
     private static readonly List<LottiePlayer> Playing = new List<LottiePlayer>();
     private static DispatcherTimer _clock;
     private const double MaxFps = 30;
@@ -49,6 +59,8 @@ internal sealed class LottiePlayer : IDisposable
     private Animation _animation;
     private WriteableBitmap _bitmap;
     private SKSurface _surface;
+    // The frame being drawn on the worker, null when none; the animation and the surface belong to it until it is done
+    private Task _rendering;
     private long _lastFrame = -1;
     private bool _disposed;
     private bool _ended;
@@ -63,7 +75,6 @@ internal sealed class LottiePlayer : IDisposable
         _target.Loaded += (_, _) => UpdatePlaying();
         _target.Unloaded += (_, _) => UpdatePlaying();
         _target.IsVisibleChanged += (_, _) => UpdatePlaying();
-        _time.Start();
     }
 
     public LottieAnimation Animation { get; }
@@ -79,7 +90,8 @@ internal sealed class LottiePlayer : IDisposable
     public event EventHandler Finished;
 
     /// <summary>
-    /// The picture in pixels for the longer side (keeps the shape); the current frame is drawn into it at once
+    /// The picture in pixels for the longer side (keeps the shape); the current frame is drawn into it at once, or with the next
+    /// tick while a frame is being drawn
     /// </summary>
     public ImageSource Resize(int longer)
     {
@@ -87,15 +99,32 @@ internal sealed class LottiePlayer : IDisposable
         double scale = longer / Math.Max(Animation.Size.Width, Animation.Size.Height);
         int width = Math.Max(1, (int)Math.Round(Animation.Size.Width * scale));
         int height = Math.Max(1, (int)Math.Round(Animation.Size.Height * scale));
-        if (_bitmap == null || _bitmap.PixelWidth != width || _bitmap.PixelHeight != height)
+        if (_bitmap != null && _bitmap.PixelWidth == width && _bitmap.PixelHeight == height)
         {
-            _surface?.Dispose();
-            _bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Pbgra32, null);
-            // The back buffer stays where it is for the life of the bitmap
-            _surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), _bitmap.BackBuffer, _bitmap.BackBufferStride);
-            _lastFrame = -1;
+            return _bitmap;
         }
-        Render();
+        if (_rendering == null)
+        {
+            // Else the frame being drawn disposes it when it is done
+            _surface?.Dispose();
+        }
+        _bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Pbgra32, null);
+        // The back buffer stays where it is for the life of the bitmap
+        _surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), _bitmap.BackBuffer, _bitmap.BackBufferStride);
+        _lastFrame = -1;
+        if (_rendering == null && _animation != null)
+        {
+            // The first frame at once, on this thread: the picture is never empty
+            _bitmap.Lock();
+            try
+            {
+                _bitmap.AddDirtyRect(Draw(_surface, width, height, Position(out _)));
+            }
+            finally
+            {
+                _bitmap.Unlock();
+            }
+        }
         return _bitmap;
     }
 
@@ -126,17 +155,26 @@ internal sealed class LottiePlayer : IDisposable
     private void UpdatePlaying()
     {
         bool play = !_disposed && !_ended && _target.IsLoaded && _target.IsVisible;
+        // Hidden, its time stands still: a once animation doesn't end unseen
+        if (play)
+        {
+            _time.Start();
+        }
+        else
+        {
+            _time.Stop();
+        }
         if (play && !Playing.Contains(this))
         {
             Playing.Add(this);
             if (_clock == null)
             {
-                _clock = new DispatcherTimer(DispatcherPriority.Background, _target.Dispatcher) { Interval = TimeSpan.FromMilliseconds(1000 / MaxFps) };
+                _clock = new DispatcherTimer(DispatcherPriority.Background, _target.Dispatcher) { Interval = TimeSpan.FromMilliseconds(15) };
                 _clock.Tick += (_, _) =>
                 {
                     foreach (var player in Playing.ToArray())
                     {
-                        player.Render();
+                        player.Tick();
                     }
                 };
             }
@@ -149,33 +187,65 @@ internal sealed class LottiePlayer : IDisposable
     }
 
     /// <summary>
-    /// The frame of now, when it is another one than the one shown (at most 30 a second, fewer when the animation has fewer)
+    /// The position of now in seconds; ended: a once animation is at its end
     /// </summary>
-    private void Render()
+    private double Position(out bool ended)
     {
-        if (_disposed || _bitmap == null || _animation == null) return;
         double seconds = Animation.Duration.TotalSeconds;
         double elapsed = _time.Elapsed.TotalSeconds;
-        bool ended = !Loop && elapsed >= seconds;
-        double position = seconds <= 0 ? 0 : ended ? seconds : elapsed % seconds;
+        ended = !Loop && elapsed >= seconds;
+        return seconds <= 0 ? 0 : ended ? seconds : elapsed % seconds;
+    }
+
+    /// <summary>
+    /// The frame of now, when it is another one than the one shown (at most 30 a second, fewer when the animation has fewer) and the
+    /// last one is done; a frame which isn't done in time is skipped, the animation keeps its time
+    /// </summary>
+    private void Tick()
+    {
+        if (_disposed || _bitmap == null || _animation == null || _rendering != null) return;
+        double position = Position(out bool ended);
         long frame = (long)(position * Math.Min(MaxFps, Animation.Fps > 0 ? Animation.Fps : MaxFps));
         if (frame == _lastFrame && !ended) return;
         _lastFrame = frame;
-        _animation.SeekFrameTime(TimeSpan.FromSeconds(position), null);
-        _bitmap.Lock();
+        _rendering = RenderAsync(position, ended);
+    }
+
+    private async Task RenderAsync(double position, bool ended)
+    {
+        var bitmap = _bitmap;
+        var surface = _surface;
+        int width = bitmap.PixelWidth;
+        int height = bitmap.PixelHeight;
+        var dirty = default(Int32Rect);
+        bitmap.Lock();
         try
         {
-            var canvas = _surface.Canvas;
-            canvas.Clear(SKColors.Transparent);
-            _animation.Render(canvas, SKRect.Create(_bitmap.PixelWidth, _bitmap.PixelHeight));
-            canvas.Flush();
-            _bitmap.AddDirtyRect(new Int32Rect(0, 0, _bitmap.PixelWidth, _bitmap.PixelHeight));
+            // PARALLEL: Skia draws the frame into the locked back buffer, which may be written from another thread; the UI thread only
+            // locks and unlocks, the animation and the surface are used by this frame alone until it is done
+#pragma warning disable RS0030 // R10: documented parallel branch
+            dirty = await Task.Run(() => Draw(surface, width, height, position));
+#pragma warning restore RS0030
         }
         finally
         {
-            _bitmap.Unlock();
+            if (!dirty.IsEmpty)
+            {
+                bitmap.AddDirtyRect(dirty);
+            }
+            bitmap.Unlock();
+            _rendering = null;
+            if (surface != _surface)
+            {
+                // Resized meanwhile
+                surface.Dispose();
+            }
+            if (_disposed)
+            {
+                ReleaseNative();
+            }
         }
-        if (ended)
+        if (ended && !_disposed)
         {
             _ended = true;
             UpdatePlaying();
@@ -184,11 +254,24 @@ internal sealed class LottiePlayer : IDisposable
     }
 
     /// <summary>
+    /// The frame at the position into the surface, returned as the part of the bitmap WPF has to take again
+    /// </summary>
+    private Int32Rect Draw(SKSurface surface, int width, int height, double position)
+    {
+        _animation.SeekFrameTime(TimeSpan.FromSeconds(position), null);
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Transparent);
+        _animation.Render(canvas, SKRect.Create(width, height));
+        canvas.Flush();
+        return new Int32Rect(0, 0, width, height);
+    }
+
+    /// <summary>
     /// From the start again
     /// </summary>
     public void Restart()
     {
-        _time.Restart();
+        _time.Reset();
         _lastFrame = -1;
         _ended = false;
         UpdatePlaying();
@@ -199,6 +282,15 @@ internal sealed class LottiePlayer : IDisposable
         if (_disposed) return;
         _disposed = true;
         UpdatePlaying();
+        if (_rendering == null)
+        {
+            // Else the frame being drawn releases them when it is done
+            ReleaseNative();
+        }
+    }
+
+    private void ReleaseNative()
+    {
         _surface?.Dispose();
         _surface = null;
         _animation?.Dispose();

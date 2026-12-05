@@ -39,13 +39,14 @@ namespace Greenshot.Plugin.GreenBoard.Lottie;
 /// </summary>
 internal sealed class LottieAnimation
 {
-    private readonly string _json;
+    // UTF-8, as Skottie reads it: made once, not for every player (a .NET string is twice as large, and was encoded again each time)
+    private readonly byte[] _json;
     private readonly string _directory;
 
     private LottieAnimation(string name, string json, string directory)
     {
         Name = name;
-        _json = json;
+        _json = Encoding.UTF8.GetBytes(json);
         _directory = directory;
         using var animation = Create();
         Size = new System.Windows.Size(Math.Max(1, animation.Size.Width), Math.Max(1, animation.Size.Height));
@@ -99,7 +100,7 @@ internal sealed class LottieAnimation
         ResourceProvider provider = _directory == null
             ? new DataUriResourceProvider(true)
             : new DataUriResourceProvider(new FileResourceProvider(_directory, true), true);
-        using var data = SKData.CreateCopy(Encoding.UTF8.GetBytes(_json));
+        using var data = SKData.CreateCopy(_json);
         var animation = Animation.CreateBuilder(AnimationBuilderFlags.None)
             .SetResourceProvider(new CachingResourceProvider(provider))
             .SetFontManager(SKFontManager.Default)

@@ -120,6 +120,12 @@ internal static class AnimationLibrary
     }
 
     /// <summary>
+    /// Forgets the animations which were read (GreenBoard closed): the picker reads all of them, they aren't kept for the rest of
+    /// Greenshot's run
+    /// </summary>
+    public static void Forget() => Loaded.Clear();
+
+    /// <summary>
     /// The animation of the break: none, a random one (*) or the chosen one
     /// </summary>
     public static LottieAnimation ForBreak(string setting, string ownCategory)

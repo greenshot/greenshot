@@ -632,6 +632,7 @@ public sealed class GreenBoardWindow : Window
         _quickPanel?.Close();
         _breakPlayer?.Dispose();
         _breakPlayer = null;
+        AnimationLibrary.Forget();
         CompositionTarget.Rendering -= FollowMouse;
         SystemCursor.Show();
         StopMagnifier();
@@ -4620,6 +4621,15 @@ public sealed class GreenBoardWindow : Window
         }
         var dpi = VisualTreeHelper.GetDpi(this);
         double needed = Math.Max(picture.Width, picture.Height) * Math.Max(dpi.DpiScaleX, dpi.DpiScaleY) * _zoom;
+        if (_players.ContainsKey(picture))
+        {
+            // An animation draws every frame: about the size it has (in steps of 32 pixels, not the next power of two, so sizing it
+            // doesn't make a new picture for every pixel), at most the monitor, more is never seen
+            double monitor = Math.Max(_monitorBounds.Width, _monitorBounds.Height);
+            int pixels = Math.Max(32, (int)Math.Min(monitor, Math.Ceiling(needed / 32) * 32));
+            picture.Source = render(pixels);
+            return;
+        }
         int size = 64;
         while (size < needed && size < 4096)
         {
@@ -4847,10 +4857,15 @@ public sealed class GreenBoardWindow : Window
         Canvas.SetLeft(picture, at.X);
         Canvas.SetTop(picture, at.Y);
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        picture.Source = player.Resize((int)Math.Round(Math.Max(size.Width, size.Height) * scale));
+        // Over the whole monitor it is drawn at most at full HD and enlarged by the graphics card: at 4K a quarter of the pixels to
+        // draw and hand over each frame, confetti and the like look the same
+        picture.Source = player.Resize((int)Math.Round(Math.Min(MaxQuickPixels, Math.Max(size.Width, size.Height) * scale)));
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.Linear);
         _quickLayer.Children.Add(picture);
         _quickPlaying[number] = (picture, player);
     }
+
+    private const double MaxQuickPixels = 1920;
 
     private void StopQuickAnimation(int number, Image picture, LottiePlayer player)
     {
