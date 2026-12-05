@@ -90,7 +90,8 @@ or Esc to finish (Shift+Enter starts a new line).
 
 ### Key map
 
-Settings > Plugins > GreenBoard lists every action with its keys, also the mouse: the keys held while drawing (the shapes, Alt
+Settings > Plugins > GreenBoard lists every action with its keys in the **Keys** section (closed until you open it, like
+**Animations**), also the mouse: the keys held while drawing (the shapes, Alt
 against snapping), the mouse wheel (thickness, zoom, spotlight) and a right click. At the top you pick the baseline, the keys to start from:
 
 - **Greenshot:** the keys of the table above.
@@ -127,7 +128,7 @@ situation.
 
 ### Behavior
 
-Above the keys, Settings > Plugins > GreenBoard has these options (in greenshot.ini, `[GreenBoard]`):
+Above the Animations and Keys sections, Settings > Plugins > GreenBoard has these options (in greenshot.ini, `[GreenBoard]`):
 
 - **Zoom like ZoomIt** (`ZoomFollowsUntilClick`, off): the view of the zoom follows the mouse until a click, the next press draws,
   and a right click lets the view follow again (and the wheel or ↑ ↓ zoom). Off, you draw at once and the view follows the mouse
@@ -385,5 +386,21 @@ window (`GetWindowInfo` against the extended frame bounds) on the graphics card.
 The keys are registered in a `CaptureKeyRegistry` of Greenshot.Base, like the keys of the capture window, and F1 shows them
 with the same panel (`KeyHelpView`), so the help always says what the keys do.
 
+Animations are played by Skottie of Skia (SkiaSharp 3.119.4, the version Avalonia uses). The managed SkiaSharp DLLs come with
+the plugin; the native `libSkiaSharp.dll` (x64, 11.6 MB, 4.8 MB transferred) is read out of Microsoft's
+SkiaSharp.NativeAssets.Win32 package on nuget.org with range requests when the animations are turned on, together with its
+license and third-party notices, into the `Skia` folder next to greenshot.ini (Greenshot.Base `DownloadFolder`, the same as
+RapidOCR's). Each file has a fixed size and SHA-256. Before the first animation of a Greenshot run the DLL is checked again and
+held open (no writing, renaming or deleting) until `LoadLibrary` has loaded it by its full path, so the DLL loaded is the one
+checked; a changed file is never loaded. The uninstaller removes the `Skia` folder; the `Animations` folder with your own files
+stays.
+
+A player (`LottiePlayer`) draws each frame into the back buffer of a `WriteableBitmap` on a worker thread (the UI thread only
+locks and unlocks the bitmap), at the size the animation has on the screen, at most 30 frames a second on one shared clock below
+the input, and only while it is shown; its time stands still while it is hidden. Placed animations are a layer of their own above
+the cached drawings, so a frame doesn't redraw the drawings. Animations over the whole monitor are drawn at most 1920 pixels wide
+and enlarged by the graphics card.
+
 The hotkey and the menu entry are a built-in recipe of the plugin (`recipe_greenboard`, step `GreenBoard`). The `[GreenBoard]`
-section of greenshot.ini only remembers that the beta note was shown (`BetaNoticeShown`).
+section of greenshot.ini holds the settings above, the key map, the bar's layout and place, and whether the beta note was shown
+(`BetaNoticeShown`).

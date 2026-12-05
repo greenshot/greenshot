@@ -1,0 +1,18 @@
+Greenshot GreenBoard plug-in: third-party notices
+
+The plug-in is part of Greenshot (GNU General Public License, version 3 or later). It contains or downloads these
+works of others, each under its own license:
+
+1. SkiaSharp and SkiaSharp.Skottie 3.119.4 (https://github.com/mono/SkiaSharp)
+   Copyright (c) 2015-2016 Xamarin, Inc. Copyright (c) 2017-2018 Microsoft Corporation. MIT License, see
+   SkiaSharp-LICENSE.txt. SkiaSharp.dll, SkiaSharp.Skottie.dll, SkiaSharp.SceneGraph.dll and
+   SkiaSharp.Resources.dll are installed with the plug-in. The native libSkiaSharp.dll (Skia by Google, with
+   Skottie) is downloaded only when the user turns the animations on, from Microsoft's SkiaSharp.NativeAssets.Win32
+   package on nuget.org (checked by SHA-256), together with its LICENSE.txt and THIRD-PARTY-NOTICES.txt (the notices
+   of Skia and the libraries built into it).
+
+2. The animations which come with the plug-in (check, coffee break, look here, fireworks, cheer) were made for
+   Greenshot and are under Greenshot's license.
+
+SkiaSharp, Skia, Skottie and Lottie are names of their owners. They are named here only to say where these parts come
+from; the owners do not endorse or support Greenshot.
