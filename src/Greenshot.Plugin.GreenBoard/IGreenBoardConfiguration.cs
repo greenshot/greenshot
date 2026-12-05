@@ -46,6 +46,10 @@ public interface IGreenBoardConfiguration : IIniSection
     [DefaultValue(GreenBoardBarLayout.Row)]
     GreenBoardBarLayout BarLayout { get; set; }
 
+    [Description("Where you put the bar: its top left corner on the screen in pixels, e.g. 40,300; empty for the place of its layout (row at the bottom, column on the left, block in the bottom left corner)")]
+    [DefaultValue("")]
+    string BarLocation { get; set; }
+
     [Description("True when the bar shows a name under each button (right click on the bar)")]
     [DefaultValue(true)]
     bool BarNames { get; set; }

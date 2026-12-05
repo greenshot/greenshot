@@ -146,8 +146,9 @@ Above the keys, Settings > Plugins > GreenBoard has these options (in greenshot.
 
 ## The bar
 
-The bar starts at the bottom of the monitor GreenBoard is on. Drag it by its grip or anywhere outside the buttons, also onto
-another monitor, or press Shift+M. GreenBoard remembers where the bar was for the next time.
+The bar starts on the monitor GreenBoard is on, at the place of its layout: a row at the bottom in the middle, a column at the
+left edge, a block in the bottom left corner. Drag it by its grip or anywhere outside the buttons, also onto another monitor, or
+press Shift+M. GreenBoard remembers where you put it, also after a restart (`BarLocation`, empty for the place of the layout).
 
 The bar is never in a screen share, a recording or a capture: Windows leaves it out. A beamer audience does see it, because they
 look at the real monitor, so put it on your own screen for that.

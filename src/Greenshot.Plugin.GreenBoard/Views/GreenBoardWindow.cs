@@ -345,7 +345,8 @@ public sealed class GreenBoardWindow : Window
     private NativeRect _barRect = NativeRect.Empty;
     private SeeThroughWindow _barSeeThrough;
     // Where the bar was (top left in pixels), also for the next time GreenBoard opens
-    private static NativePoint? _barLocation;
+    // Where the bar is, from the setting BarLocation when it was moved there
+    private static NativePoint? _barLocation = ParseBarLocation(IniConfigRegistry.GetSection<IGreenBoardConfiguration>()?.BarLocation);
 
     // The laser pointer: a red dot instead of the mouse cursor, while drawing and in the pointer mode
     private readonly Ellipse _laser;
@@ -820,9 +821,10 @@ public sealed class GreenBoardWindow : Window
     }
 
     /// <summary>
-    /// The bar at the bottom in the middle of the monitor
+    /// The bar at the place of its layout on the monitor: a row at the bottom in the middle, a column at the left edge in the
+    /// middle, a block in the bottom left corner. Remembered when you moved it there (Shift+M), like a drag.
     /// </summary>
-    private void PlaceBarOn(NativeRect monitor)
+    private void PlaceBarOn(NativeRect monitor, bool remember = false)
     {
         void Place()
         {
@@ -831,12 +833,59 @@ public sealed class GreenBoardWindow : Window
             {
                 return;
             }
-            int margin = 12;
-            MoveBarTo(new NativePoint(monitor.X + Math.Max(0, (monitor.Width - bar.Width) / 2), monitor.Y + Math.Max(0, monitor.Height - bar.Height - margin)));
+            MoveBarTo(BarPlace(_barLayout, monitor, bar.Width, bar.Height));
+            if (remember)
+            {
+                RememberBarLocation();
+            }
         }
         Place();
         // On a monitor with another DPI the bar gets another size, place it again with that
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(Place));
+    }
+
+    /// <summary>
+    /// The top left corner of a bar of the size in its layout's place on the monitor, a margin from the edges
+    /// </summary>
+    internal static NativePoint BarPlace(GreenBoardBarLayout layout, NativeRect monitor, int width, int height)
+    {
+        const int margin = 12;
+        int left = monitor.X + margin;
+        int bottom = monitor.Y + Math.Max(0, monitor.Height - height - margin);
+        return layout switch
+        {
+            GreenBoardBarLayout.Column => new NativePoint(left, monitor.Y + Math.Max(0, (monitor.Height - height) / 2)),
+            GreenBoardBarLayout.Block => new NativePoint(left, bottom),
+            _ => new NativePoint(monitor.X + Math.Max(0, (monitor.Width - width) / 2), bottom)
+        };
+    }
+
+    /// <summary>
+    /// The place you moved the bar to stays, also for the next time (setting BarLocation)
+    /// </summary>
+    private void RememberBarLocation()
+    {
+        var bar = BarBounds();
+        if (bar.IsEmpty)
+        {
+            return;
+        }
+        _barLocation = new NativePoint(bar.X, bar.Y);
+        var configuration = IniConfigRegistry.GetSection<IGreenBoardConfiguration>();
+        if (configuration != null)
+        {
+            configuration.BarLocation = FormattableString.Invariant($"{bar.X},{bar.Y}");
+        }
+    }
+
+    internal static NativePoint? ParseBarLocation(string value)
+    {
+        var parts = (value ?? string.Empty).Split(',');
+        return parts.Length == 2
+               && int.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int x)
+               && int.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int y)
+            ? new NativePoint(x, y)
+            : null;
     }
 
     /// <summary>
@@ -871,7 +920,7 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         int index = Array.FindIndex(displays, display => IsBarOnMonitor(display.Bounds));
-        PlaceBarOn(displays[(index + 1) % displays.Length].Bounds);
+        PlaceBarOn(displays[(index + 1) % displays.Length].Bounds, remember: true);
     }
 
     /// <summary>
@@ -1900,6 +1949,20 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         _ink.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = false };
+    }
+
+    /// <summary>
+    /// After a drawing left the ink: a drawing added to the ink is drawn into its cache at once, one removed stayed on the screen
+    /// until the next drawing (Delete, undo). A new cache draws the ink again.
+    /// </summary>
+    private void RedrawInkCache()
+    {
+        if (_ink.CacheMode == null)
+        {
+            return;
+        }
+        _ink.CacheMode = null;
+        UpdateInkCache();
     }
 
     private void UpdateDrawing(Point point)
@@ -3898,7 +3961,12 @@ public sealed class GreenBoardWindow : Window
     private void RemoveFromBoard(UIElement element)
     {
         _drawn.Remove(element);
-        LayerOf(element).Children.Remove(element);
+        var layer = LayerOf(element);
+        layer.Children.Remove(element);
+        if (layer == _ink)
+        {
+            RedrawInkCache();
+        }
         StopFollowing(element);
         if (element == _selected)
         {
@@ -5061,6 +5129,7 @@ public sealed class GreenBoardWindow : Window
         _drawn.Clear();
         _ink.Children.Clear();
         _animationLayer.Children.Clear();
+        RedrawInkCache();
         foreach (var element in _followers.Keys.ToList())
         {
             StopFollowing(element);
@@ -5310,11 +5379,7 @@ public sealed class GreenBoardWindow : Window
         {
             e.Handled = true;
             _barWindow?.DragMove();
-            var bar = BarBounds();
-            if (!bar.IsEmpty)
-            {
-                _barLocation = new NativePoint(bar.X, bar.Y);
-            }
+            RememberBarLocation();
             UpdateBarVisibility();
         };
         toolbar.ContextMenu = CreateLayoutMenu();
@@ -5364,8 +5429,21 @@ public sealed class GreenBoardWindow : Window
             configuration.BarLayout = layout;
         }
         _toolbar.Child = LayOutBar();
-        // The bar window sizes to its content, it stays where it is, on its monitor
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(KeepBarOnItsMonitor));
+        // The bar window sizes to its content: on the place of the new layout, or where you put it (kept on its monitor)
+        bool moved = !string.IsNullOrEmpty(configuration?.BarLocation);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (moved)
+            {
+                KeepBarOnItsMonitor();
+                RememberBarLocation();
+                return;
+            }
+            var bar = BarBounds();
+            var center = new NativePoint(bar.X + bar.Width / 2, bar.Y + bar.Height / 2);
+            var monitor = DisplayInfo.AllDisplayInfos.Select(display => display.Bounds).FirstOrDefault(bounds => Contains(bounds, center));
+            PlaceBarOn(monitor.IsEmpty ? _monitorBounds : monitor);
+        }));
     }
 
     /// <summary>
