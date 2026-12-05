@@ -1182,5 +1182,236 @@ namespace Greenshot.Plugin.GreenBoard
         /// Settings: the live zoom shows the monitor with the mouse
         /// </summary>
         string SettingZoomMonitorWithMouse { get; }
+
+        /// <summary>
+        /// Settings: the heading of the animation options
+        /// </summary>
+        string LabelAnimations { get; }
+
+        /// <summary>
+        /// Settings: play Lottie animations, turning it on downloads the player
+        /// </summary>
+        string SettingAnimations { get; }
+
+        /// <summary>
+        /// Settings and the animation picker: opens the Animations folder
+        /// </summary>
+        string OpenAnimationsFolder { get; }
+
+        /// <summary>
+        /// Settings: the line before the links to sites with free animations
+        /// </summary>
+        string AnimationsFindMore { get; }
+
+        /// <summary>
+        /// Settings: the animation shown in the break
+        /// </summary>
+        string SettingBreakAnimation { get; }
+
+        /// <summary>
+        /// Settings: no animation in the break
+        /// </summary>
+        string BreakAnimationNone { get; }
+
+        /// <summary>
+        /// Settings: a random animation in each break
+        /// </summary>
+        string BreakAnimationRandom { get; }
+
+        /// <summary>
+        /// Title of the download window of the animation player
+        /// </summary>
+        string AnimationsDownloadTitle { get; }
+
+        /// <summary>
+        /// The question before the download: {0} MB, {1} a line break, {2} where it comes from, {3} the folder
+        /// </summary>
+        string AnimationsDownloadQuestion { get; }
+
+        /// <summary>
+        /// The button which downloads
+        /// </summary>
+        string AnimationsDownloadButton { get; }
+
+        /// <summary>
+        /// The button which downloads nothing
+        /// </summary>
+        string AnimationsDownloadLater { get; }
+
+        /// <summary>
+        /// Shown while downloading
+        /// </summary>
+        string AnimationsDownloadRunning { get; }
+
+        /// <summary>
+        /// The button which closes the window while the download goes on
+        /// </summary>
+        string AnimationsDownloadInform { get; }
+
+        /// <summary>
+        /// MB received of MB
+        /// </summary>
+        string AnimationsDownloadProgress { get; }
+
+        /// <summary>
+        /// The download ended, the player is there
+        /// </summary>
+        string AnimationsDownloadReady { get; }
+
+        /// <summary>
+        /// The download was cancelled
+        /// </summary>
+        string AnimationsDownloadCancelled { get; }
+
+        /// <summary>
+        /// The download failed, {0} the reason
+        /// </summary>
+        string AnimationsDownloadFailed { get; }
+
+        /// <summary>
+        /// The button which closes the window after the download
+        /// </summary>
+        string AnimationsDownloadClose { get; }
+
+        /// <summary>
+        /// The tooltip or hint, {0} the keys of now (key map)
+        /// </summary>
+        string AnimationKeys { get; }
+
+        /// <summary>
+        /// Name under a button when the bar shows names: Animation
+        /// </summary>
+        string LabelAnimation { get; }
+
+        /// <summary>
+        /// Key help (F1): what the key does
+        /// </summary>
+        string KeyAnimation { get; }
+
+        /// <summary>
+        /// No animations to pick: {0} the folder
+        /// </summary>
+        string AnimationsNone { get; }
+
+        /// <summary>
+        /// The category of Greenshot's own animations in the picker
+        /// </summary>
+        string AnimationsOwnCategory { get; }
+
+        /// <summary>
+        /// An animation which can't be played, {0} its name
+        /// </summary>
+        string AnimationFailed { get; }
+
+        /// <summary>
+        /// The animations are off or the player isn't there
+        /// </summary>
+        string AnimationsOff { get; }
+    
+
+        /// <summary>
+        /// Key help (F1) and key map: Q and then the number of a quick animation
+        /// </summary>
+        string KeyQuickAnimation { get; }
+
+        /// <summary>
+        /// Key help (F1) and key map: the panel of the quick animations
+        /// </summary>
+        string KeyQuickAnimationPanel { get; }
+
+        /// <summary>
+        /// Hint after the key of the quick animations: {0} the numbers and names
+        /// </summary>
+        string QuickAnimationChoose { get; }
+
+        /// <summary>
+        /// The title of the panel of the quick animations and the name of its button
+        /// </summary>
+        string LabelQuickAnimations { get; }
+
+        /// <summary>
+        /// Tooltip of the bar button of the panel, {0} its keys
+        /// </summary>
+        string QuickAnimationPanelKeys { get; }
+
+        /// <summary>
+        /// A place on the monitor: the whole monitor
+        /// </summary>
+        string PlaceWhole { get; }
+
+        /// <summary>
+        /// Settings: the heading of the quick animations
+        /// </summary>
+        string SettingQuickAnimations { get; }
+
+        /// <summary>
+        /// Settings: the column of the keys
+        /// </summary>
+        string QuickAnimationKey { get; }
+
+        /// <summary>
+        /// Settings: the column of the animations
+        /// </summary>
+        string QuickAnimationAnimation { get; }
+
+        /// <summary>
+        /// Settings: the column of the places
+        /// </summary>
+        string QuickAnimationPlace { get; }
+
+        /// <summary>
+        /// Settings: the column of the sizes
+        /// </summary>
+        string QuickAnimationSize { get; }
+
+        /// <summary>
+        /// Settings: the column of loop or once
+        /// </summary>
+        string QuickAnimationLoop { get; }
+
+        /// <summary>
+        /// Hint: the quick animation {0} has no animation
+        /// </summary>
+        string QuickAnimationNone { get; }
+
+        /// <summary>
+        /// A place on the monitor
+        /// </summary>
+        string PlaceMiddle { get; }
+
+        /// <summary>
+        /// A place on the monitor
+        /// </summary>
+        string PlaceTop { get; }
+
+        /// <summary>
+        /// A place on the monitor
+        /// </summary>
+        string PlaceBottom { get; }
+
+        /// <summary>
+        /// A place on the monitor
+        /// </summary>
+        string PlaceTopLeft { get; }
+
+        /// <summary>
+        /// A place on the monitor
+        /// </summary>
+        string PlaceTopRight { get; }
+
+        /// <summary>
+        /// A place on the monitor
+        /// </summary>
+        string PlaceBottomLeft { get; }
+
+        /// <summary>
+        /// A place on the monitor
+        /// </summary>
+        string PlaceBottomRight { get; }
+
+        /// <summary>
+        /// A place on the monitor: where the mouse is
+        /// </summary>
+        string PlaceMouse { get; }
     }
 }

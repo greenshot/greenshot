@@ -43,6 +43,10 @@ internal static class GreenBoardKeys
     internal const string Redact = "redact";
     internal const string Emoji = "emoji";
     internal const string Stamp = "stamp";
+    internal const string Animation = "animation";
+    // Q, then the number of a quick animation (1 to 9); Shift+Q the panel to pick them with the mouse
+    internal const string QuickAnimation = "quick.animation";
+    internal const string QuickAnimationPanel = "quick.animation.panel";
     internal const string Select = "select";
     internal const string Thicker = "thicker";
     internal const string Thinner = "thinner";
@@ -162,6 +166,9 @@ internal static class GreenBoardKeys
             new KeyMapAction(Redact, () => texts.KeyRedact),
             new KeyMapAction(Emoji, () => texts.KeyEmoji),
             new KeyMapAction(Stamp, () => texts.KeyStamp),
+            new KeyMapAction(Animation, () => texts.KeyAnimation),
+            new KeyMapAction(QuickAnimation, () => texts.KeyQuickAnimation),
+            new KeyMapAction(QuickAnimationPanel, () => texts.KeyQuickAnimationPanel),
             new KeyMapAction(Select, () => texts.KeySelect),
             // While typing: the size of the text. The same keys can zoom while zoomed, or change the time of the break.
             new KeyMapAction(Thicker, () => texts.KeyThicker, scope: "draw"),
@@ -278,6 +285,11 @@ internal static class GreenBoardKeys
             [Emoji] = Keys(K(Key.OemPeriod)),
             // As in the editor (its Stamps panel)
             [Stamp] = Keys(K(Key.K, ModifierKeys.Control | ModifierKeys.Shift)),
+            // I: insert an animation (only when the animations are on)
+            [Animation] = Keys(K(Key.I)),
+            // Q and a number: a quick animation (e.g. fireworks, cheer), which plays at its place at once; Shift+Q their panel
+            [QuickAnimation] = Keys(K(Key.Q)),
+            [QuickAnimationPanel] = Keys(K(Key.Q, ModifierKeys.Shift)),
             [Select] = Keys(K(Key.S)),
             // The + and - of the number pad work the same (GreenBoardWindow.OnKey)
             [Thicker] = Keys(K(Key.OemPlus)),

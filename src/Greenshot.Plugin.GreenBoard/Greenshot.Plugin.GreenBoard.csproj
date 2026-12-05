@@ -8,6 +8,8 @@
     <None Include="Languages\greenshot*.ini">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- Greenshot's own animations (a few KB), listed before those of the user's Animations folder -->
+    <EmbeddedResource Include="Animations\*.json" LogicalName="Greenshot.Plugin.GreenBoard.Animations.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -15,6 +17,18 @@
     <PackageReference Include="Dapplo.Ini.Generator" Version="2.0.16" />
     <!-- The live zoom and hiding the mouse cursor -->
     <PackageReference Include="Dapplo.Windows.Magnification" Version="3.33.2" />
+    <!-- Lottie animations (Skottie of Skia). Only the managed part: libSkiaSharp.dll (11 MB) is downloaded when the user turns the
+         animations on (Lottie/LottieRuntime.cs). The version is the one of Avalonia.Skia, so the move to Avalonia brings the same Skia. -->
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="SkiaSharp.Skottie" Version="3.119.4" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="3.119.4" ExcludeAssets="all" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="3.119.4" ExcludeAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- .lottie files are zips -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
 
   <ItemGroup>

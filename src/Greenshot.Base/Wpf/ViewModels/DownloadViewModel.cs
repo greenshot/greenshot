@@ -26,15 +26,15 @@ using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Greenshot.Base.Http;
 using Greenshot.Base.Interfaces;
-using Greenshot.Plugin.RapidOcr.Files;
 
-namespace Greenshot.Plugin.RapidOcr.ViewModels;
+namespace Greenshot.Base.Wpf.ViewModels;
 
 /// <summary>
 /// Where the download window is: the question, the download, or how it ended
 /// </summary>
-internal enum DownloadStage
+public enum DownloadStage
 {
     Asking,
     Downloading,
@@ -44,13 +44,13 @@ internal enum DownloadStage
 }
 
 /// <summary>
-/// The download of RapidOCR in one window: the question, the progress, the result. Closing the window while the files
-/// are downloaded doesn't stop the download, Greenshot then informs with a notification when it ends.
+/// A download of optional files (<see cref="DownloadFolder"/>) in one window: the question, the progress, the result. Closing the
+/// window while the files are downloaded doesn't stop the download, Greenshot then informs with a notification when it ends.
 /// </summary>
-internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
+public sealed class DownloadViewModel : INotifyPropertyChanged
 {
-    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(RapidOcrDownloadViewModel));
-    private readonly IRapidOcrLanguage _language;
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(DownloadViewModel));
+    private readonly DownloadTexts _texts;
     private readonly Func<IProgress<DownloadProgress>, CancellationToken, Task> _download;
     private readonly Action<NotificationKind, string> _notify;
     private readonly CancellationTokenSource _cancel;
@@ -62,27 +62,23 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
     private string _resultText;
     private bool _windowClosed;
 
-    /// <param name="language">the texts</param>
-    /// <param name="question">what is asked before anything is downloaded</param>
-    /// <param name="declineText">the button which downloads nothing (Not now, or Use Windows OCR)</param>
+    /// <param name="texts">the texts of the window, in the words of the feature which downloads</param>
     /// <param name="download">downloads the files, reporting the progress</param>
     /// <param name="notify">shows a notification, used when the window was closed before the download ended</param>
     /// <param name="cancellationToken">cancels the download from outside</param>
-    /// <summary>
-    /// What the download transfers, shown until the first progress report
-    /// </summary>
-    public double DownloadMegabytes { get; set; }
-
-    public RapidOcrDownloadViewModel(IRapidOcrLanguage language, string question, string declineText, Func<IProgress<DownloadProgress>, CancellationToken, Task> download,
+    public DownloadViewModel(DownloadTexts texts, Func<IProgress<DownloadProgress>, CancellationToken, Task> download,
         Action<NotificationKind, string> notify, CancellationToken cancellationToken)
     {
-        _language = language;
-        Question = question;
-        DeclineText = declineText;
+        _texts = texts ?? throw new ArgumentNullException(nameof(texts));
         _download = download;
         _notify = notify;
         _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
     }
+
+    /// <summary>
+    /// What the download transfers, shown until the first progress report
+    /// </summary>
+    public double DownloadMegabytes { get; set; }
 
     public event PropertyChangedEventHandler PropertyChanged;
 
@@ -96,9 +92,12 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
     /// </summary>
     public Task<bool> Completion => _completion.Task;
 
-    public string Question { get; }
+    /// <summary>The texts of the window</summary>
+    public DownloadTexts Texts => _texts;
 
-    public string DeclineText { get; }
+    public string Question => _texts.Question;
+
+    public string DeclineText => _texts.Decline;
 
     public DownloadStage Stage
     {
@@ -173,7 +172,7 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
     public void Decline()
     {
         if (!IsAsking) return;
-        Log.Info("The RapidOCR download was declined");
+        Log.InfoFormat("The download ({0}) was declined", _texts.Title);
         Stage = DownloadStage.Cancelled;
         _completion.TrySetResult(false);
         CloseRequested?.Invoke(this, EventArgs.Empty);
@@ -186,7 +185,7 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
     {
         if (!IsAsking) return;
         Stage = DownloadStage.Downloading;
-        ProgressText = string.Format(_language.DownloadProgress, 0.0, DownloadMegabytes);
+        ProgressText = string.Format(_texts.Progress, 0.0, DownloadMegabytes);
 #pragma warning disable RS0030 // R9: UI code, DownloadAsync starts with the click in the window, so the reports go to the UI thread
         var progress = new Progress<DownloadProgress>(OnProgress);
 #pragma warning restore RS0030
@@ -197,20 +196,20 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
             ready = true;
             Percentage = 100;
             Stage = DownloadStage.Ready;
-            ResultText = _language.DownloadReady;
-            Log.Info("RapidOCR was downloaded");
+            ResultText = _texts.Ready;
+            Log.InfoFormat("Downloaded: {0}", _texts.Title);
         }
         catch (OperationCanceledException) when (_cancel.IsCancellationRequested)
         {
-            Log.Info("The RapidOCR download was cancelled");
+            Log.InfoFormat("The download ({0}) was cancelled", _texts.Title);
             Stage = DownloadStage.Cancelled;
-            ResultText = _language.DownloadCancelled;
+            ResultText = _texts.Cancelled;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or TimeoutException or InvalidDataException)
         {
-            Log.Warn("RapidOCR couldn't be downloaded", ex);
+            Log.Warn($"The download ({_texts.Title}) failed", ex);
             Stage = DownloadStage.Failed;
-            ResultText = string.Format(_language.DownloadFailed, ex.Message);
+            ResultText = string.Format(_texts.Failed, ex.Message);
         }
 
         // Nobody sees the window anymore: a notification says how it ended (a cancel was the user's own choice)
@@ -254,9 +253,48 @@ internal sealed class RapidOcrDownloadViewModel : INotifyPropertyChanged
         // A report which arrives after the end changes nothing
         if (!IsDownloading || progress == null) return;
         Percentage = progress.Percentage;
-        ProgressText = string.Format(_language.DownloadProgress, progress.Received / 1024.0 / 1024.0, progress.Total / 1024.0 / 1024.0);
+        ProgressText = string.Format(_texts.Progress, progress.Received / 1024.0 / 1024.0, progress.Total / 1024.0 / 1024.0);
         if (progress.File != null) CurrentFile = progress.File;
     }
 
     private void OnPropertyChanged([CallerMemberName] string name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>
+/// The texts of a download window (<see cref="DownloadViewModel"/>), in the words of the feature which downloads
+/// </summary>
+public sealed class DownloadTexts
+{
+    /// <summary>The title, e.g. Download RapidOCR</summary>
+    public string Title { get; set; }
+
+    /// <summary>What is asked before anything is downloaded: what, how large, from where, into which folder</summary>
+    public string Question { get; set; }
+
+    /// <summary>The button which downloads</summary>
+    public string Download { get; set; }
+
+    /// <summary>The button which downloads nothing (Not now, or e.g. Use Windows OCR)</summary>
+    public string Decline { get; set; }
+
+    /// <summary>Shown while downloading</summary>
+    public string Running { get; set; }
+
+    /// <summary>The button which closes the window while the download goes on</summary>
+    public string Inform { get; set; }
+
+    /// <summary>MB received of MB: {0} and {1}</summary>
+    public string Progress { get; set; }
+
+    /// <summary>The end: the files are there</summary>
+    public string Ready { get; set; }
+
+    /// <summary>The end: cancelled</summary>
+    public string Cancelled { get; set; }
+
+    /// <summary>The end: failed, {0} is the reason</summary>
+    public string Failed { get; set; }
+
+    /// <summary>The button which closes the window after the end</summary>
+    public string Close { get; set; }
 }

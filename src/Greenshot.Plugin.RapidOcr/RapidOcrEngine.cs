@@ -39,8 +39,8 @@ using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
 using Greenshot.Plugin.RapidOcr.Files;
 using Greenshot.Plugin.RapidOcr.Recognition;
-using Greenshot.Plugin.RapidOcr.ViewModels;
-using Greenshot.Plugin.RapidOcr.Views;
+using Greenshot.Base.Wpf.ViewModels;
+using Greenshot.Base.Wpf.Views;
 
 namespace Greenshot.Plugin.RapidOcr;
 
@@ -99,12 +99,25 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         // Chosen but not usable: the files were deleted or changed, the other answer is Windows OCR
         double megabytes = _files.DownloadMegabytes;
         string question = string.Format(isChosen ? Language.RepairQuestion : Language.DownloadQuestion, megabytes, Environment.NewLine, RapidOcrFiles.ModelHost, _files.Directory);
-        var viewModel = new RapidOcrDownloadViewModel(Language, question, isChosen ? Language.UseWindowsOcr : Language.DownloadLater,
-            (progress, token) => _files.DownloadAsync(HttpService.Current, progress, token), Notify, cancellationToken)
+        var texts = new DownloadTexts
+        {
+            Title = Language.DownloadTitle,
+            Question = question,
+            Download = Language.DownloadButton,
+            Decline = isChosen ? Language.UseWindowsOcr : Language.DownloadLater,
+            Running = Language.DownloadRunning,
+            Inform = Language.DownloadInform,
+            Progress = Language.DownloadProgress,
+            Ready = Language.DownloadReady,
+            Cancelled = Language.DownloadCancelled,
+            Failed = Language.DownloadFailed,
+            Close = Language.DownloadClose
+        };
+        var viewModel = new DownloadViewModel(texts, (progress, token) => _files.DownloadAsync(HttpService.Current, progress, token), Notify, cancellationToken)
         {
             DownloadMegabytes = megabytes
         };
-        var window = new RapidOcrDownloadWindow(viewModel);
+        var window = new DownloadWindow(viewModel);
         if (owner != IntPtr.Zero)
         {
             new WindowInteropHelper(window).Owner = owner;
@@ -121,7 +134,7 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         return _preparing;
     }
 
-    private async Task<bool> FinishAsync(RapidOcrDownloadViewModel viewModel)
+    private async Task<bool> FinishAsync(DownloadViewModel viewModel)
     {
         bool ready = await viewModel.Completion.ConfigureAwait(false);
         if (ready)
@@ -254,12 +267,16 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
         {
             // Loaded with its full path; ONNX Runtime's own lookup of "onnxruntime" then finds this module
+            // Checked again and held while it is loaded: the folder is the user's, the DLL loaded is the one with the pinned hash
             string native = _files.PathOf(RapidOcrFiles.OnnxRuntimeFile);
-            if (Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+            using (var checkedFile = _files.OpenChecked(_files.Needed.First(file => file.Name == RapidOcrFiles.OnnxRuntimeFile)))
             {
-                _invalid = true;
-                Log.WarnFormat("Couldn't load {0}", native);
-                return false;
+                if (checkedFile == null || Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+                {
+                    _invalid = true;
+                    Log.WarnFormat("Couldn't load {0}", native);
+                    return false;
+                }
             }
         }
 

@@ -56,6 +56,7 @@ using Greenshot.Base.Wpf;
 using Greenshot.Editor.Configuration;
 using Greenshot.Editor.Controls.Emoji;
 using Greenshot.Editor.Drawing.Emoji;
+using Greenshot.Plugin.GreenBoard.Lottie;
 using Greenshot.Plugin.GreenBoard.Recipes;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
@@ -78,6 +79,7 @@ public sealed class GreenBoardWindow : Window
         Text,
         Emoji,
         Stamp,
+        Animation,
         Blur,
         Redact,
         Step,
@@ -108,6 +110,29 @@ public sealed class GreenBoardWindow : Window
     private readonly IGreenBoardLanguage _texts = Texts.Get<IGreenBoardLanguage>();
     private readonly Grid _surface = new Grid { Background = Brushes.Transparent };
     private readonly Canvas _ink = new Canvas { IsHitTestVisible = false };
+    // The placed animations, above the other drawings: outside the cache of the ink (see UpdateInkCache), which would be made again
+    // for every frame
+    private readonly Canvas _animationLayer = new Canvas { IsHitTestVisible = false };
+    private readonly Dictionary<Image, LottiePlayer> _players = new Dictionary<Image, LottiePlayer>();
+    private string _animationKey;
+    private Button _animationButton;
+    private Popup _animationPopup;
+    private readonly Image _breakAnimation = new Image
+    {
+        Stretch = Stretch.Uniform,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Bottom,
+        Margin = new Thickness(0, 0, 0, 60),
+        Visibility = Visibility.Collapsed
+    };
+    private LottiePlayer _breakPlayer;
+    // The quick animations which play now, by their number; at fixed places on the monitor, not drawings
+    private readonly Canvas _quickLayer = new Canvas { IsHitTestVisible = false };
+    private readonly Dictionary<int, (Image Picture, LottiePlayer Player)> _quickPlaying = new Dictionary<int, (Image, LottiePlayer)>();
+    // Q was pressed: the next key picks the quick animation by its number
+    private bool _quickPending;
+    private Window _quickPanel;
+    private Button _quickButton;
     // The shape which is being drawn, above the finished ones: those stay a cached picture while it changes, see UpdateInkCache
     private readonly Canvas _drawingLayer = new Canvas { IsHitTestVisible = false };
     private readonly Canvas _pointerLayer = new Canvas { IsHitTestVisible = false };
@@ -467,6 +492,7 @@ public sealed class GreenBoardWindow : Window
         };
         _stage.Children.Add(_frozen);
         _stage.Children.Add(_ink);
+        _stage.Children.Add(_animationLayer);
         _stage.Children.Add(_drawingLayer);
         _snapFrame.Stroke = new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43));
         _snapLayer.Children.Add(_snapFrame);
@@ -477,8 +503,10 @@ public sealed class GreenBoardWindow : Window
         _surface.Children.Add(_spotElement);
         _surface.Children.Add(_pointerLayer);
         _clock.LayoutTransform = _clockScale;
-        _breakCover.Child = _breakTitle;
+        _breakCover.Child = new Grid { Children = { _breakTitle, _breakAnimation } };
         _surface.Children.Add(_breakCover);
+        // Above the break cover: fireworks at the end of a break
+        _surface.Children.Add(_quickLayer);
         _surface.Children.Add(_clock);
         CreatePresenterWindow();
         ShowNoticeTheFirstTime();
@@ -496,6 +524,9 @@ public sealed class GreenBoardWindow : Window
             HideSnap();
         };
         PreviewKeyDown += OnKey;
+        // A .json or .lottie file dropped onto the board is placed where it was dropped
+        AllowDrop = true;
+        Drop += OnDropAnimation;
         PreviewKeyUp += OnKeyUp;
         Loaded += (_, _) => ShowBar();
         // The release goes elsewhere now, no reason to wait for it
@@ -591,6 +622,20 @@ public sealed class GreenBoardWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
+        foreach (var player in _players.Values)
+        {
+            player.Dispose();
+        }
+        _players.Clear();
+        foreach (var quick in _quickPlaying.Values)
+        {
+            quick.Player.Dispose();
+        }
+        _quickPlaying.Clear();
+        _quickPanel?.Close();
+        _breakPlayer?.Dispose();
+        _breakPlayer = null;
+        AnimationLibrary.Forget();
         CompositionTarget.Rendering -= FollowMouse;
         SystemCursor.Show();
         StopMagnifier();
@@ -1149,6 +1194,33 @@ public sealed class GreenBoardWindow : Window
         _clock.Margin = onBreak ? new Thickness(0) : new Thickness(0, 24, 24, 0);
         _clockOffset.X = 0;
         _clockOffset.Y = 0;
+        UpdateBreakAnimation(onBreak);
+    }
+
+    /// <summary>
+    /// The animation of the break (setting BreakAnimation) below the clock, at a third of the monitor's height
+    /// </summary>
+    private void UpdateBreakAnimation(bool onBreak)
+    {
+        _breakPlayer?.Dispose();
+        _breakPlayer = null;
+        _breakAnimation.Visibility = Visibility.Collapsed;
+        if (!onBreak || _keyConfiguration?.Animations != true || !LottieRuntime.IsDownloaded)
+        {
+            return;
+        }
+        var animation = AnimationLibrary.ForBreak(_keyConfiguration.BreakAnimation, _texts.AnimationsOwnCategory);
+        if (animation == null)
+        {
+            return;
+        }
+        double height = Math.Max(120, _surface.ActualHeight / 3);
+        _breakAnimation.Height = height;
+        _breakAnimation.Width = height * animation.Size.Width / animation.Size.Height;
+        _breakPlayer = new LottiePlayer(animation, _breakAnimation);
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        _breakAnimation.Source = _breakPlayer.Resize((int)Math.Round(Math.Max(_breakAnimation.Width, height) * scale));
+        _breakAnimation.Visibility = Visibility.Visible;
     }
 
     /// <summary>
@@ -1500,6 +1572,10 @@ public sealed class GreenBoardWindow : Window
                 return;
             case Tool.Stamp:
                 PlaceStamp(_start);
+                e.Handled = true;
+                return;
+            case Tool.Animation:
+                PlaceAnimation(_animationKey, _start);
                 e.Handled = true;
                 return;
         }
@@ -2025,7 +2101,7 @@ public sealed class GreenBoardWindow : Window
             return;
         }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        var openPopup = new[] { _emojiPopup, _stampPopup, _clockPopup }.FirstOrDefault(popup => popup?.IsOpen == true);
+        var openPopup = new[] { _emojiPopup, _stampPopup, _animationPopup, _clockPopup }.FirstOrDefault(popup => popup?.IsOpen == true);
         if (openPopup != null)
         {
             // The keys belong to the picker, Esc closes it
@@ -2053,6 +2129,26 @@ public sealed class GreenBoardWindow : Window
                     ChangeSize(step);
                     e.Handled = true;
                 }
+            }
+            return;
+        }
+
+        if (_quickPending && !IsModifier(key))
+        {
+            // After the key of the quick animations: a number plays one, every other key only ends the choice
+            _quickPending = false;
+            e.Handled = true;
+            int number = key is >= Key.D1 and <= Key.D9 ? key - Key.D0 : key is >= Key.NumPad1 and <= Key.NumPad9 ? key - Key.NumPad0 : 0;
+            if (number > 0 && number <= QuickAnimation.Count)
+            {
+                _hint.Visibility = Visibility.Collapsed;
+                PlacePresenterWindow();
+                ToggleQuickAnimation(number);
+            }
+            else
+            {
+                _hint.Visibility = Visibility.Collapsed;
+                PlacePresenterWindow();
             }
             return;
         }
@@ -2161,6 +2257,9 @@ public sealed class GreenBoardWindow : Window
         {
             On(GreenBoardKeys.Stamp, OpenStampPicker);
         }
+        On(GreenBoardKeys.Animation, OpenAnimationPicker);
+        On(GreenBoardKeys.QuickAnimation, StartQuickChoice);
+        On(GreenBoardKeys.QuickAnimationPanel, ToggleQuickPanel);
         On(GreenBoardKeys.Select, () => SelectTool(Tool.Select));
         On(GreenBoardKeys.Thicker, () => ChangeSize(1));
         On(GreenBoardKeys.Thinner, () => ChangeSize(-1));
@@ -2412,6 +2511,7 @@ public sealed class GreenBoardWindow : Window
             Select(null);
         }
         _ink.Visibility = _drawingsHidden ? Visibility.Hidden : Visibility.Visible;
+        _animationLayer.Visibility = _ink.Visibility;
         ShowHint(_drawingsHidden ? string.Format(_texts.DrawingsHiddenHint, KeysText(GreenBoardKeys.HideDrawings)) : _texts.DrawingsShownHint);
     }
 
@@ -3129,6 +3229,10 @@ public sealed class GreenBoardWindow : Window
         try
         {
             Hide(without);
+            if (without == _ink)
+            {
+                Hide(_animationLayer);
+            }
             // Never in the picture: the selection, the dot of the hidden cursor, the laser pointer
             Hide(_selectionBox);
             Hide(_tip);
@@ -3150,7 +3254,7 @@ public sealed class GreenBoardWindow : Window
                     }
                 }
                 Hide(_frozen);
-                foreach (UIElement child in _ink.Children)
+                foreach (UIElement child in _ink.Children.Cast<UIElement>().Concat(_animationLayer.Children.Cast<UIElement>()))
                 {
                     if (child != only)
                     {
@@ -3829,13 +3933,14 @@ public sealed class GreenBoardWindow : Window
     /// </summary>
     private void AddDrawn(UIElement element, int inkIndex = -1)
     {
+        var layer = LayerOf(element);
         if (inkIndex < 0)
         {
-            _ink.Children.Add(element);
+            layer.Children.Add(element);
         }
         else
         {
-            _ink.Children.Insert(inkIndex, element);
+            layer.Children.Insert(inkIndex, element);
         }
         _drawn.Add(element);
         PushUndo(() => RemoveFromBoard(element));
@@ -3847,7 +3952,8 @@ public sealed class GreenBoardWindow : Window
     private void RemoveDrawn(UIElement element)
     {
         int drawnIndex = _drawn.IndexOf(element);
-        int inkIndex = _ink.Children.IndexOf(element);
+        var layer = LayerOf(element);
+        int inkIndex = layer.Children.IndexOf(element);
         if (drawnIndex < 0)
         {
             return;
@@ -3856,15 +3962,24 @@ public sealed class GreenBoardWindow : Window
         PushUndo(() =>
         {
             _drawn.Insert(Math.Min(drawnIndex, _drawn.Count), element);
-            _ink.Children.Insert(Math.Max(0, Math.Min(inkIndex, _ink.Children.Count)), element);
+            layer.Children.Insert(Math.Max(0, Math.Min(inkIndex, layer.Children.Count)), element);
         });
     }
+
+    /// <summary>
+    /// Where a drawing is: the animations have their own layer, the others are in the ink
+    /// </summary>
+    private Canvas LayerOf(UIElement element) => element is Image picture && _players.ContainsKey(picture) ? _animationLayer : _ink;
 
     private void RemoveFromBoard(UIElement element)
     {
         _drawn.Remove(element);
-        _ink.Children.Remove(element);
-        RedrawInkCache();
+        var layer = LayerOf(element);
+        layer.Children.Remove(element);
+        if (layer == _ink)
+        {
+            RedrawInkCache();
+        }
         StopFollowing(element);
         if (element == _selected)
         {
@@ -4518,6 +4633,15 @@ public sealed class GreenBoardWindow : Window
         }
         var dpi = VisualTreeHelper.GetDpi(this);
         double needed = Math.Max(picture.Width, picture.Height) * Math.Max(dpi.DpiScaleX, dpi.DpiScaleY) * _zoom;
+        if (_players.ContainsKey(picture))
+        {
+            // An animation draws every frame: about the size it has (in steps of 32 pixels, not the next power of two, so sizing it
+            // doesn't make a new picture for every pixel), at most the monitor, more is never seen
+            double monitor = Math.Max(_monitorBounds.Width, _monitorBounds.Height);
+            int pixels = Math.Max(32, (int)Math.Min(monitor, Math.Ceiling(needed / 32) * 32));
+            picture.Source = render(pixels);
+            return;
+        }
         int size = 64;
         while (size < needed && size < 4096)
         {
@@ -4561,6 +4685,371 @@ public sealed class GreenBoardWindow : Window
         // Like the editor: the placed emoji or stamp is selected, to move or size it right away
         SelectTool(Tool.Select);
         Select(picture);
+    }
+
+    /// <summary>
+    /// The animations (Greenshot's own and those of the Animations folder) above their button, by category; a preview plays while
+    /// the mouse is over it, a pick selects the animation tool. Without the animations turned on a hint says where to turn them on.
+    /// </summary>
+    private void OpenAnimationPicker()
+    {
+        CommitText();
+        if (_keyConfiguration?.Animations != true || !LottieRuntime.IsDownloaded || !LottieRuntime.EnsureLoaded())
+        {
+            ShowHint(_texts.AnimationsOff);
+            return;
+        }
+        var groups = new StackPanel();
+        var open = new Button
+        {
+            Content = _texts.OpenAnimationsFolder,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(4),
+            Padding = new Thickness(8, 2, 8, 2)
+        };
+        open.Click += (_, _) =>
+        {
+            _animationPopup.IsOpen = false;
+            GreenBoardSettingsView.OpenAnimationsFolder();
+        };
+        groups.Children.Add(open);
+        var entries = AnimationLibrary.List(_texts.AnimationsOwnCategory);
+        int previewSize = (int)Math.Round(48 * VisualTreeHelper.GetDpi(this).DpiScaleX);
+        foreach (var category in entries.GroupBy(entry => entry.Category))
+        {
+            if (!string.IsNullOrEmpty(category.Key))
+            {
+                groups.Children.Add(new TextBlock { Text = category.Key, FontWeight = FontWeights.SemiBold, Foreground = ThemeManager.Instance.ForegroundBrush, Margin = new Thickness(4, 6, 4, 2) });
+            }
+            var wrap = new WrapPanel();
+            foreach (var entry in category)
+            {
+                var animation = AnimationLibrary.Get(entry.Key);
+                if (animation == null)
+                {
+                    continue;
+                }
+                // A frame from the middle: many animations start empty
+                var still = LottiePlayer.Still(animation, previewSize, 0.5);
+                var preview = new Image { Source = still, Stretch = Stretch.Uniform };
+                var button = new Button
+                {
+                    Width = 56,
+                    Height = 56,
+                    Margin = new Thickness(2),
+                    Padding = new Thickness(4),
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    ToolTip = entry.Name,
+                    Content = preview
+                };
+                AutomationProperties.SetName(button, entry.Name);
+                LottiePlayer hover = null;
+                button.MouseEnter += (_, _) =>
+                {
+                    hover ??= new LottiePlayer(animation, preview);
+                    preview.Source = hover.Resize(previewSize);
+                };
+                button.MouseLeave += (_, _) =>
+                {
+                    hover?.Dispose();
+                    hover = null;
+                    preview.Source = still;
+                };
+                button.Unloaded += (_, _) =>
+                {
+                    hover?.Dispose();
+                    hover = null;
+                };
+                string key = entry.Key;
+                button.Click += (_, _) =>
+                {
+                    _animationKey = key;
+                    _animationPopup.IsOpen = false;
+                    SelectTool(Tool.Animation);
+                    Activate();
+                };
+                wrap.Children.Add(button);
+            }
+            groups.Children.Add(wrap);
+        }
+        if (entries.Count == 0)
+        {
+            groups.Children.Add(new TextBlock { Text = string.Format(_texts.AnimationsNone, AnimationLibrary.Directory), TextWrapping = TextWrapping.Wrap, Foreground = ThemeManager.Instance.ForegroundBrush, Margin = new Thickness(4) });
+        }
+        _animationPopup ??= new Popup
+        {
+            PlacementTarget = _animationButton ?? (UIElement)_toolbar,
+            Placement = PlacementMode.Top,
+            StaysOpen = false,
+            AllowsTransparency = true
+        };
+        _animationPopup.Child = new Border
+        {
+            Width = 380,
+            MaxHeight = 400,
+            CornerRadius = new CornerRadius(6),
+            // Like the stamp picker: in the colours of Greenshot's theme
+            Background = ThemeManager.Instance.BackgroundBrush,
+            BorderBrush = ThemeManager.Instance.BorderBrush,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(4),
+            Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = groups }
+        };
+        _animationPopup.IsOpen = true;
+    }
+
+    /// <summary>
+    /// The animation at the point, playing in a loop; selected at once to move or size it, like a stamp. Its longer side follows the
+    /// thickness, as for the stamps. Delete, undo and the pictures (Ctrl+C, S, D) treat it like every drawing (a picture takes the
+    /// frame of the moment).
+    /// </summary>
+    private void PlaceAnimation(string key, Point at)
+    {
+        var animation = AnimationLibrary.Get(key);
+        if (animation == null)
+        {
+            if (key != null)
+            {
+                ShowHint(string.Format(_texts.AnimationFailed, System.IO.Path.GetFileName(key)));
+            }
+            return;
+        }
+        double longer = 128 + _thickness * 16;
+        double factor = longer / Math.Max(animation.Size.Width, animation.Size.Height);
+        var picture = new Image { Width = animation.Size.Width * factor, Height = animation.Size.Height * factor, Stretch = Stretch.Uniform };
+        var player = new LottiePlayer(animation, picture);
+        _players[picture] = player;
+        // Drawn again for the size it has on the screen (zoom, DPI), see UpdateResolution
+        picture.Tag = new Func<int, ImageSource>(player.Resize);
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        UpdateResolution(picture);
+        AutomationProperties.SetName(picture, animation.Name);
+        Canvas.SetLeft(picture, at.X - picture.Width / 2);
+        Canvas.SetTop(picture, at.Y - picture.Height / 2);
+        AddDrawn(picture);
+        SelectTool(Tool.Select);
+        Select(picture);
+    }
+
+    /// <summary>
+    /// The quick animation with the number (setting QuickAnimations) at its place: once, it goes away at its end; in a loop until the
+    /// key again. The key while it plays stops it (and a once one starts again with the next press).
+    /// </summary>
+    private void ToggleQuickAnimation(int number)
+    {
+        if (_quickPlaying.TryGetValue(number, out var playing))
+        {
+            StopQuickAnimation(number, playing.Picture, playing.Player);
+            return;
+        }
+        if (_keyConfiguration?.Animations != true || !LottieRuntime.IsDownloaded || !LottieRuntime.EnsureLoaded())
+        {
+            ShowHint(_texts.AnimationsOff);
+            return;
+        }
+        var quick = QuickAnimation.Of(_keyConfiguration.QuickAnimations, number);
+        if (string.IsNullOrEmpty(quick.Animation))
+        {
+            ShowHint(string.Format(_texts.QuickAnimationNone, number));
+            return;
+        }
+        var animation = AnimationLibrary.Get(quick.Animation);
+        if (animation == null)
+        {
+            ShowHint(string.Format(_texts.AnimationFailed, quick.Animation));
+            return;
+        }
+        var monitor = new Size(_surface.ActualWidth, _surface.ActualHeight);
+        var size = QuickAnimation.SizeOn(quick, monitor, animation.Size);
+        var picture = new Image { Width = size.Width, Height = size.Height, Stretch = Stretch.Uniform };
+        var player = new LottiePlayer(animation, picture) { Loop = quick.Loop };
+        player.Finished += (_, _) => StopQuickAnimation(number, picture, player);
+        var at = QuickAnimation.TopLeft(quick.Place, monitor, size, Mouse.GetPosition(_surface));
+        Canvas.SetLeft(picture, at.X);
+        Canvas.SetTop(picture, at.Y);
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        // Over the whole monitor it is drawn at most at full HD and enlarged by the graphics card: at 4K a quarter of the pixels to
+        // draw and hand over each frame, confetti and the like look the same
+        picture.Source = player.Resize((int)Math.Round(Math.Min(MaxQuickPixels, Math.Max(size.Width, size.Height) * scale)));
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.Linear);
+        _quickLayer.Children.Add(picture);
+        _quickPlaying[number] = (picture, player);
+    }
+
+    private const double MaxQuickPixels = 1920;
+
+    private void StopQuickAnimation(int number, Image picture, LottiePlayer player)
+    {
+        if (_quickPlaying.TryGetValue(number, out var playing) && playing.Picture == picture)
+        {
+            _quickPlaying.Remove(number);
+        }
+        _quickLayer.Children.Remove(picture);
+        player.Dispose();
+    }
+
+    private static bool IsModifier(Key key) => key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin;
+
+    /// <summary>
+    /// Q: the next key is the number of the quick animation; the hint lists them
+    /// </summary>
+    private void StartQuickChoice()
+    {
+        if (_keyConfiguration?.Animations != true)
+        {
+            ShowHint(_texts.AnimationsOff);
+            return;
+        }
+        var names = new List<string>();
+        for (int number = 1; number <= QuickAnimation.Count; number++)
+        {
+            var quick = QuickAnimation.Of(_keyConfiguration.QuickAnimations, number);
+            if (!string.IsNullOrEmpty(quick.Animation))
+            {
+                names.Add($"{number} {QuickAnimationName(quick)}");
+            }
+        }
+        _quickPending = true;
+        ShowHint(string.Format(_texts.QuickAnimationChoose, string.Join(" · ", names)));
+    }
+
+    private static string QuickAnimationName(QuickAnimation quick)
+    {
+        string key = quick.Animation.StartsWith(AnimationLibrary.OwnPrefix, StringComparison.Ordinal) ? quick.Animation.Substring(AnimationLibrary.OwnPrefix.Length) : quick.Animation;
+        return AnimationLibrary.Readable(System.IO.Path.GetFileNameWithoutExtension(key));
+    }
+
+    /// <summary>
+    /// Shift+Q and its button: the quick animations as buttons in an own window on another monitor (the presenter's), to play them with
+    /// the mouse. It is left out of screen shares, recordings and captures and never takes the focus from GreenBoard.
+    /// </summary>
+    private void ToggleQuickPanel()
+    {
+        if (_quickPanel != null)
+        {
+            _quickPanel.Close();
+            return;
+        }
+        if (_keyConfiguration?.Animations != true || !LottieRuntime.IsDownloaded || !LottieRuntime.EnsureLoaded())
+        {
+            ShowHint(_texts.AnimationsOff);
+            return;
+        }
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = 3 * 150 };
+        for (int number = 1; number <= QuickAnimation.Count; number++)
+        {
+            var quick = QuickAnimation.Of(_keyConfiguration.QuickAnimations, number);
+            if (string.IsNullOrEmpty(quick.Animation))
+            {
+                continue;
+            }
+            var animation = AnimationLibrary.Get(quick.Animation);
+            var preview = new Image { Width = 96, Height = 72, Stretch = Stretch.Uniform };
+            if (animation != null)
+            {
+                preview.Source = LottiePlayer.Still(animation, 96, 0.5);
+            }
+            string name = $"{number}  {QuickAnimationName(quick)}";
+            var button = new Button
+            {
+                Width = 140,
+                Margin = new Thickness(3),
+                Padding = new Thickness(4),
+                Focusable = false,
+                ToolTip = name,
+                Content = new StackPanel
+                {
+                    Children =
+                    {
+                        preview,
+                        new TextBlock { Text = name, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
+                    }
+                }
+            };
+            AutomationProperties.SetName(button, name);
+            int chosen = number;
+            button.Click += (_, _) => ToggleQuickAnimation(chosen);
+            buttons.Children.Add(button);
+        }
+        if (buttons.Children.Count == 0)
+        {
+            buttons.Children.Add(new TextBlock { Text = string.Format(_texts.QuickAnimationNone, 1), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6), Foreground = ThemeManager.Instance.ForegroundBrush });
+        }
+        SeeThroughWindow seeThrough = null;
+        _quickPanel = new Window
+        {
+            Title = _texts.LabelQuickAnimations,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStyle = WindowStyle.ToolWindow,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Topmost = true,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -32000,
+            Top = -32000,
+            Background = ThemeManager.Instance.BackgroundBrush,
+            Content = new Border { Padding = new Thickness(4), Child = buttons }
+        };
+        _quickPanel.SourceInitialized += (_, _) =>
+        {
+            seeThrough = SeeThroughWindow.Apply(_quickPanel, excludeFromCapture: true);
+            seeThrough.TakesNoFocus = true;
+        };
+        _quickPanel.ContentRendered += (_, _) => PlaceQuickPanel();
+        _quickPanel.Closed += (_, _) =>
+        {
+            seeThrough?.Dispose();
+            _quickPanel = null;
+        };
+        _quickPanel.Owner = this;
+        _quickPanel.Show();
+    }
+
+    /// <summary>
+    /// The panel in the middle of another monitor than GreenBoard's; with one monitor in the bottom right corner
+    /// </summary>
+    private void PlaceQuickPanel()
+    {
+        var handle = _quickPanel == null ? IntPtr.Zero : new WindowInteropHelper(_quickPanel).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+        var bounds = InteropWindowFactory.CreateFor(handle).GetInfo().Bounds;
+        var other = DisplayInfo.AllDisplayInfos.Select(display => display.Bounds).FirstOrDefault(display => !display.Equals(_monitorBounds));
+        int x;
+        int y;
+        if (other.Width > 0)
+        {
+            x = other.X + (other.Width - bounds.Width) / 2;
+            y = other.Y + (other.Height - bounds.Height) / 2;
+        }
+        else
+        {
+            x = _monitorBounds.X + _monitorBounds.Width - bounds.Width - 16;
+            y = _monitorBounds.Y + _monitorBounds.Height - bounds.Height - 64;
+        }
+        User32Api.SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, WindowPos.SWP_NOSIZE | WindowPos.SWP_NOZORDER | WindowPos.SWP_NOACTIVATE);
+    }
+
+    /// <summary>
+    /// .json and .lottie files dropped onto the board, while the animations are on
+    /// </summary>
+    private void OnDropAnimation(object sender, DragEventArgs e)
+    {
+        if (_keyConfiguration?.Animations != true || !e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] files)
+        {
+            return;
+        }
+        var at = e.GetPosition(_ink);
+        foreach (string file in files.Where(AnimationLibrary.IsAnimationFile))
+        {
+            PlaceAnimation(file, at);
+            at.Offset(24, 24);
+        }
+        e.Handled = true;
     }
 
     private void ToggleCursor()
@@ -4650,17 +5139,23 @@ public sealed class GreenBoardWindow : Window
         {
             var drawn = _drawn.ToList();
             var ink = _ink.Children.Cast<UIElement>().ToList();
+            var animations = _animationLayer.Children.Cast<UIElement>().ToList();
             PushUndo(() =>
             {
                 foreach (var element in ink)
                 {
                     _ink.Children.Add(element);
                 }
+                foreach (var element in animations)
+                {
+                    _animationLayer.Children.Add(element);
+                }
                 _drawn.AddRange(drawn);
             });
         }
         _drawn.Clear();
         _ink.Children.Clear();
+        _animationLayer.Children.Clear();
         RedrawInkCache();
         foreach (var element in _followers.Keys.ToList())
         {
@@ -4818,6 +5313,15 @@ public sealed class GreenBoardWindow : Window
             _stampButton = ToolbarButton("❖", WithKeys(_texts.StampKeys, GreenBoardKeys.Stamp), _texts.LabelStamp, OpenStampPicker);
             _toolButtons[Tool.Stamp] = _stampButton;
             AddButton(_stampButton);
+        }
+        // Only when the animations are turned on in the settings (which downloads their player)
+        if (_keyConfiguration?.Animations == true)
+        {
+            _animationButton = ToolbarButton("▶", WithKeys(_texts.AnimationKeys, GreenBoardKeys.Animation), _texts.LabelAnimation, OpenAnimationPicker);
+            _toolButtons[Tool.Animation] = _animationButton;
+            AddButton(_animationButton);
+            _quickButton = ToolbarButton("✨", WithKeys(_texts.QuickAnimationPanelKeys, GreenBoardKeys.QuickAnimationPanel), _texts.LabelQuickAnimations, ToggleQuickPanel);
+            AddButton(_quickButton);
         }
         foreach (var provider in _insertProviders)
         {
