@@ -162,9 +162,10 @@ while the window is open.
   collage is the arrangement in its own pixels, see *Free*. At most 16383 pixels.
 - **Look**: the spacing between the images, the margin around them, rounded corners and the background color. A background with
   transparency gives a collage with transparency.
-  Spacing, margin, corners, borders and shadow are pixels of a collage of screen size (the longer side 1920 pixels) and grow and
-  shrink with the collage, so it looks the same in every size: in 4K (3840) a margin of 16 is 32 pixels, in a 1080 pixel social media
-  post 9. With *Full resolution* the size the images need decides. A value which is set stays at least 1 pixel.
+  Spacing, margin, corners, borders and shadow are pixels of a collage of screen size (the longer side 1920 pixels) and grow with a
+  larger collage, so it looks the same in every size: in 4K (3840) a margin of 16 is 32 pixels. A smaller collage (a social media post,
+  a small collage in *Full resolution*) keeps the pixels as entered, so a border of 10 is 10 pixels. With *Full resolution* the size
+  the images need decides.
 - **Adjacent borders don't add up**: where two images with a border touch (spacing 0), each draws only half of its border, so the
   line between them is as wide as the border around them; with a spacing of 0, a margin of 0 and a border on every image this gives
   a frame with lines of the same width everywhere. Only for rectangles, not in the free layout. Off by default.
