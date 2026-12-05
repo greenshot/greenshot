@@ -143,6 +143,34 @@ public class DownloadFolder
     /// </summary>
     public bool IsValid(DownloadFile file) => IsValid(file, PathOf(file.Name));
 
+    /// <summary>
+    /// The file checked (size and SHA-256) and held open so nobody can change, replace or delete it until the result is disposed: load
+    /// a native library while holding it, so the library loaded is the one checked (the folder is writable by the user). Once Windows
+    /// has loaded it, the loaded image itself keeps the file from being written.
+    /// </summary>
+    /// <returns>the open file, to dispose after the use; null when the file is missing or not the expected one</returns>
+    public IDisposable OpenChecked(DownloadFile file)
+    {
+        string path = PathOf(file.Name);
+        if (!File.Exists(path)) return null;
+        // Others may read (and so load) it, but not write, rename or delete it while this is open
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (stream.Length == file.Size && string.Equals(Hash(stream), file.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return stream;
+            }
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+        stream.Dispose();
+        return null;
+    }
+
     private static bool IsValid(DownloadFile file, string path)
     {
         if (!File.Exists(path)) return false;

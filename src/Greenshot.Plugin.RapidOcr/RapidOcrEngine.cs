@@ -267,12 +267,16 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
         {
             // Loaded with its full path; ONNX Runtime's own lookup of "onnxruntime" then finds this module
+            // Checked again and held while it is loaded: the folder is the user's, the DLL loaded is the one with the pinned hash
             string native = _files.PathOf(RapidOcrFiles.OnnxRuntimeFile);
-            if (Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+            using (var checkedFile = _files.OpenChecked(_files.Needed.First(file => file.Name == RapidOcrFiles.OnnxRuntimeFile)))
             {
-                _invalid = true;
-                Log.WarnFormat("Couldn't load {0}", native);
-                return false;
+                if (checkedFile == null || Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+                {
+                    _invalid = true;
+                    Log.WarnFormat("Couldn't load {0}", native);
+                    return false;
+                }
             }
         }
 

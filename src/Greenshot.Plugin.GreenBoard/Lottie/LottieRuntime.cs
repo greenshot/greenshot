@@ -93,11 +93,20 @@ internal static class LottieRuntime
                 return false;
             }
             string native = Folder.PathOf(NativeFile);
-            if (Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+            // Checked again and held while it is loaded: the folder is the user's, the DLL loaded is the one with the pinned hash
+            using (var checkedFile = Folder.OpenChecked(Files.First(file => file.Name == NativeFile)))
             {
-                _failed = true;
-                Log.WarnFormat("Couldn't load {0}", native);
-                return false;
+                if (checkedFile == null)
+                {
+                    Log.WarnFormat("{0} isn't the expected file, not loaded", native);
+                    return false;
+                }
+                if (Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+                {
+                    _failed = true;
+                    Log.WarnFormat("Couldn't load {0}", native);
+                    return false;
+                }
             }
             Log.InfoFormat("Lottie animations with Skia {0} from {1}", SkiaVersion, Folder.Directory);
             _loaded = true;
