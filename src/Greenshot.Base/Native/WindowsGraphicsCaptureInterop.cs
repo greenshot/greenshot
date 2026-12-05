@@ -35,7 +35,6 @@ using Dapplo.Windows.DesktopWindowsManager;
 using Dapplo.Windows.DesktopWindowsManager.Enums;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
-using Dapplo.Windows.User32.Structs;
 using Greenshot.Base.Core;
 using Greenshot.Base.Hdr;
 using Greenshot.Base.Native.DirectX;
@@ -788,7 +787,7 @@ namespace Greenshot.Base.Native
                 return (bitmap, hdrImage);
             }
 
-            if (!GetWindowRect(window, out var childBounds))
+            if (!User32Api.GetWindowRect(window, out var childBounds))
             {
                 bitmap.Dispose();
                 hdrImage?.Dispose();
@@ -837,7 +836,7 @@ namespace Greenshot.Base.Native
         {
             cropRectangle = Rectangle.Empty;
             // The capture of a top-level window covers its visible frame (the extended frame bounds, without the invisible resize borders)
-            if (!TryGetExtendedFrameBounds(topLevelWindow, out var captureBounds) && !GetWindowRect(topLevelWindow, out captureBounds))
+            if (!TryGetExtendedFrameBounds(topLevelWindow, out var captureBounds) && !User32Api.GetWindowRect(topLevelWindow, out captureBounds))
             {
                 Log.Debug($"Can't determine the bounds of window {topLevelWindow}, the area {screenArea} isn't captured.");
                 return false;
@@ -859,17 +858,6 @@ namespace Greenshot.Base.Native
         {
             var result = DwmApi.DwmGetWindowAttribute(window, DwmWindowAttributes.ExtendedFrameBounds, out bounds, Marshal.SizeOf(typeof(NativeRect)));
             return result.Succeeded() && bounds.Width > 0 && bounds.Height > 0;
-        }
-
-        /// <summary>
-        /// The bounds of the window in screen coordinates, like GetWindowRect (GetWindowInfo's rcWindow is the same rectangle)
-        /// </summary>
-        private static bool GetWindowRect(IntPtr window, out NativeRect bounds)
-        {
-            var windowInfo = WindowInfo.Create();
-            bool success = User32Api.GetWindowInfo(window, ref windowInfo);
-            bounds = success ? windowInfo.Bounds : NativeRect.Empty;
-            return success;
         }
 
         /// <summary>

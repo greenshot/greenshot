@@ -205,7 +205,7 @@ namespace Greenshot.Ai
         private static bool TryGetParent(uint processId, out uint parentId)
         {
             parentId = 0;
-            using var process = OpenForQuery(processId);
+            using var process = Kernel32Api.OpenProcessHandle(ProcessAccessRights.QueryLimitedInformation, (int)processId);
             if (process.IsInvalid)
             {
                 return false;
@@ -221,7 +221,7 @@ namespace Greenshot.Ai
                 return false;
             }
 
-            using var parent = OpenForQuery(parentId);
+            using var parent = Kernel32Api.OpenProcessHandle(ProcessAccessRights.QueryLimitedInformation, (int)parentId);
             if (parent.IsInvalid ||
                 !Kernel32Api.TryGetProcessTimes(process, out var childTimes) ||
                 !Kernel32Api.TryGetProcessTimes(parent, out var parentTimes))
@@ -230,9 +230,6 @@ namespace Greenshot.Ai
             }
             return parentTimes.CreationTime <= childTimes.CreationTime;
         }
-
-        private static SafeProcessHandle OpenForQuery(uint processId) =>
-            new SafeProcessHandle(Kernel32Api.OpenProcess(ProcessAccessRights.QueryLimitedInformation, false, (int)processId), true);
 
         /// <summary>
         /// Name and verified signer of the executable, for the consent question.

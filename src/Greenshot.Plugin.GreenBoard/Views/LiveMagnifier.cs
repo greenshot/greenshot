@@ -21,14 +21,11 @@
 
 
 using System;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.DesktopWindowsManager;
 using Dapplo.Windows.Magnification.Enums;
-using Dapplo.Windows.User32;
-using Dapplo.Windows.User32.Enums;
 using Greenshot.Base.Threading;
 using log4net;
 using DapploLiveMagnifier = Dapplo.Windows.Magnification.LiveMagnifier;
@@ -132,15 +129,10 @@ internal sealed class LiveMagnifier : IDisposable
             zoom = _wantedZoom;
             cursor = _wantedCursor;
         }
-        var handle = _magnifier.MagnifierHandle;
         if (cursor != _cursor)
         {
-            // TODO: Dapplo.Windows' LiveMagnifier only takes the magnifier styles at the start
             _cursor = cursor;
-            var magnifiedCursor = (WindowStyleFlags)(int)MagnifierStyles.ShowMagnifiedCursor;
-            var style = (WindowStyleFlags)User32Api.GetWindowLongWrapper(handle, WindowLongIndex.GWL_STYLE);
-            var changed = cursor ? style | magnifiedCursor : style & ~magnifiedCursor;
-            User32Api.SetWindowLongWrapper(handle, WindowLongIndex.GWL_STYLE, new IntPtr((long)changed));
+            _magnifier.SetStyles(cursor ? MagnifierStyles.ShowMagnifiedCursor : MagnifierStyles.None);
         }
         if (source.IsEmpty)
         {
@@ -150,9 +142,6 @@ internal sealed class LiveMagnifier : IDisposable
         {
             _magnifier.Show(source, zoom);
         }
-        // Paint now: the next picture is posted to this thread, with a posted message waiting Windows never sends WM_PAINT
-        // TODO: Dapplo.Windows' LiveMagnifier.Refresh only invalidates, and User32Api has no UpdateWindow
-        UpdateWindow(handle);
         // The next picture after the next frame of the screen, the other messages of the thread in between
         DwmApi.DwmFlush();
         _context.Post(_ => Paint(), null);
@@ -176,8 +165,4 @@ internal sealed class LiveMagnifier : IDisposable
     {
         _ = StopAsync();
     }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool UpdateWindow(IntPtr hwnd);
 }
