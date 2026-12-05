@@ -1772,7 +1772,8 @@ public sealed class CollageViewModel : ObservableObject
 
     /// <summary>
     /// The look (margin, spacing, corners, borders, shadow) is entered in pixels of a collage of screen size, the longer side this long;
-    /// a larger or smaller collage gets it larger or smaller, so it looks the same in every size
+    /// a larger collage gets it larger, so it looks the same in every size. A smaller one keeps the pixels as entered: shrunk, a border
+    /// of a few pixels on a small 1:1 collage would round to the same pixel whatever is entered.
     /// </summary>
     internal const double LookReferenceSide = 1920;
 
@@ -1787,7 +1788,7 @@ public sealed class CollageViewModel : ObservableObject
     private static double LookScaleFor(double width, double height)
     {
         double longer = Math.Max(width, height);
-        return longer > 0 && !double.IsNaN(longer) && !double.IsInfinity(longer) ? longer / LookReferenceSide : 1;
+        return longer > 0 && !double.IsNaN(longer) && !double.IsInfinity(longer) ? Math.Max(1, longer / LookReferenceSide) : 1;
     }
 
     /// <summary>

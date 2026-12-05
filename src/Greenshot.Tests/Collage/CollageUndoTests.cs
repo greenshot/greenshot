@@ -222,11 +222,10 @@ namespace Greenshot.Tests.Collage
             viewModel.SizePurpose = CollageSizePurpose.Original;
 
             Assert.False(viewModel.IsSizeEditable);
-            // The look grows and shrinks with the collage: about 1030 high (with the look as entered) is 1030 / 1920 of the screen size,
-            // so margin and spacing are 5 pixels
-            Assert.Equal(1030 / 1920.0, viewModel.LookScale, 6);
-            Assert.Equal(2 * 5 + 5 + 2 * 400, viewModel.CollageWidth);
-            Assert.Equal(2 * 5 + 5 + 2 * 500, viewModel.CollageHeight);
+            // Smaller than screen size: the look keeps the pixels as entered
+            Assert.Equal(1, viewModel.LookScale, 6);
+            Assert.Equal(2 * 10 + 10 + 2 * 400, viewModel.CollageWidth);
+            Assert.Equal(2 * 10 + 10 + 2 * 500, viewModel.CollageHeight);
             var definition = viewModel.CreateDefinition();
             // The largest image of each direction is shown 1:1, the other one is fitted into its placeholder of 400 x 500
             Assert.Equal(new Size(400, 300), definition.Images[0].Placed.Size);
@@ -261,6 +260,21 @@ namespace Greenshot.Tests.Collage
             Assert.Equal(3840, twice.Width);
             Assert.Equal(32, twice.Images[0].Cell.X);
             Assert.Equal(16, twice.CornerRadius);
+        }
+
+        [Fact]
+        public void Look_InASmallCollage_KeepsThePixelsAsEntered()
+        {
+            var viewModel = CreateViewModel(out var configuration);
+            configuration.Margin = 0;
+            configuration.Spacing = 0;
+            viewModel.AddImages(new[] { Image("a", 120, 240), Image("b", 120, 240) });
+            viewModel.SizePurpose = CollageSizePurpose.Original;
+
+            viewModel.Cells[0].BorderWidth = 2;
+            Assert.Equal(2, viewModel.CreateDefinition().Images[0].BorderWidth);
+            viewModel.Cells[0].BorderWidth = 10;
+            Assert.Equal(10, viewModel.CreateDefinition().Images[0].BorderWidth);
         }
 
         [Fact]
