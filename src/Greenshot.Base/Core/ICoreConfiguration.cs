@@ -97,6 +97,34 @@ namespace Greenshot.Base.Core
         [DefaultValue("Picker")]
         List<string> OutputDestinations { get; set; }
 
+        [Description("Show the destination window (the one which asks for the destination, in a window) at the mouse pointer instead of the middle of the screen. A step of a recipe with a window position of its own overrides this.")]
+        [DefaultValue(true)]
+        bool DestinationWindowAtMouse { get; set; }
+
+        [Description("Show a preview of the capture in the destination window. A step of a recipe with its own choice overrides this.")]
+        [DefaultValue(true)]
+        bool DestinationWindowShowPreview { get; set; }
+
+        [Description("Where the destination window shows the preview: Top (above the list) or Left (left of the list, the recipes below it). A step of a recipe with its own choice overrides this.")]
+        [DefaultValue("Top")]
+        DestinationWindowPreviewPosition DestinationWindowPreviewPosition { get; set; }
+
+        [Description("Show what is known of the capture below the preview of the destination window: the window title, the time, whether it has recognized text (OCR) and HDR content. A step of a recipe with its own choice overrides this.")]
+        [DefaultValue(false)]
+        bool DestinationWindowShowMetadata { get; set; }
+
+        [Description("Close the destination window when something outside of it is clicked, like a context menu; it has no title bar then. A step of a recipe with its own choice overrides this.")]
+        [DefaultValue(true)]
+        bool DestinationWindowCloseOnDeactivate { get; set; }
+
+        [Description("Make the destination window as high as all the entries of its list need, also when the entries below a destination are shown (at most as high as the screen). A step of a recipe with its own choice overrides this.")]
+        [DefaultValue(false)]
+        bool DestinationWindowAutoSize { get; set; }
+
+        [Description("Show the editor recipes in the destination window, to change the capture before it goes to a destination. A step of a recipe with its own choice overrides this.")]
+        [DefaultValue(false)]
+        bool DestinationWindowShowRecipes { get; set; }
+
         [Description("Specify which formats we copy on the clipboard? Options are: PNG, HTML, HTMLDATAURL and DIB")]
         [DefaultValue("PNG,DIB")]
         List<ClipboardFormat> ClipboardFormats { get; set; }
@@ -325,6 +353,10 @@ namespace Greenshot.Base.Core
         [Description("When set only these destinations are available, every other one (also unknown ones) is blocked. For greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]
         List<string> AllowedDestinations { get; set; }
+
+        [Description("The order of the destinations in the menus, the picker and the settings, by designation. Empty: the order the destinations ask for. Destinations which aren't listed are put in at their own position.")]
+        [NotAdministrable]
+        List<string> DestinationOrder { get; set; }
 
         [Description("SHA-256 of plugins which aren't signed like Greenshot.exe, allowed to load. The user adds them by answering the question, an administrator can list them in greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]

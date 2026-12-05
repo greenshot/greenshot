@@ -42,13 +42,12 @@ namespace Greenshot.Settings.ViewModels
         public bool AreDestinationExclusionsFixed => ConfigurationRestrictions.AreDestinationExclusionsFixed(CoreConfiguration);
 
         /// <summary>
-        /// The registered destinations which are available, or only excluded by the configuration, without the picker
+        /// The registered destinations which are available, or only excluded by the configuration, in the order of the user
         /// </summary>
         private List<IDestination> GetListedDestinations() =>
-            (SimpleServiceProvider.Current.GetAllInstances<IDestination>() ?? Enumerable.Empty<IDestination>())
-                .Where(destination => destination != null && (!ConfigurationRestrictions.IsDestinationAllowed(CoreConfiguration, destination.Designation) || IsAvailable(destination)))
-                .OrderBy(destination => destination, DestinationComparer.Instance)
-                .ToList();
+            DestinationOrdering.Sort((SimpleServiceProvider.Current.GetAllInstances<IDestination>() ?? Enumerable.Empty<IDestination>())
+                .Where(destination => destination != null && (!ConfigurationRestrictions.IsDestinationAllowed(CoreConfiguration, destination.Designation) || IsAvailable(destination))),
+                CoreConfiguration);
 
         private static bool IsAvailable(IDestination destination)
         {
