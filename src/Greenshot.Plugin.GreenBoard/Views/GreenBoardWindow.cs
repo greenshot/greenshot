@@ -324,6 +324,9 @@ public sealed class GreenBoardWindow : Window
     private Canvas _strokeLayer;
     private Canvas _strokePieces;
     private RenderTargetBitmap _strokeBitmap;
+    // The picture of the finished stroke pieces, kept for the next stroke: a new one for each stroke was a monitor-sized allocation
+    // (33 MB at 4K) when the pen touches down
+    private RenderTargetBitmap _strokeBitmapKept;
     private Polyline _strokePiece;
     private Brush _strokeBrush;
     // The shortest distance between two points of a stroke (device independent pixels), see AddStrokePoint
@@ -1783,7 +1786,16 @@ public sealed class GreenBoardWindow : Window
         int height = (int)Math.Ceiling(_stage.ActualHeight * dpi.DpiScaleY);
         if (!_zoomed && width > 0 && height > 0)
         {
-            _strokeBitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            if (_strokeBitmapKept != null && _strokeBitmapKept.PixelWidth == width && _strokeBitmapKept.PixelHeight == height
+                && Math.Abs(_strokeBitmapKept.DpiX - dpi.PixelsPerInchX) < 0.01 && Math.Abs(_strokeBitmapKept.DpiY - dpi.PixelsPerInchY) < 0.01)
+            {
+                _strokeBitmapKept.Clear();
+            }
+            else
+            {
+                _strokeBitmapKept = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            }
+            _strokeBitmap = _strokeBitmapKept;
             _strokeLayer.Children.Add(new Image { Source = _strokeBitmap, Width = _stage.ActualWidth, Height = _stage.ActualHeight, IsHitTestVisible = false });
         }
         else
