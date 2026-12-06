@@ -73,11 +73,14 @@ The templates show every Greenshot setting in the Group Policy editor and in Int
 - **In a build:** `Greenshot.exe --policy-templates <folder>` writes them and exits (the release build uses this).
 
 In the editor they are below *Administrative Templates > Greenshot*, with a folder per section and the folder
-*Common settings* with the ones used most (plugins, destinations, access to the settings, updates, AI tools, output). The
+*Common settings* with the ones used most (plugins, destinations, external commands, access to the settings, updates, AI tools,
+output, downloads like the animation player of GreenBoard). The
 recommended policies are in *Greenshot > Greenshot - Default Settings (users can override)*, with the same folders. Each policy exists for
 *Computer Configuration* and *User Configuration*.
 
-Left out are settings Greenshot keeps for itself (window positions, recent colors, counters, versions, sign-in tokens).
+Left out are settings Greenshot keeps for itself (window positions and other places on the screen, recent colors, counters,
+versions, sign-in tokens, the camera used last, caches, upload history) and the external command keys of Greenshot 1.3, which
+are only read once to convert them into command files.
 
 ### Group Policy
 
