@@ -106,8 +106,18 @@ namespace Greenshot.Tests.Core
                 Assert.Contains(@"Greenshot\Greenshot\Editor", admx);
                 Assert.Contains(@"Greenshot\Greenshot\Jira", admx);
                 Assert.Contains(@"Greenshot\Greenshot\Box", admx);
+                Assert.Contains(@"Greenshot\Greenshot\Collage", admx);
+                Assert.Contains(@"Greenshot\Greenshot\GreenBoard", admx);
+                Assert.Contains(@"Greenshot\Greenshot\RapidOcr", admx);
+                Assert.Contains(@"Greenshot\Greenshot\ExternalCommand\DisabledCommands", admx);
                 // Sign-in tokens are never a policy
                 Assert.DoesNotContain("\"RefreshToken\"", admx);
+                // Nor what a plugin keeps for itself: a position on the screen, a cache, the keys of Greenshot 1.3 which are only read to convert them
+                Assert.DoesNotContain("\"BarLocation\"", admx);
+                Assert.DoesNotContain(@"CustomUploader\UploaderIcons", admx);
+                Assert.DoesNotContain(@"ExternalCommand\Commandline", admx);
+                Assert.DoesNotContain(@"ExternalCommand\Commands", admx);
+                Assert.DoesNotContain("\"RedirectStandardError\"", admx);
             }
             finally
             {

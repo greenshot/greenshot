@@ -23,6 +23,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using Dapplo.Ini.Attributes;
 using Dapplo.Ini.Interfaces;
+using Dapplo.Ini.WindowsPolicies;
+using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces.Video;
 
 namespace Greenshot.Plugin.GreenBoard;
@@ -48,6 +50,7 @@ public interface IGreenBoardConfiguration : IIniSection
 
     [Description("Where you put the bar: its top left corner on the screen in pixels, e.g. 40,300; empty for the place of its layout (row at the bottom, column on the left, block in the bottom left corner)")]
     [DefaultValue("")]
+    [NotAdministrable]
     string BarLocation { get; set; }
 
     [Description("True when the bar shows a name under each button (right click on the bar)")]
@@ -103,6 +106,7 @@ public interface IGreenBoardConfiguration : IIniSection
 
     [Description("True when GreenBoard plays Lottie animations (.json, .lottie); turning it on downloads the player (libSkiaSharp.dll of Skia, 4.6 MB) once")]
     [DefaultValue(false)]
+    [PolicyCategory(PolicyCategories.Common)]
     bool Animations { get; set; }
 
     [Description("The animation of the break: empty for none, * for a random one, else its file in the Animations folder next to greenshot.ini (greenshot:name for Greenshot's own)")]
