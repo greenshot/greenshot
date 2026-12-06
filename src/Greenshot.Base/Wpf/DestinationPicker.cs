@@ -95,7 +95,8 @@ namespace Greenshot.Base.Wpf
             };
 
             var keys = AccessKeys();
-            foreach (var destination in destinations.Where(d => d != null).OrderBy(d => d, DestinationComparer.Instance))
+            // In the order of the user, see DestinationOrdering
+            foreach (var destination in DestinationOrdering.Sort(destinations, Dapplo.Ini.IniConfigRegistry.GetSection<ICoreConfiguration>()))
             {
                 if (!destination.IsAvailableFor(captureDetails))
                 {

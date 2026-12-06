@@ -340,6 +340,143 @@ namespace Greenshot.Settings.Views
             new AdministratorSettingsWindow(_viewModel) { Owner = this }.ShowDialog();
         }
 
+        // The order of the destinations: the tiles of "Destinations Greenshot offers" are dragged, or moved with Alt+arrow keys
+        private Point _destinationDragStart;
+        private DestinationViewModel _destinationDragItem;
+
+        private DestinationViewModel DestinationAt(DependencyObject element) =>
+            element == null ? null : (ItemsControl.ContainerFromElement(OfferedDestinationsList, element) as FrameworkElement)?.DataContext as DestinationViewModel;
+
+        private static T FindChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            for (int i = 0; parent != null && i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T found)
+                {
+                    return found;
+                }
+
+                var inner = FindChild<T>(child);
+                if (inner != null)
+                {
+                    return inner;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The keyboard stays on the check box of the moved tile, its container is new after the move
+        /// </summary>
+        private void FocusDestinationTile(DestinationViewModel item)
+        {
+            _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+            {
+                var container = OfferedDestinationsList.ItemContainerGenerator.ContainerFromItem(item) as FrameworkElement;
+                container?.BringIntoView();
+                FindChild<CheckBox>(container)?.Focus();
+            }));
+        }
+
+        /// <summary>
+        /// Alt+Left / Alt+Up one place earlier, Alt+Right / Alt+Down one place later
+        /// </summary>
+        private void OfferedDestinations_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            // With Alt the key comes as a system key
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if ((Keyboard.Modifiers & ModifierKeys.Alt) == 0 || (key != Key.Up && key != Key.Down && key != Key.Left && key != Key.Right))
+            {
+                return;
+            }
+
+            e.Handled = true;
+            var item = DestinationAt(e.OriginalSource as DependencyObject);
+            if (item != null && _viewModel.MoveDestination(item, key == Key.Up || key == Key.Left ? -1 : 1))
+            {
+                FocusDestinationTile(item);
+            }
+        }
+
+        private void DestinationOrderReset_Click(object sender, RoutedEventArgs e) => _viewModel.ResetDestinationOrder();
+
+        private void DestinationTileMoveUp_Click(object sender, RoutedEventArgs e) => MoveDestinationTile(sender, -1);
+
+        private void DestinationTileMoveDown_Click(object sender, RoutedEventArgs e) => MoveDestinationTile(sender, 1);
+
+        /// <summary>
+        /// The mini buttons of a tile, the keyboard goes to the check box of the moved tile
+        /// </summary>
+        private void MoveDestinationTile(object sender, int offset)
+        {
+            if ((sender as FrameworkElement)?.DataContext is DestinationViewModel item && _viewModel.MoveDestination(item, offset))
+            {
+                FocusDestinationTile(item);
+            }
+        }
+
+        private void OfferedDestinations_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _destinationDragStart = e.GetPosition(OfferedDestinationsList);
+            // The mini buttons click, they don't drag
+            var source = e.OriginalSource as DependencyObject;
+            for (var element = source; element != null; element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element))
+            {
+                if (element is System.Windows.Controls.Primitives.ButtonBase and not CheckBox)
+                {
+                    _destinationDragItem = null;
+                    return;
+                }
+            }
+            _destinationDragItem = DestinationAt(source);
+        }
+
+        private void OfferedDestinations_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || _destinationDragItem?.Destination == null)
+            {
+                return;
+            }
+
+            var moved = e.GetPosition(OfferedDestinationsList) - _destinationDragStart;
+            if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance)
+            {
+                return;
+            }
+
+            var item = _destinationDragItem;
+            _destinationDragItem = null;
+            // The check box which got the mouse down must not toggle when the drag ends
+            Mouse.Capture(null);
+            DragDrop.DoDragDrop(OfferedDestinationsList, new DataObject(typeof(DestinationViewModel), item), DragDropEffects.Move);
+        }
+
+        /// <summary>
+        /// The dragged tile moves along while it is dragged, so the tiles show where it goes
+        /// </summary>
+        private void OfferedDestinations_DragOver(object sender, DragEventArgs e)
+        {
+            e.Handled = true;
+            if (e.Data.GetData(typeof(DestinationViewModel)) is not DestinationViewModel dragged)
+            {
+                e.Effects = DragDropEffects.None;
+                return;
+            }
+
+            e.Effects = DragDropEffects.Move;
+            _viewModel.MoveDestination(dragged, DestinationAt(e.OriginalSource as DependencyObject));
+        }
+
+        private void OfferedDestinations_Drop(object sender, DragEventArgs e)
+        {
+            e.Handled = true;
+            if (e.Data.GetData(typeof(DestinationViewModel)) is DestinationViewModel dropped)
+            {
+                FocusDestinationTile(dropped);
+            }
+        }
+
         private void RemoveFixedCaptureSize_Click(object sender, RoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is FixedCaptureSizeItem item)
@@ -548,6 +685,7 @@ namespace Greenshot.Settings.Views
             
             _viewModel.CoreConfiguration.OutputDestinations = destinations;
             _viewModel.SaveRestrictions();
+            _viewModel.SaveDestinationOrder();
 
             _viewModel.SaveRecipeOptions();
             _viewModel.SaveHotkeys();
