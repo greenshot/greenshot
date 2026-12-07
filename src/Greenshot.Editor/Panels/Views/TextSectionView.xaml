@@ -12,6 +12,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Greenshot.Base;component/Wpf/Styles/GreenshotStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
             <Style x:Key="FormatButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
                 <Setter Property="MinWidth" Value="28"/>
                 <Setter Property="Padding" Value="6,2"/>
@@ -38,6 +39,8 @@
                     ToolTip="{wpf:Text Editor.TextCode}" AutomationProperties.Name="{wpf:Text Editor.TextCode}"/>
             <Button Style="{StaticResource FormatButtonStyle}" Click="Bullet_Click" Content="&#x2022;"
                     ToolTip="{wpf:Text Editor.TextBullet}" AutomationProperties.Name="{wpf:Text Editor.TextBullet}"/>
+            <Button Style="{StaticResource FormatButtonStyle}" Click="Variables_Click" Content="${ }"
+                    ToolTip="{wpf:Text Editor.TextVariables}" AutomationProperties.Name="{wpf:Text Editor.TextVariables}"/>
         </WrapPanel>
 
         <!-- The color of the selected part -->
@@ -69,6 +72,9 @@
         <TextBox x:Name="SourceBox" Style="{StaticResource GreenshotTextBoxStyle}" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="320" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                  FontFamily="Consolas" AutomationProperties.Name="{wpf:Text Editor.SectionText}" PreviewKeyDown="Source_PreviewKeyDown"/>
+        <!-- A problem in a ${...}: the text is drawn as it is typed until it is right -->
+        <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding Problem}" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisibility}}"
+                   Foreground="{Binding Path=(wpf:ThemeScope.Theme).ErrorBrush, RelativeSource={RelativeSource Self}}" wpf:LiveRegion.Mode="Polite"/>
         <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{wpf:Text Editor.TextMarkdownHelp}"/>
     </StackPanel>
 </UserControl>

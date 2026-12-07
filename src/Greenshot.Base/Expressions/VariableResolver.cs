@@ -419,6 +419,7 @@ namespace Greenshot.Base.Expressions
                 case TemplatePurpose.FileName:
                     return CultureInfo.CurrentCulture;
                 case TemplatePurpose.Text:
+                case TemplatePurpose.Markdown:
                     return Texts.CurrentCulture ?? CultureInfo.CurrentCulture;
                 default:
                     return CultureInfo.InvariantCulture;
@@ -684,7 +685,12 @@ namespace Greenshot.Base.Expressions
             {
                 object value = Evaluate(segment.Expression);
                 string text = ToText(value, segment.Format, _culture);
-                return _purpose == TemplatePurpose.FileName ? FileNameSafe(text) : text;
+                return _purpose switch
+                {
+                    TemplatePurpose.FileName => FileNameSafe(text),
+                    TemplatePurpose.Markdown => Greenshot.ImageSharpDrawing.MarkdownText.Escape(text),
+                    _ => text
+                };
             }
 
             public object Evaluate(ExpressionNode node)

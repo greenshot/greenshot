@@ -29,9 +29,17 @@ Without Beta tester, texts are edited on the picture as before. A formatted text
 Attributes can be combined: `[Warning]{color=red size=150%}`. Every line break is a new line. The color, size and font of the whole text are
 still those of the element (tool bar). Sizes in percent grow and shrink with the text when it is resized.
 
+## Variables
+
+A formatted text can hold the variables of [variables.md](variables.md), e.g. `**${payload.title}**` or
+`Taken ${payload.time:g} by ${user.username}`. They are filled in with the values of the capture every time the text is drawn, so
+`${time.now}` shows the time of the last drawing (and an export the time of the export). A value shows as it is: a `*` in a window
+title doesn't start italic. The `${ }` button lists the values and functions. While a `${...}` has a problem, the Text section shows
+it in red and the text is drawn as it is typed. `$${` writes a `${` as it is.
+
 ## Files
 
-The Markdown is stored in the text of the element, and the `.greenshot` file marks the text as Markdown. Greenshot 1.3 opens these files and
+The Markdown is stored in the text of the element (with its `${...}`, not their values), and the `.greenshot` file marks the text as Markdown. Greenshot 1.3 opens these files and
 shows the Markdown as it is. Texts from 1.3 files are plain text; they become Markdown when they are changed in the Text section, their
 characters are kept as they are (e.g. a `*` becomes `\*`).
 

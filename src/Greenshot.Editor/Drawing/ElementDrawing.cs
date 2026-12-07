@@ -205,7 +205,8 @@ namespace Greenshot.Editor.Drawing
             var textFont = TextContainer.TextFontOf(font);
             var horizontal = TextContainer.Placement(element.StringFormat?.Alignment);
             var vertical = TextContainer.Placement(element.StringFormat?.LineAlignment);
-            var formatted = element.IsMarkdown ? MarkdownText.Parse(text) : FormattedText.Plain(text);
+            // Variables are filled in now, the drawing runs later on another thread
+            var formatted = element.IsMarkdown ? MarkdownText.Parse(element.RenderedMarkdown()) : FormattedText.Plain(text);
             return (image, values) => Texts.Draw(image, values, bounds, formatted, textFont, color, horizontal, vertical, lineThickness, shadow);
         }
 

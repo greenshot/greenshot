@@ -45,6 +45,12 @@ namespace Greenshot.Base.Expressions
         /// <summary>A text for people (footer, e-mail subject, caption, clipboard text): all values, UI language</summary>
         Text,
 
+        /// <summary>
+        /// A formatted text in Markdown (a text box in the editor): like <see cref="Text"/>, each value is escaped so it shows as it is
+        /// (a * in a window title doesn't start italic)
+        /// </summary>
+        Markdown,
+
         /// <summary>A condition (when, enabled, conditional branches): the result is a boolean</summary>
         Condition,
 

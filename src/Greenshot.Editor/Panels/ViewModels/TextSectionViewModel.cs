@@ -22,6 +22,8 @@
 
 using System;
 using System.ComponentModel;
+using System.Linq;
+using Greenshot.Base.Expressions;
 using Greenshot.Base.Interfaces.Editor;
 using Greenshot.Editor.Drawing;
 using Greenshot.Editor.Panels.Sections;
@@ -81,12 +83,40 @@ namespace Greenshot.Editor.Panels.ViewModels
                 }
 
                 _source = value;
+                UpdateProblem();
                 if (_text != null && _surface != null)
                 {
                     _text.ChangeMarkdown(value);
                     _surface.Modified = true;
                 }
             }
+        }
+
+        /// <summary>
+        /// What is wrong with a ${...} in the text, empty when nothing; the text is drawn as it is typed until it is right
+        /// </summary>
+        public string Problem { get; private set; } = string.Empty;
+
+        public bool HasProblem => Problem.Length > 0;
+
+        /// <summary>
+        /// The values and functions a text can use, for the help window
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyList<ExpressionHelpEntry> VariablesHelp() => ExpressionHelp.For(TemplatePurpose.Markdown);
+
+        private void UpdateProblem()
+        {
+            string problem = _source.IndexOf("${", StringComparison.Ordinal) < 0
+                ? string.Empty
+                : VariableResolver.Instance.Validate(_source, TemplatePurpose.Markdown).FirstOrDefault(error => !error.IsWarning)?.Message ?? string.Empty;
+            if (problem == Problem)
+            {
+                return;
+            }
+
+            Problem = problem;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Problem)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasProblem)));
         }
 
         /// <summary>
@@ -149,6 +179,7 @@ namespace Greenshot.Editor.Panels.ViewModels
             }
 
             _source = source;
+            UpdateProblem();
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Source)));
         }
 

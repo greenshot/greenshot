@@ -26,6 +26,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Windows.Forms;
 using Dapplo.Ini;
@@ -33,6 +34,7 @@ using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Gdi32;
 using Greenshot.Base.Core;
+using Greenshot.Base.Expressions;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Drawing;
 using Greenshot.Base.Languages;
@@ -86,6 +88,13 @@ namespace Greenshot.Editor.Drawing
         [NonSerialized] private Bitmap _formattedTextBitmap;
 
         [NonSerialized] private string _formattedTextKey;
+
+        /// <summary>
+        /// The Markdown last checked for variables, and whether its ${...} can be filled in (see <see cref="RenderedMarkdown"/>)
+        /// </summary>
+        [NonSerialized] private string _checkedTemplate;
+
+        [NonSerialized] private bool _templateUsable;
 
         /// <summary>
         /// The text is Markdown: drawn formatted, edited in the Text section of the editor's panel
@@ -148,7 +157,39 @@ namespace Greenshot.Editor.Drawing
         /// <summary>
         /// The text as Markdown: a plain text escaped, so it shows the same
         /// </summary>
-        internal string MarkdownSource => textIsMarkdown ? text ?? string.Empty : MarkdownText.Escape(text);
+        internal string MarkdownSource => textIsMarkdown ? text ?? string.Empty : MarkdownText.Escape(text).Replace("${", "$${");
+
+        /// <summary>
+        /// The Markdown with its ${...} filled in with the values of the capture now (e.g. ${payload.title}, ${time.now}); values are escaped,
+        /// they show as they are. With a problem in a ${...} (shown in the Text section) the text is drawn as it is typed.
+        /// </summary>
+        internal string RenderedMarkdown()
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf("${", StringComparison.Ordinal) < 0)
+            {
+                return text;
+            }
+
+            if (!string.Equals(_checkedTemplate, text, StringComparison.Ordinal))
+            {
+                _checkedTemplate = text;
+                _templateUsable = !VariableResolver.Instance.Validate(text, TemplatePurpose.Markdown).Any(error => !error.IsWarning);
+            }
+
+            if (!_templateUsable)
+            {
+                return text;
+            }
+
+            try
+            {
+                return VariableResolver.Instance.Render(text, TemplatePurpose.Markdown, VariableScope.ForCapture(InternalParent?.CaptureDetails));
+            }
+            catch (Exception ex) when (ex is TemplateException or FormatException)
+            {
+                return text;
+            }
+        }
 
         /// <summary>
         /// Texts are edited in the Text section of the panel (with Markdown) instead of on the canvas: a beta feature for now
@@ -824,7 +865,8 @@ namespace Greenshot.Editor.Drawing
         /// </summary>
         private void DrawFormattedText(Graphics graphics, NativeRect rect, int lineThickness, Color lineColor, bool drawShadow)
         {
-            if (string.IsNullOrEmpty(text) || _font == null || rect.Width <= 0 || rect.Height <= 0)
+            string markdown = RenderedMarkdown();
+            if (string.IsNullOrEmpty(markdown) || _font == null || rect.Width <= 0 || rect.Height <= 0)
             {
                 return;
             }
@@ -832,19 +874,19 @@ namespace Greenshot.Editor.Drawing
             // The shadow falls up to 4 pixels right of and below the box
             const int shadowRoom = 5;
             int width = rect.Width + shadowRoom, height = rect.Height + shadowRoom;
-            string key = string.Join("|", text, width, height, _font.FontFamily.Name, _font.Size, _font.Bold, _font.Italic, lineColor.ToArgb(),
+            string key = string.Join("|", markdown, width, height, _font.FontFamily.Name, _font.Size, _font.Bold, _font.Italic, lineColor.ToArgb(),
                 _stringFormat?.Alignment, _stringFormat?.LineAlignment, lineThickness, drawShadow);
             if (_formattedTextBitmap == null || key != _formattedTextKey)
             {
                 _formattedTextBitmap?.Dispose();
-                _formattedTextBitmap = FormattedTextBitmap(width, height, rect.Width, rect.Height, lineThickness, lineColor, drawShadow);
+                _formattedTextBitmap = FormattedTextBitmap(markdown, width, height, rect.Width, rect.Height, lineThickness, lineColor, drawShadow);
                 _formattedTextKey = key;
             }
 
             graphics.DrawImage(_formattedTextBitmap, new Rectangle(rect.X, rect.Y, width, height), 0, 0, width, height, GraphicsUnit.Pixel);
         }
 
-        private Bitmap FormattedTextBitmap(int width, int height, int boxWidth, int boxHeight, int lineThickness, Color lineColor, bool drawShadow)
+        private Bitmap FormattedTextBitmap(string markdown, int width, int height, int boxWidth, int boxHeight, int lineThickness, Color lineColor, bool drawShadow)
         {
             var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
             var bitmapData = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
@@ -853,7 +895,7 @@ namespace Greenshot.Editor.Drawing
                 unsafe
                 {
                     using var image = SixLabors.ImageSharp.Image.WrapMemory<Bgra32>((void*)bitmapData.Scan0, width, height);
-                    SharpTexts.Draw(image, ImageValues.Srgb, new SixLabors.ImageSharp.Rectangle(0, 0, boxWidth, boxHeight), MarkdownText.Parse(text), TextFontOf(_font),
+                    SharpTexts.Draw(image, ImageValues.Srgb, new SixLabors.ImageSharp.Rectangle(0, 0, boxWidth, boxHeight), MarkdownText.Parse(markdown), TextFontOf(_font),
                         new Rgba32(lineColor.R, lineColor.G, lineColor.B, lineColor.A), Placement(_stringFormat?.Alignment), Placement(_stringFormat?.LineAlignment),
                         lineThickness, drawShadow);
                 }

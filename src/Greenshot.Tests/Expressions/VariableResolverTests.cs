@@ -153,6 +153,17 @@ namespace Greenshot.Tests.Expressions
             Assert.Equal(false, _resolver.Evaluate("${payload.title}", Scope(""), TemplatePurpose.Condition));
         }
 
+        [Fact]
+        public void Render_Markdown_EscapesTheValuesNotTheTemplate()
+        {
+            string rendered = _resolver.Render("**Title:** ${payload.title}", TemplatePurpose.Markdown, Scope("my_*draft* [1]"));
+
+            Assert.Equal("**Title:** my\\_\\*draft\\* \\[1]", rendered);
+            var parsed = Greenshot.ImageSharpDrawing.MarkdownText.Parse(rendered);
+            Assert.Equal("Title: my_*draft* [1]", parsed.Text);
+            Assert.Single(parsed.Runs);
+        }
+
         [Theory]
         [InlineData("${payload.title")]
         [InlineData("${1 +}")]

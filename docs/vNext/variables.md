@@ -131,6 +131,7 @@ Each place says what the text is for. That decides what it may use and how value
 | Command | the program of an external command | only trusted values |
 | Argument | the arguments of an external command | only trusted values and `${export.file}`; nothing is quoted for you, write `"${export.file}"` |
 | Text | print footer, Outlook subject, clipboard text, captions | everything; dates in the language of Greenshot |
+| Markdown | formatted text boxes and speech bubbles in the editor (beta) | like Text; each value is escaped, so a `*` or `_` in a window title shows as it is ([formatted-text.md](formatted-text.md)) |
 | Condition, Value | recipe `when`, parameters | everything; a single `${...}` keeps its type (number, true/false) |
 
 ## Counters

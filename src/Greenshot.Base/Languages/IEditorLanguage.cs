@@ -277,6 +277,11 @@ namespace Greenshot.Base.Languages
         string TextColor { get; }
 
         /// <summary>
+        /// Variables
+        /// </summary>
+        string TextVariables { get; }
+
+        /// <summary>
         /// Help for the Markdown of a text
         /// </summary>
         string TextMarkdownHelp { get; }

@@ -111,6 +111,12 @@ namespace Greenshot.Editor.Panels.Views
             SourceBox.Focus();
         }
 
+        /// <summary>
+        /// The values and functions a text can use; Enter in the list copies one, to paste it into the text
+        /// </summary>
+        private void Variables_Click(object sender, RoutedEventArgs e) =>
+            Base.Wpf.Views.ExpressionHelpWindow.ShowFor(TextSectionViewModel.VariablesHelp(), Window.GetWindow(this));
+
         private void Color_Click(object sender, RoutedEventArgs e)
         {
             if (sender is FrameworkElement { Tag: string color })
