@@ -19,14 +19,22 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
+using Dapplo.Windows.Dpi;
+using Dapplo.Windows.Gdi32;
+using Dapplo.Windows.Gdi32.SafeHandles;
+using Dapplo.Windows.Gdi32.Structs;
 using Dapplo.Windows.Icons;
+using Dapplo.Windows.Icons.Structs;
 using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Structs;
 using Greenshot.Base.Capturing;
 using Greenshot.Base.Interfaces;
 using log4net;
@@ -90,8 +98,58 @@ namespace Greenshot.Base.Core
                 // Set the location
                 capture.CursorLocation = new NativePoint(x, y);
                 capture.Cursor = capturedCursor;
+                if (Log.IsInfoEnabled)
+                {
+                    Log.InfoFormat("Captured cursor {0}x{1} ({2}), hot spot {3},{4}; {5}", capturedCursor.Size.Width, capturedCursor.Size.Height,
+                        capturedCursor.MaskLayer == null ? "alpha" : "mask", capturedCursor.HotSpot.X, capturedCursor.HotSpot.Y, DescribeCurrentCursor(cursorLocation));
+                }
             }
             return capture;
+        }
+
+        /// <summary>
+        /// What Windows says about the cursor and the settings its size depends on, for the log: the captured cursor looks blocky when
+        /// Windows draws the pointer bigger than the bitmaps of the cursor handle and the capture couldn't get it at that size
+        /// </summary>
+        /// <param name="cursorLocation">NativePoint with the mouse position, for the scale of the screen under it</param>
+        /// <returns>string</returns>
+        private static string DescribeCurrentCursor(NativePoint cursorLocation)
+        {
+            try
+            {
+                var settings = $"pointer size {CursorHelper.GetCursorBaseSize()}, system DPI {NativeDpiMethods.GetDpiForSystem()}, DPI under the cursor {NativeDpiMethods.GetDpi(cursorLocation)}";
+                var cursorInfo = CursorInfo.Create();
+                if (!NativeCursorMethods.GetCursorInfo(ref cursorInfo))
+                {
+                    return settings;
+                }
+                var iconInfo = IconInfoEx.Create();
+                if (!NativeIconMethods.GetIconInfoEx(cursorInfo.CursorHandle, ref iconInfo))
+                {
+                    return settings;
+                }
+                iconInfo.TakeBitmaps(out var maskBitmap, out var colorBitmap);
+                using (maskBitmap)
+                using (colorBitmap)
+                {
+                    return $"{settings}; handle: color {BitmapSize(colorBitmap)}, mask {BitmapSize(maskBitmap)}, hot spot {iconInfo.Hotspot.X},{iconInfo.Hotspot.Y}, " +
+                           $"module '{iconInfo.ModuleName}', resource {iconInfo.ResourceId} '{iconInfo.ResourceName}'";
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"no cursor details: {ex.Message}";
+            }
+        }
+
+        private static string BitmapSize(SafeHBitmapHandle bitmap)
+        {
+            if (bitmap.IsInvalid)
+            {
+                return "none";
+            }
+            var gdiBitmap = new GdiBitmap();
+            return Gdi32Api.GetObject(bitmap, Marshal.SizeOf(typeof(GdiBitmap)), ref gdiBitmap) > 0 ? $"{gdiBitmap.Width}x{Math.Abs(gdiBitmap.Height)}" : "unknown";
         }
 
         /// <summary>
