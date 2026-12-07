@@ -60,6 +60,7 @@ namespace Greenshot.Editor.Forms
             {
                 new SizeAndPositionSection(),
                 new StyleAndSizeSection(),
+                new TextSection(),
                 new EmojiSection(EditorConfiguration),
                 new TornEdgesSection(EditorConfiguration)
             };

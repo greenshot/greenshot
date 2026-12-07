@@ -247,6 +247,41 @@ namespace Greenshot.Base.Languages
         string SectionStyleAndSize { get; }
 
         /// <summary>
+        /// Text
+        /// </summary>
+        string SectionText { get; }
+
+        /// <summary>
+        /// Underline
+        /// </summary>
+        string TextUnderline { get; }
+
+        /// <summary>
+        /// Strikeout
+        /// </summary>
+        string TextStrikeout { get; }
+
+        /// <summary>
+        /// Code
+        /// </summary>
+        string TextCode { get; }
+
+        /// <summary>
+        /// Bullet
+        /// </summary>
+        string TextBullet { get; }
+
+        /// <summary>
+        /// Color
+        /// </summary>
+        string TextColor { get; }
+
+        /// <summary>
+        /// Help for the Markdown of a text
+        /// </summary>
+        string TextMarkdownHelp { get; }
+
+        /// <summary>
         /// Effect
         /// </summary>
         string EffectsEffect { get; }

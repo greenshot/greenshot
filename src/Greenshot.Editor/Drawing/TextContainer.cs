@@ -24,9 +24,11 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.Serialization;
 using System.Windows.Forms;
+using Dapplo.Ini;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Gdi32;
@@ -36,6 +38,10 @@ using Greenshot.Base.Interfaces.Drawing;
 using Greenshot.Base.Languages;
 using Greenshot.Editor.Drawing.Fields;
 using Greenshot.Editor.Memento;
+using Greenshot.ImageSharpDrawing;
+using SharpTexts = Greenshot.ImageSharpDrawing.Texts;
+using Texts = Greenshot.Base.Languages.Texts;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace Greenshot.Editor.Drawing
 {
@@ -66,6 +72,26 @@ namespace Greenshot.Editor.Drawing
         // ReSharper disable once InconsistentNaming
         private string text;
 
+        /// <summary>
+        /// The text is Markdown (see <see cref="MarkdownText"/>). Files of 1.3 don't have it: their texts are plain. 1.3 ignores it and shows the
+        /// Markdown as it is. The name can't change due to file serialization.
+        /// </summary>
+        // ReSharper disable once InconsistentNaming
+        [OptionalField(VersionAdded = 2)]
+        private bool textIsMarkdown;
+
+        /// <summary>
+        /// The formatted text drawn last and what it was drawn for (see <see cref="DrawFormattedText"/>)
+        /// </summary>
+        [NonSerialized] private Bitmap _formattedTextBitmap;
+
+        [NonSerialized] private string _formattedTextKey;
+
+        /// <summary>
+        /// The text is Markdown: drawn formatted, edited in the Text section of the editor's panel
+        /// </summary>
+        public bool IsMarkdown => textIsMarkdown;
+
         // there is a binding on the following property!
         public string Text
         {
@@ -86,6 +112,48 @@ namespace Greenshot.Editor.Drawing
             text = newText;
             OnPropertyChanged("Text");
         }
+
+        /// <summary>
+        /// The text as Markdown, e.g. from the Text section: one undo step for the typing in a row. A plain text becomes Markdown.
+        /// </summary>
+        internal void ChangeMarkdown(string markdown)
+        {
+            markdown ??= string.Empty;
+            if (textIsMarkdown && string.Equals(text, markdown))
+            {
+                return;
+            }
+
+            if (IsUndoable)
+            {
+                _parent.MakeUndoable(new TextChangeMemento(this), true);
+            }
+
+            Invalidate();
+            textIsMarkdown = true;
+            text = markdown;
+            OnPropertyChanged("Text");
+            Invalidate();
+        }
+
+        /// <summary>
+        /// The text with its kind as it was, for undo and redo
+        /// </summary>
+        internal void RestoreText(string oldText, bool isMarkdown)
+        {
+            textIsMarkdown = isMarkdown;
+            ChangeText(oldText, false);
+        }
+
+        /// <summary>
+        /// The text as Markdown: a plain text escaped, so it shows the same
+        /// </summary>
+        internal string MarkdownSource => textIsMarkdown ? text ?? string.Empty : MarkdownText.Escape(text);
+
+        /// <summary>
+        /// Texts are edited in the Text section of the panel (with Markdown) instead of on the canvas: a beta feature for now
+        /// </summary>
+        internal static bool EditsInPanel => IniConfigRegistry.GetSection<ICoreConfiguration>()?.IsBetaTester == true;
 
         public TextContainer(ISurface parent) : base(parent)
         {
@@ -137,6 +205,10 @@ namespace Greenshot.Editor.Drawing
                     _textBox.Dispose();
                     _textBox = null;
                 }
+
+                _formattedTextBitmap?.Dispose();
+                _formattedTextBitmap = null;
+                _formattedTextKey = null;
             }
 
             base.Dispose(disposing);
@@ -223,7 +295,19 @@ namespace Greenshot.Editor.Drawing
                 }
                 else if (Selected && Status == EditStatus.DRAWING)
                 {
-                    ShowTextBox();
+                    if (EditsInPanel)
+                    {
+                        // A new text: Markdown from the start, there is nothing to convert. It is edited in the panel once it is drawn
+                        // (see HandleMouseUp), the keyboard doesn't leave the canvas while the mouse draws it.
+                        if (string.IsNullOrEmpty(text))
+                        {
+                            textIsMarkdown = true;
+                        }
+                    }
+                    else
+                    {
+                        ShowTextBox();
+                    }
                 }
                 else if (InternalParent != null && Selected && Status == EditStatus.IDLE && _textBox.Visible)
                 {
@@ -274,8 +358,34 @@ namespace Greenshot.Editor.Drawing
             }
         }
 
+        /// <summary>
+        /// The new text is drawn: with the panel, its text is edited there now
+        /// </summary>
+        public override void HandleMouseUp(int x, int y)
+        {
+            base.HandleMouseUp(x, y);
+            if (EditsInPanel)
+            {
+                StartEditing();
+            }
+        }
+
         public override void OnDoubleClick()
         {
+            StartEditing();
+        }
+
+        /// <summary>
+        /// Edit the text: in the Text section of the panel (beta), else in the text box on the canvas
+        /// </summary>
+        private void StartEditing()
+        {
+            if (EditsInPanel && InternalParent is Surface surface)
+            {
+                surface.RequestTextEditing(this);
+                return;
+            }
+
             ShowTextBox();
         }
 
@@ -288,7 +398,7 @@ namespace Greenshot.Editor.Drawing
             }
 
             var editItem = new ToolStripMenuItem(Texts.Editor.EditText);
-            editItem.Click += (_, _) => ShowTextBox();
+            editItem.Click += (_, _) => StartEditing();
             menu.Items.Add(editItem);
         }
 
@@ -691,8 +801,82 @@ namespace Greenshot.Editor.Drawing
             Color lineColor = GetFieldValueAsColor(FieldType.LINE_COLOR);
             bool drawShadow = shadow && (fillColor == Color.Transparent || fillColor == Color.Empty);
 
+            DrawElementText(graphics, rect, lineThickness, lineColor, drawShadow);
+        }
+
+        /// <summary>
+        /// The text of the element in its box: formatted when it is Markdown
+        /// </summary>
+        protected void DrawElementText(Graphics graphics, NativeRect rect, int lineThickness, Color lineColor, bool drawShadow)
+        {
+            if (textIsMarkdown)
+            {
+                DrawFormattedText(graphics, rect, lineThickness, lineColor, drawShadow);
+                return;
+            }
+
             DrawText(graphics, rect, lineThickness, lineColor, drawShadow, _stringFormat, text, _font);
         }
+
+        /// <summary>
+        /// The Markdown text drawn with ImageSharp (like for HDR, see ElementDrawing): letters, line breaks and shadow can look a little different
+        /// from a plain text. It is drawn again only when it or its look changes.
+        /// </summary>
+        private void DrawFormattedText(Graphics graphics, NativeRect rect, int lineThickness, Color lineColor, bool drawShadow)
+        {
+            if (string.IsNullOrEmpty(text) || _font == null || rect.Width <= 0 || rect.Height <= 0)
+            {
+                return;
+            }
+
+            // The shadow falls up to 4 pixels right of and below the box
+            const int shadowRoom = 5;
+            int width = rect.Width + shadowRoom, height = rect.Height + shadowRoom;
+            string key = string.Join("|", text, width, height, _font.FontFamily.Name, _font.Size, _font.Bold, _font.Italic, lineColor.ToArgb(),
+                _stringFormat?.Alignment, _stringFormat?.LineAlignment, lineThickness, drawShadow);
+            if (_formattedTextBitmap == null || key != _formattedTextKey)
+            {
+                _formattedTextBitmap?.Dispose();
+                _formattedTextBitmap = FormattedTextBitmap(width, height, rect.Width, rect.Height, lineThickness, lineColor, drawShadow);
+                _formattedTextKey = key;
+            }
+
+            graphics.DrawImage(_formattedTextBitmap, new Rectangle(rect.X, rect.Y, width, height), 0, 0, width, height, GraphicsUnit.Pixel);
+        }
+
+        private Bitmap FormattedTextBitmap(int width, int height, int boxWidth, int boxHeight, int lineThickness, Color lineColor, bool drawShadow)
+        {
+            var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            var bitmapData = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+            try
+            {
+                unsafe
+                {
+                    using var image = SixLabors.ImageSharp.Image.WrapMemory<Bgra32>((void*)bitmapData.Scan0, width, height);
+                    SharpTexts.Draw(image, ImageValues.Srgb, new SixLabors.ImageSharp.Rectangle(0, 0, boxWidth, boxHeight), MarkdownText.Parse(text), TextFontOf(_font),
+                        new Rgba32(lineColor.R, lineColor.G, lineColor.B, lineColor.A), Placement(_stringFormat?.Alignment), Placement(_stringFormat?.LineAlignment),
+                        lineThickness, drawShadow);
+                }
+            }
+            finally
+            {
+                bitmap.UnlockBits(bitmapData);
+            }
+
+            return bitmap;
+        }
+
+        /// <summary>
+        /// The font of the element for ImageSharp
+        /// </summary>
+        internal static TextFont TextFontOf(Font font) => new(font.FontFamily.Name, font.Size, font.Bold, font.Italic);
+
+        internal static TextPlacement Placement(StringAlignment? alignment) => alignment switch
+        {
+            StringAlignment.Near => TextPlacement.Near,
+            StringAlignment.Far => TextPlacement.Far,
+            _ => TextPlacement.Center
+        };
 
         /// <summary>
         /// This method can be used from other containers

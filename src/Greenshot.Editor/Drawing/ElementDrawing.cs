@@ -202,18 +202,12 @@ namespace Greenshot.Editor.Drawing
             {
                 return (_, _) => { };
             }
-            var textFont = new TextFont(font.FontFamily.Name, font.Size, font.Bold, font.Italic);
-            var horizontal = Placement(element.StringFormat?.Alignment);
-            var vertical = Placement(element.StringFormat?.LineAlignment);
-            return (image, values) => Texts.Draw(image, values, bounds, text, textFont, color, horizontal, vertical, lineThickness, shadow);
+            var textFont = TextContainer.TextFontOf(font);
+            var horizontal = TextContainer.Placement(element.StringFormat?.Alignment);
+            var vertical = TextContainer.Placement(element.StringFormat?.LineAlignment);
+            var formatted = element.IsMarkdown ? MarkdownText.Parse(text) : FormattedText.Plain(text);
+            return (image, values) => Texts.Draw(image, values, bounds, formatted, textFont, color, horizontal, vertical, lineThickness, shadow);
         }
-
-        private static TextPlacement Placement(StringAlignment? alignment) => alignment switch
-        {
-            StringAlignment.Near => TextPlacement.Near,
-            StringAlignment.Far => TextPlacement.Far,
-            _ => TextPlacement.Center
-        };
 
         /// <summary>
         /// True when the element is drawn on the HDR pixels (see <see cref="Of"/>), or draws nothing there (e.g. the crop frame). Elements of

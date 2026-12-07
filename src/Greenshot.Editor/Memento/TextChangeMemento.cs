@@ -31,11 +31,13 @@ namespace Greenshot.Editor.Memento
     {
         private TextContainer _textContainer;
         private readonly string _oldText;
+        private readonly bool _oldIsMarkdown;
 
         public TextChangeMemento(TextContainer textContainer)
         {
             _textContainer = textContainer;
             _oldText = textContainer.Text;
+            _oldIsMarkdown = textContainer.IsMarkdown;
         }
 
         public void Dispose()
@@ -63,7 +65,7 @@ namespace Greenshot.Editor.Memento
             // Before
             _textContainer.Invalidate();
             TextChangeMemento oldState = new TextChangeMemento(_textContainer);
-            _textContainer.ChangeText(_oldText, false);
+            _textContainer.RestoreText(_oldText, _oldIsMarkdown);
             // After
             _textContainer.Invalidate();
             return oldState;

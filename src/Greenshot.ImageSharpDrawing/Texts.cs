@@ -20,9 +20,11 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using SixLabors.Fonts;
+using SixLabors.Fonts.Unicode;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Drawing;
 using SixLabors.ImageSharp.Drawing.Processing;
@@ -91,8 +93,17 @@ namespace Greenshot.ImageSharpDrawing
         /// <param name="shadow">Draw the shadow (the editor's text box only without a fill color)</param>
         /// <param name="turn">Turns (moves, scales) the drawing, e.g. around the centre of a turned element; null for none</param>
         public static void Draw(Image image, ImageValues values, Rectangle box, string text, TextFont font, Rgba32 color, TextPlacement horizontal,
+            TextPlacement vertical, int lineThickness = 0, bool shadow = false, Matrix3x2? turn = null) =>
+            Draw(image, values, box, FormattedText.Plain(text), font, color, horizontal, vertical, lineThickness, shadow, turn);
+
+        /// <summary>
+        /// Like the plain text, with parts which look different (e.g. from <see cref="MarkdownText"/>): their own font, size, style,
+        /// color, underline or strikeout. The shadow has the shape of the formatted letters. Turned, the letters keep one color.
+        /// </summary>
+        public static void Draw(Image image, ImageValues values, Rectangle box, FormattedText formatted, TextFont font, Rgba32 color, TextPlacement horizontal,
             TextPlacement vertical, int lineThickness = 0, bool shadow = false, Matrix3x2? turn = null)
         {
+            string text = formatted?.Text;
             if (image == null || string.IsNullOrEmpty(text) || font == null || !(font.Size > 0))
             {
                 return;
@@ -120,15 +131,16 @@ namespace Greenshot.ImageSharpDrawing
                         if (turn is Matrix3x2 transform)
                         {
                             // The shadow falls the same way as that of an element which isn't turned
-                            DrawIn(context, box, text, resolved, Painting.Black(alpha), horizontal, vertical, transform * Matrix3x2.CreateTranslation(offset, offset));
+                            DrawIn(context, box, text, Runs(formatted, font, values, null), resolved, Painting.Black(alpha), horizontal, vertical, transform * Matrix3x2.CreateTranslation(offset, offset));
                         }
                         else
                         {
-                            DrawIn(context, new Rectangle(box.X + offset, box.Y + offset, box.Width, box.Height), text, resolved, Painting.Black(alpha), horizontal, vertical);
+                            DrawIn(context, new Rectangle(box.X + offset, box.Y + offset, box.Width, box.Height), text, Runs(formatted, font, values, Painting.Black(alpha)), resolved,
+                                Painting.Black(alpha), horizontal, vertical);
                         }
                     }
                 }
-                DrawIn(context, box, text, resolved, values.ColorOf(color), horizontal, vertical, turn);
+                DrawIn(context, box, text, Runs(formatted, font, values, null), resolved, values.ColorOf(color), horizontal, vertical, turn);
             });
         }
 
@@ -168,8 +180,8 @@ namespace Greenshot.ImageSharpDrawing
         /// <summary>
         /// The text wrapped in the box and placed in it, cut off at the box; turned, the letters are cut off at the box, then turned
         /// </summary>
-        private static void DrawIn(IImageProcessingContext context, Rectangle box, string text, Font font, Color color, TextPlacement horizontal,
-            TextPlacement vertical, Matrix3x2? turn = null)
+        private static void DrawIn(IImageProcessingContext context, Rectangle box, string text, IReadOnlyList<RichTextRun> runs, Font font, Color color,
+            TextPlacement horizontal, TextPlacement vertical, Matrix3x2? turn = null)
         {
             // The editor (Graphics.DrawString) leaves 1/6 em at both sides of the lines
             float padding = font.Size / 6;
@@ -198,7 +210,8 @@ namespace Greenshot.ImageSharpDrawing
                     TextPlacement.Near => VerticalAlignment.Top,
                     TextPlacement.Far => VerticalAlignment.Bottom,
                     _ => VerticalAlignment.Center
-                }
+                },
+                TextRuns = runs
             };
             var clip = new RectangularPolygon(box.X, box.Y, box.Width, box.Height);
             if (turn is Matrix3x2 transform)
@@ -211,6 +224,85 @@ namespace Greenshot.ImageSharpDrawing
             }
             context.Clip(clip, inside => inside.DrawText(options, text, color));
         }
+
+        /// <summary>
+        /// The parts of the text which look different as runs of ImageSharp: font, color and lines. The runs count graphemes.
+        /// </summary>
+        /// <param name="formatted">The text and its parts</param>
+        /// <param name="font">The font of the element</param>
+        /// <param name="values">The values of the image's pixels</param>
+        /// <param name="only">One color for all (the shadow), null for the colors of the parts</param>
+        private static IReadOnlyList<RichTextRun> Runs(FormattedText formatted, TextFont font, ImageValues values, Color? only)
+        {
+            if (formatted.Runs.Count == 0)
+            {
+                return null;
+            }
+            var graphemes = GraphemeIndexes(formatted.Text);
+            var runs = new List<RichTextRun>(formatted.Runs.Count);
+            foreach (var part in formatted.Runs)
+            {
+                var style = part.Style;
+                int start = graphemes[part.Start], end = graphemes[part.Start + part.Length];
+                if (end <= start)
+                {
+                    continue;
+                }
+                string family = style.Family ?? (style.Code ? MonospaceFamily() : font.Family);
+                var partFont = Resolve(new TextFont(family, style.SizeFor(font.Size), font.Bold || style.Bold, font.Italic || style.Italic));
+                if (partFont == null)
+                {
+                    continue;
+                }
+                var decorations = (style.Underline ? TextDecorations.Underline : TextDecorations.None) | (style.Strikeout ? TextDecorations.Strikeout : TextDecorations.None);
+                Color? partColor = only ?? (style.Color is Rgba32 rgba ? values.ColorOf(rgba) : null);
+                var run = new RichTextRun
+                {
+                    Start = start,
+                    End = end,
+                    Font = partFont,
+                    TextDecorations = decorations
+                };
+                if (partColor is Color fill)
+                {
+                    run.Brush = Brushes.Solid(fill);
+                    float thickness = Math.Max(1, partFont.Size / 14);
+                    run.UnderlinePen = style.Underline ? Pens.Solid(fill, thickness) : null;
+                    run.StrikeoutPen = style.Strikeout ? Pens.Solid(fill, thickness) : null;
+                }
+                runs.Add(run);
+            }
+            return runs;
+        }
+
+        /// <summary>
+        /// For each char of the text (and its end) the number of the grapheme it is in: what the runs of ImageSharp count
+        /// </summary>
+        private static int[] GraphemeIndexes(string text)
+        {
+            var indexes = new int[text.Length + 1];
+            int grapheme = 0, position = 0;
+            var graphemes = new SpanGraphemeEnumerator(text.AsSpan());
+            while (graphemes.MoveNext())
+            {
+                int length = graphemes.Current.Length;
+                for (int i = 0; i < length && position + i < text.Length; i++)
+                {
+                    indexes[position + i] = grapheme;
+                }
+                position += length;
+                grapheme++;
+            }
+            for (int i = position; i <= text.Length; i++)
+            {
+                indexes[i] = grapheme;
+            }
+            return indexes;
+        }
+
+        private static string MonospaceFamily() => MonospaceFamilies.FirstOrDefault(name => SystemFonts.TryGet(name, out _)) ?? MonospaceFamilies[0];
+
+        private static readonly string[] MonospaceFamilies = { "Consolas", "Cascadia Mono", "Courier New", "DejaVu Sans Mono", "Liberation Mono" };
 
         /// <summary>
         /// The installed font of the family, else of a fallback; null without any font

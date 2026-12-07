@@ -1,0 +1,74 @@
+<!--
+    The Text section (beta): the Markdown of the selected text, buttons put the formatting around the selected part of it
+-->
+<UserControl x:Class="Greenshot.Editor.Panels.Views.TextSectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wpf="clr-namespace:Greenshot.Base.Wpf;assembly=Greenshot.Base"
+             xmlns:vm="clr-namespace:Greenshot.Editor.Panels.ViewModels"
+             Foreground="{Binding Path=(wpf:ThemeScope.Theme).ForegroundBrush, RelativeSource={RelativeSource Self}}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Greenshot.Base;component/Wpf/Styles/GreenshotStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="FormatButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                <Setter Property="MinWidth" Value="28"/>
+                <Setter Property="Padding" Value="6,2"/>
+                <Setter Property="Margin" Value="0,0,4,4"/>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel Margin="0,2,0,0">
+        <WrapPanel>
+            <Button Style="{StaticResource FormatButtonStyle}" Click="Bold_Click" FontWeight="Bold" Content="B"
+                    ToolTip="{wpf:Text Editor.Bold}" AutomationProperties.Name="{wpf:Text Editor.Bold}"/>
+            <Button Style="{StaticResource FormatButtonStyle}" Click="Italic_Click" FontStyle="Italic" Content="I"
+                    ToolTip="{wpf:Text Editor.Italic}" AutomationProperties.Name="{wpf:Text Editor.Italic}"/>
+            <Button Style="{StaticResource FormatButtonStyle}" Click="Underline_Click" ToolTip="{wpf:Text Editor.TextUnderline}"
+                    AutomationProperties.Name="{wpf:Text Editor.TextUnderline}">
+                <TextBlock Text="U" TextDecorations="Underline"/>
+            </Button>
+            <Button Style="{StaticResource FormatButtonStyle}" Click="Strikeout_Click" ToolTip="{wpf:Text Editor.TextStrikeout}"
+                    AutomationProperties.Name="{wpf:Text Editor.TextStrikeout}">
+                <TextBlock Text="S" TextDecorations="Strikethrough"/>
+            </Button>
+            <Button Style="{StaticResource FormatButtonStyle}" Click="Code_Click" FontFamily="Consolas" Content="&lt;/&gt;"
+                    ToolTip="{wpf:Text Editor.TextCode}" AutomationProperties.Name="{wpf:Text Editor.TextCode}"/>
+            <Button Style="{StaticResource FormatButtonStyle}" Click="Bullet_Click" Content="&#x2022;"
+                    ToolTip="{wpf:Text Editor.TextBullet}" AutomationProperties.Name="{wpf:Text Editor.TextBullet}"/>
+        </WrapPanel>
+
+        <!-- The color of the selected part -->
+        <ItemsControl ItemsSource="{x:Static vm:TextSectionViewModel.Colors}" Margin="0,0,0,4" AutomationProperties.Name="{wpf:Text Editor.TextColor}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Style="{StaticResource PaletteSwatchStyle}" Width="20" Height="20" Background="{Binding}" Tag="{Binding}" Click="Color_Click"
+                            ToolTip="{Binding}" AutomationProperties.Name="{Binding}"/>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="SizeBox" Grid.Column="0" Width="80" Margin="0,0,6,0" ItemsSource="{x:Static vm:TextSectionViewModel.Sizes}"
+                      ToolTip="{wpf:Text Editor.Fontsize}" AutomationProperties.Name="{wpf:Text Editor.Fontsize}" SelectionChanged="Size_SelectionChanged"/>
+            <ComboBox x:Name="FontBox" Grid.Column="1" ToolTip="{wpf:Text Editor.FontFamily}" AutomationProperties.Name="{wpf:Text Editor.FontFamily}"
+                      SelectionChanged="Font_SelectionChanged"/>
+        </Grid>
+
+        <TextBox x:Name="SourceBox" Style="{StaticResource GreenshotTextBoxStyle}" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
+                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="320" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                 FontFamily="Consolas" AutomationProperties.Name="{wpf:Text Editor.SectionText}" PreviewKeyDown="Source_PreviewKeyDown"/>
+        <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{wpf:Text Editor.TextMarkdownHelp}"/>
+    </StackPanel>
+</UserControl>

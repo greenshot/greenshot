@@ -382,7 +382,7 @@ namespace Greenshot.Editor.Drawing
             tail.Dispose();
 
             // Draw the text
-            DrawText(graphics, rect, lineThickness, lineColor, shadow, StringFormat, Text, Font);
+            DrawElementText(graphics, rect, lineThickness, lineColor, shadow);
         }
 
         public override bool Contains(int x, int y)

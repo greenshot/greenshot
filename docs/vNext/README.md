@@ -17,6 +17,7 @@ work differently there, and they can still change before the release. The docume
 | [custom-uploader.md](custom-uploader.md) | Uploading to a service of your choice with an uploader file (.sxcu) |
 | [image-search.md](image-search.md) | Searching the web for a capture with Bing or Yandex (beta) |
 | [editor-panels.md](editor-panels.md) | The panel area of the editor: the Selection panel with size, position and the emoji picker |
+| [formatted-text.md](formatted-text.md) | Formatted text (beta): Markdown in text boxes and speech bubbles, edited in the Text section |
 | [stamps.md](stamps.md) | Stamps: small images to insert into the editor or give to other programs |
 | [greenboard.md](greenboard.md) | GreenBoard (beta): draw on the screen and point at it while presenting |
 | [collage.md](collage.md) | Collages: several images in one, arranged with a layout (beta) |

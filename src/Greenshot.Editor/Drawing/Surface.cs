@@ -1173,6 +1173,26 @@ namespace Greenshot.Editor.Drawing
         internal void RequestProperties() => PropertiesRequested?.Invoke(this, EventArgs.Empty);
 
         /// <summary>
+        /// A text asks to be edited in the Text section of the panel (see <see cref="TextContainer"/>); the section takes the keyboard
+        /// </summary>
+        internal event EventHandler TextEditingRequested;
+
+        /// <summary>
+        /// The text which asked to be edited, until the Text section took it (it may be created after the request)
+        /// </summary>
+        internal TextContainer TextToEdit { get; set; }
+
+        /// <summary>
+        /// Show the Text section for the text and move the keyboard into it
+        /// </summary>
+        internal void RequestTextEditing(TextContainer textContainer)
+        {
+            TextToEdit = textContainer;
+            RequestProperties();
+            TextEditingRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
         /// Undo the last action
         /// </summary>
         public void Undo()
