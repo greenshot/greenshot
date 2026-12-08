@@ -20,7 +20,7 @@
     <PackageReference Include="Dapplo.Ini" Version="2.0.16" />
     <PackageReference Include="Dapplo.Ini.Generator" Version="2.0.16" />
     <!-- The live zoom and hiding the mouse cursor -->
-    <PackageReference Include="Dapplo.Windows.Magnification" Version="3.33.2" />
+    <PackageReference Include="Dapplo.Windows.Magnification" Version="3.33.9" />
     <!-- Lottie animations (Skottie of Skia). Only the managed part: libSkiaSharp.dll (11 MB) is downloaded when the user turns the
          animations on (Lottie/LottieRuntime.cs). The version is the one of Avalonia.Skia, so the move to Avalonia brings the same Skia. -->
     <PackageReference Include="SkiaSharp" Version="3.119.4" />

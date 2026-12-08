@@ -155,6 +155,7 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Enhanced cursor capture logic to reflect real cursor size
 - More accurate cursor representation in screenshots
 - The captured cursor is only as big as the visible pointer, without the empty space around it
+- An enlarged mouse pointer is captured with smooth edges, like Windows shows it
 - By @Lakritzator
 
 **Windows 11 Capture Behavior** (#771)
