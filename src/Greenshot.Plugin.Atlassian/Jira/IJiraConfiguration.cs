@@ -39,6 +39,7 @@ public interface IJiraConfiguration : IIniSection
     [DefaultValue("https://jira")]
     [Required(ErrorMessage = "Jira URL is required.")]
     [PolicyCategory(PolicyCategories.Common)]
+    [NotChangeableByLink]
     string Url { get; set; }
 
     [Description("What file type to use for uploading")]

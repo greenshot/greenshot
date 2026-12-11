@@ -1267,6 +1267,17 @@
                                     </CheckBox.IsEnabled>
                                 </CheckBox>
 
+                                <!-- Opt-in for greenshot:config links: a web page can open such a link, every link still asks (SettingsLink) -->
+                                <CheckBox Content="{wpf:Text Settings.ExpertAllowsettingslinks}"
+                                          IsChecked="{Binding CoreConfiguration.AllowSettingsLinks, Mode=TwoWay}">
+                                    <CheckBox.IsEnabled>
+                                        <MultiBinding Converter="{StaticResource FixedToEnabledConverter}" ConverterParameter="AllowSettingsLinks">
+                                            <Binding Path="ExpertModeEnabled"/>
+                                            <Binding Path="CoreConfiguration"/>
+                                        </MultiBinding>
+                                    </CheckBox.IsEnabled>
+                                </CheckBox>
+
                                 <!-- Memory and speed, collapsed: the header shows the profile the settings match. The profile sets the settings, which can also be changed one by one -->
                                 <Expander Margin="0,8,0,5" Style="{StaticResource ExpanderStyle}"
                                           AutomationProperties.Name="{wpf:Text Settings.MemoryProfile}">

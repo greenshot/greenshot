@@ -162,8 +162,27 @@ Both opaque (`greenshot:<action>`) and hierarchical (`greenshot://<action>`) URI
 | `greenshot:recipe-manager` | Recipe Manager Window | — |
 | `greenshot:recipe/<id>` | Executes a specific recipe | Arbitrary query parameters passed as recipe variables |
 | `greenshot:install-recipe` | Installs a recipe from the recipe catalog, after the approval window (see [capture-recipes.md](capture-recipes.md#recipes-from-the-catalog)) | `?id=<catalog id>` |
+| `greenshot:config` | Changes settings, after the confirmation window, only when the Expert setting allows it (see [Settings links](#settings-links-greenshotconfig)) | `?<Section>.<Key>=<value>`, several joined with `&` |
 
-Any web page can open a `greenshot:` URL, so only the commands listed above are accepted from this source (e.g. `greenshot://exit` is rejected). A link never changes a setting: `greenshot:log` only filters the log, the log level is changed only in the log viewer itself. A recipe can only be started via `greenshot:recipe/<id>` (or from the browser extension) when its Commandline trigger sets `"AllowBrowserInvocation": true`.
+Any web page can open a `greenshot:` URL, so only the commands listed above are accepted from this source (e.g. `greenshot://exit` is rejected). Only `greenshot:config` changes settings, see below: `greenshot:log` only filters the log, the log level is changed only in the log viewer itself. A recipe can only be started via `greenshot:recipe/<id>` (or from the browser extension) when its Commandline trigger sets `"AllowBrowserInvocation": true`.
+
+#### Settings links (`greenshot:config`)
+A link like `greenshot:config?Core.ReadApplicationText=False&Core.CaptureMousepointer=True` changes settings, e.g. from an answer
+to an issue: the names are those of greenshot.ini (`<Section>.<Key>`), the values are written as greenshot.ini writes them, an empty
+value sets the default. Code: `Greenshot/Settings/SettingsLink.cs`.
+
+- **Opt-in:** off by default. "Let greenshot:config links change settings" on the Expert tab (`AllowSettingsLinks` in `[Core]`)
+  switches it on; an administrator can fix it in greenshot-fixed.ini or by policy. While it is off, a link only shows what it
+  would change and offers the Expert settings.
+- **Confirmation:** a window lists every setting of the link with its description, current value and new value, or why it isn't
+  changed. The buttons react only after 3 seconds, Cancel is the default of Enter and Escape. Nothing changes before "Change
+  settings". The window is English only, like the descriptions of the settings it shows.
+- **Never changed by a link:** settings fixed by the administrator; runtime state (`[NotAdministrable]`); credentials, tokens
+  and proxy settings (the same names as `${config.*}` hides); and what decides what Greenshot loads, runs, trusts, or where it
+  sends data, marked `[NotChangeableByLink]`: plugin loading and signatures, recipe files and the catalog, certificates, the AI
+  tools, the external commands, the Jira and Confluence addresses, the settings locks, and `AllowSettingsLinks` itself. A new
+  setting of that kind gets the attribute.
+- A link changes at most 50 settings.
 
 #### Test links
 Every link written out, for testing after an install. Click a link in a Markdown preview that opens other link types, like the one of Visual Studio or VS Code; github.com removes `greenshot:` links, there paste one into Win+R or the address bar of a browser. The browser asks before it opens Greenshot. `greenshot:settings` and `greenshot://settings` are the same.
@@ -192,6 +211,9 @@ Every link written out, for testing after an install. Click a link in a Markdown
 | [greenshot://settings?plugin=Zxing](greenshot://settings?plugin=Zxing) | Settings, Plugins tab with Zxing selected |
 | [greenshot://settings?tab=Jira](greenshot://settings?tab=Jira) | Settings, Plugins tab with Jira selected (an unknown tab name is taken as a plugin name) |
 | [greenshot://install-recipe?id=qr_codes_showcase](greenshot://install-recipe?id=qr_codes_showcase) | Approval window of the catalog recipe qr_codes_showcase |
+| [greenshot://config?Core.ReadApplicationText=False](greenshot://config?Core.ReadApplicationText=False) | Confirmation window: stop reading the text of the applications on every capture (when settings links are allowed) |
+| [greenshot://config?Core.ReadApplicationText=&Core.CaptureMousepointer=True](greenshot://config?Core.ReadApplicationText=&Core.CaptureMousepointer=True) | Confirmation window with two settings: the first back to its default |
+| [greenshot://config?Core.AiToolsEnabled=True&Core.Nothing=1](greenshot://config?Core.AiToolsEnabled=True&Core.Nothing=1) | Confirmation window which changes nothing: a setting a link can't change and an unknown one |
 | [greenshot://about](greenshot://about) | About |
 | [greenshot://self-service](greenshot://self-service) | Self-Service, System section |
 | [greenshot://self-service?section=system](greenshot://self-service?section=system) | Self-Service, System |
