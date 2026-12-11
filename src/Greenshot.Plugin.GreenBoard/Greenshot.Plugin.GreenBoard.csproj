@@ -23,10 +23,10 @@
     <PackageReference Include="Dapplo.Windows.Magnification" Version="3.33.9" />
     <!-- Lottie animations (Skottie of Skia). Only the managed part: libSkiaSharp.dll (11 MB) is downloaded when the user turns the
          animations on (Lottie/LottieRuntime.cs). The version is the one of Avalonia.Skia, so the move to Avalonia brings the same Skia. -->
-    <PackageReference Include="SkiaSharp" Version="3.119.4" />
-    <PackageReference Include="SkiaSharp.Skottie" Version="3.119.4" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="3.119.4" ExcludeAssets="all" />
-    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="3.119.4" ExcludeAssets="all" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.Skottie" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" ExcludeAssets="all" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="4.159.0" ExcludeAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,7 +43,8 @@
 
   <ItemGroup>
     <PackageReference Update="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
-    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.0">
+    <PackageReference Update="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
+    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.1">
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>

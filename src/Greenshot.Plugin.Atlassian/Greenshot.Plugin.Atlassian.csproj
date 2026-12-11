@@ -19,11 +19,12 @@
   <ItemGroup>
     <ProjectReference Include="..\Greenshot.Base\Greenshot.Base.csproj" />
     <!-- For the source generator of the JSON serializer, the library comes with Greenshot.Base -->
-    <PackageReference Include="System.Text.Json" Version="11.0.0" />
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Update="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
-    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.0">
+    <PackageReference Update="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
+    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.1">
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>

@@ -3,7 +3,7 @@
     <DefineConstants>$(DefineConstants);GREENSHOT_BUILDTASKS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Build.Utilities.Core" version="18.12.2">
+    <PackageReference Include="Microsoft.Build.Utilities.Core" version="18.13.1">
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -17,7 +17,7 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.0">
+    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.1">
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>

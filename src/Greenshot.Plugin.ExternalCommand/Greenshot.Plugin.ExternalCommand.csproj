@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.28000.2957" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.28000.3231" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,7 +19,8 @@
 
   <ItemGroup>
     <PackageReference Update="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
-    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.0">
+    <PackageReference Update="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
+    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.1">
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>

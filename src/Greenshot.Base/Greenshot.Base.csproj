@@ -10,9 +10,9 @@
 
   <ItemGroup>
     <!-- All JSON: recipes, IPC, uploads; the Jira and Confluence plugin also uses its source generator -->
-    <PackageReference Include="System.Text.Json" Version="11.0.0" />
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <PackageReference Include="Microsoft.IO.RecyclableMemoryStream" Version="4.0.1" />
-    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.1" />
     <PackageReference Include="Dapplo.Windows" Version="3.33.9" />
     <PackageReference Include="Dapplo.Windows.Automation" Version="3.33.9" />
     <PackageReference Include="Dapplo.Windows.Clipboard" Version="3.33.9" />
@@ -38,7 +38,7 @@
     <PackageReference Include="Dapplo.Ini.Generator" Version="2.0.16" />
     <!-- Windows policies (Group Policy, Intune): the attributes for the settings here, the policy sources are only registered by the full Greenshot -->
     <PackageReference Include="Dapplo.Ini.WindowsPolicies" Version="2.0.16" />
-    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.28000.2957" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.28000.3231" />
     <Reference Include="Accessibility" />
     <Reference Include="CustomMarshalers" />
     <!-- ProtectedData (DPAPI) for StringExtensions.Encrypt and the approvals (Trust/ProtectedRecordFile) -->
@@ -62,7 +62,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Update="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
-    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.0">
+    <PackageReference Update="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
+    <PackageReference Update="System.Text.Encoding.CodePages" Version="11.0.1">
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
