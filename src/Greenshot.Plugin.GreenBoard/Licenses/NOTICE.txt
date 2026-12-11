@@ -3,7 +3,7 @@ Greenshot GreenBoard plug-in: third-party notices
 The plug-in is part of Greenshot (GNU General Public License, version 3 or later). It contains or downloads these
 works of others, each under its own license:
 
-1. SkiaSharp and SkiaSharp.Skottie 3.119.4 (https://github.com/mono/SkiaSharp)
+1. SkiaSharp and SkiaSharp.Skottie 4.159.0 (https://github.com/mono/SkiaSharp)
    Copyright (c) 2015-2016 Xamarin, Inc. Copyright (c) 2017-2018 Microsoft Corporation. MIT License, see
    SkiaSharp-LICENSE.txt. SkiaSharp.dll, SkiaSharp.Skottie.dll, SkiaSharp.SceneGraph.dll and
    SkiaSharp.Resources.dll are installed with the plug-in. The native libSkiaSharp.dll (Skia by Google, with

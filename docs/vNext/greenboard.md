@@ -386,8 +386,8 @@ window (`GetWindowInfo` against the extended frame bounds) on the graphics card.
 The keys are registered in a `CaptureKeyRegistry` of Greenshot.Base, like the keys of the capture window, and F1 shows them
 with the same panel (`KeyHelpView`), so the help always says what the keys do.
 
-Animations are played by Skottie of Skia (SkiaSharp 3.119.4, the version Avalonia uses). The managed SkiaSharp DLLs come with
-the plugin; the native `libSkiaSharp.dll` (x64, 11.6 MB, 4.8 MB transferred) is read out of Microsoft's
+Animations are played by Skottie of Skia (SkiaSharp 4.159.0). The managed SkiaSharp DLLs come with
+the plugin; the native `libSkiaSharp.dll` (x64, about 13 MB, about 5 MB transferred) is read out of Microsoft's
 SkiaSharp.NativeAssets.Win32 package on nuget.org with range requests when the animations are turned on, together with its
 license and third-party notices, into the `Skia` folder next to greenshot.ini (Greenshot.Base `DownloadFolder`, the same as
 RapidOCR's). Each file has a fixed size and SHA-256. Before the first animation of a Greenshot run the DLL is checked again and

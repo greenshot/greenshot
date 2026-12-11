@@ -36,7 +36,7 @@ namespace Greenshot.Plugin.GreenBoard.Lottie;
 
 /// <summary>
 /// The player of the Lottie animations is Skottie of Skia (SkiaSharp.Skottie). Its managed part comes with GreenBoard, the native
-/// libSkiaSharp.dll (11 MB, 4.6 MB to download) only when the user turns the animations on: read out of Microsoft's NuGet package
+/// libSkiaSharp.dll (about 13 MB, about 5 MB to download) only when the user turns the animations on: read out of Microsoft's NuGet package
 /// with range requests, SHA-256 pinned, into "Skia" next to greenshot.ini (<see cref="DownloadFolder"/>, like RapidOCR).
 /// Before the first use the hash is checked and the DLL loaded with its full path, SkiaSharp then finds the loaded module.
 /// </summary>
@@ -45,20 +45,20 @@ internal static class LottieRuntime
     private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(LottieRuntime));
 
     /// <summary>The version of SkiaSharp in the project file, the native part must be the same</summary>
-    internal const string SkiaVersion = "3.119.4";
+    internal const string SkiaVersion = "4.159.0";
     internal const string PackageHost = "api.nuget.org";
     private const string Package = "https://" + PackageHost + "/v3-flatcontainer/skiasharp.nativeassets.win32/" + SkiaVersion + "/skiasharp.nativeassets.win32." + SkiaVersion + ".nupkg";
     internal const string NativeFile = "libSkiaSharp.dll";
 
     internal static readonly IReadOnlyList<DownloadFile> Files = new[]
     {
-        new DownloadFile(NativeFile, Package, "runtimes/win-x64/native/libSkiaSharp.dll", 11628896, 4794079,
-            "7dec3ba900ab353491e6446f0083739924c6f8dd668832e2f09d38ebffdbbe1c"),
+        new DownloadFile(NativeFile, Package, "runtimes/win-x64/native/libSkiaSharp.dll", 13272416, 5600524,
+            "9f01058a37f223fd03ce5e25cdf7a7d986ea5421cc6f291dc27520e646138a44"),
         // The licenses of SkiaSharp and Skia and the notices of the libraries built into the DLL go with it
-        new DownloadFile("SkiaSharp-LICENSE.txt", Package, "LICENSE.txt", 1129, 665,
+        new DownloadFile("SkiaSharp-LICENSE.txt", Package, "LICENSE.txt", 1129, 680,
             "89101e35a8c66fd4d6dffc1763259161d35cb564c169714ec227a768c89f2938"),
-        new DownloadFile("SkiaSharp-THIRD-PARTY-NOTICES.txt", Package, "THIRD-PARTY-NOTICES.txt", 139775, 32683,
-            "21504c46c4c58aa64c1055bd2dcbc5f9a136b4b8c412ed3cc6740e22c5b127f5")
+        new DownloadFile("SkiaSharp-THIRD-PARTY-NOTICES.txt", Package, "THIRD-PARTY-NOTICES.txt", 112187, 23934,
+            "243f2276bde636931b1cf8517fb11c0451be857996fbe1a2c690a3c7d39502ac")
     };
 
     private static readonly object Lock = new object();

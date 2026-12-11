@@ -104,7 +104,7 @@ public interface IGreenBoardConfiguration : IIniSection
     [DefaultValue("")]
     string RecordingDirectory { get; set; }
 
-    [Description("True when GreenBoard plays Lottie animations (.json, .lottie); turning it on downloads the player (libSkiaSharp.dll of Skia, 4.6 MB) once")]
+    [Description("True when GreenBoard plays Lottie animations (.json, .lottie); turning it on downloads the player (libSkiaSharp.dll of Skia, about 5 MB) once")]
     [DefaultValue(false)]
     [PolicyCategory(PolicyCategories.Common)]
     bool Animations { get; set; }
