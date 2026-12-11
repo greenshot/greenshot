@@ -58,6 +58,12 @@ namespace Greenshot.Settings
         /// <summary>The value now, as greenshot.ini writes it</summary>
         public string CurrentValue { get; internal set; }
 
+        /// <summary>The user set no value, the default applies (<see cref="CurrentValue"/> is the default then)</summary>
+        public bool CurrentIsDefault { get; internal set; }
+
+        /// <summary>The default of the setting as greenshot.ini writes it, null when unknown</summary>
+        public string DefaultValue { get; internal set; }
+
         /// <summary>The value of the link, as greenshot.ini writes it; null: back to the default</summary>
         public string NewValue { get; internal set; }
 
@@ -163,7 +169,9 @@ namespace Greenshot.Settings
             }
             if (change.Key != null)
             {
-                lines.Add($"Now: {ShowValue(change.CurrentValue)}");
+                lines.Add(change.CurrentIsDefault
+                    ? $"Now: not set, so the default applies: {ShowValue(change.CurrentValue)}"
+                    : $"Now: {ShowValue(change.CurrentValue)}");
             }
             if (change.Problem != null)
             {
@@ -175,7 +183,11 @@ namespace Greenshot.Settings
             }
             else
             {
-                lines.Add($"New: {(change.NewValue == null ? "the default" : ShowValue(change.NewValue))}");
+                lines.Add(change.NewValue != null
+                    ? $"New: {ShowValue(change.NewValue)}"
+                    : change.DefaultValue != null
+                        ? $"New: not set, so the default applies: {ShowValue(change.DefaultValue)}"
+                        : "New: not set, so the default applies");
             }
             return string.Join(Environment.NewLine, lines);
         }
@@ -228,7 +240,10 @@ namespace Greenshot.Settings
             change.Key = key;
             change.Name = $"{section.SectionName}.{key}";
             change.Description = Describe(section, key);
-            change.CurrentValue = section.GetRawValue(key);
+            change.CurrentIsDefault = !section.IsUserValue(key);
+            // Without a value of the user greenshot.ini has no raw value: show what applies instead of an empty value
+            change.CurrentValue = change.CurrentIsDefault ? ValueAsIniWritesIt(section, key, section.GetValue(key)) ?? section.GetRawValue(key) : section.GetRawValue(key);
+            change.DefaultValue = change.CurrentIsDefault ? change.CurrentValue : CompiledDefault(section, key);
 
             if (!IsChangeableByLink(section, key))
             {
@@ -318,6 +333,51 @@ namespace Greenshot.Settings
 
         private static bool IsMarked(MemberInfo member) =>
             member.IsDefined(typeof(NotChangeableByLinkAttribute), true) || member.IsDefined(typeof(NotAdministrableAttribute), true);
+
+        /// <summary>
+        /// A value of the setting written as greenshot.ini writes it, null when it can't be written
+        /// </summary>
+        private static string ValueAsIniWritesIt(IIniSection section, string key, object value)
+        {
+            if (value == null)
+            {
+                return null;
+            }
+            if (value is string text)
+            {
+                return text;
+            }
+            var type = section.GetPropertyType(key);
+            if (type == null || !type.IsInstanceOfType(value))
+            {
+                // e.g. a [DefaultValue] given as text for a list
+                return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+            }
+            try
+            {
+                return ValueConverterRegistry.GetConverter(type)?.ConvertToString(value);
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidCastException or NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The default of the code ([DefaultValue] of the setting), what a link with an empty value goes back to; an administrator's
+        /// defaults file or recommended policy can set another one
+        /// </summary>
+        private static string CompiledDefault(IIniSection section, string key)
+        {
+            var property = section.GetType().GetInterfaces().Select(i => i.GetProperty(key, BindingFlags.Public | BindingFlags.Instance)).FirstOrDefault(p => p != null);
+            var attribute = property?.GetCustomAttribute<DefaultValueAttribute>();
+            if (attribute == null)
+            {
+                // Without [DefaultValue] a list setting starts empty, other types aren't known here
+                return property != null && typeof(System.Collections.IEnumerable).IsAssignableFrom(property.PropertyType) ? string.Empty : null;
+            }
+            return attribute.Value == null ? string.Empty : ValueAsIniWritesIt(section, key, attribute.Value) ?? attribute.Value.ToString();
+        }
 
         private static string Describe(IIniSection section, string key)
         {

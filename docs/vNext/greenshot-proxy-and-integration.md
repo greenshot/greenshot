@@ -175,7 +175,8 @@ value sets the default. Code: `Greenshot/Settings/SettingsLink.cs`.
   switches it on; an administrator can fix it in greenshot-fixed.ini or by policy. While it is off, a link only shows what it
   would change and offers the Expert settings.
 - **Confirmation:** a window lists every setting of the link with its description, current value and new value, or why it isn't
-  changed. The buttons react only after 3 seconds, Cancel is the default of Enter and Escape. Nothing changes before "Change
+  changed. A setting the user never set shows "not set, so the default applies" with that default; an empty value in the link
+  shows the default it goes back to. The buttons react only after 3 seconds, Cancel is the default of Enter and Escape. Nothing changes before "Change
   settings". The window is English only, like the descriptions of the settings it shows.
 - **Never changed by a link:** settings fixed by the administrator; runtime state (`[NotAdministrable]`); credentials, tokens
   and proxy settings (the same names as `${config.*}` hides); and what decides what Greenshot loads, runs, trusts, or where it

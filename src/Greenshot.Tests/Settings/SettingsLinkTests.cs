@@ -117,6 +117,50 @@ namespace Greenshot.Tests.Settings
         }
 
         [Fact]
+        public void Read_SettingWithoutUserValue_ShowsTheDefaultThatApplies()
+        {
+            var config = IniConfigRegistry.GetSection<ICoreConfiguration>();
+            bool before = config.ReadApplicationText;
+            bool wasUser = config.IsUserValue(nameof(ICoreConfiguration.ReadApplicationText));
+            try
+            {
+                config.ResetKey(nameof(ICoreConfiguration.ReadApplicationText));
+                var change = ReadOne("Core.ReadApplicationText", "False");
+                Assert.True(change.CurrentIsDefault);
+                Assert.Equal("True", change.CurrentValue);
+                string text = SettingsLink.DescribeChange(change);
+                Assert.Contains("Now: not set, so the default applies: True", text);
+                Assert.Contains("New: False", text);
+            }
+            finally
+            {
+                if (wasUser)
+                {
+                    config.ReadApplicationText = before;
+                }
+            }
+        }
+
+        [Fact]
+        public void DescribeChange_EmptyValueOfAUserSetting_ShowsTheDefault()
+        {
+            var config = IniConfigRegistry.GetSection<ICoreConfiguration>();
+            bool before = config.ReadApplicationText;
+            try
+            {
+                config.ReadApplicationText = false;
+                var change = ReadOne("Core.ReadApplicationText", "");
+                Assert.False(change.CurrentIsDefault);
+                Assert.Equal("True", change.DefaultValue);
+                Assert.Contains("New: not set, so the default applies: True", SettingsLink.DescribeChange(change));
+            }
+            finally
+            {
+                config.ReadApplicationText = before;
+            }
+        }
+
+        [Fact]
         public void DescribeChange_ShowsDescriptionNowAndNew()
         {
             var change = ReadOne("Core.ReadApplicationText", "False");
