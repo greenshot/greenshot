@@ -55,6 +55,16 @@ namespace Greenshot.Tests.Settings
         }
 
         [Fact]
+        public void Read_UiAutomationExcludedProcesses_CanBeSetByALink()
+        {
+            var change = ReadOne("Core.UiAutomationExcludedProcesses", "someprogram,otherprogram");
+            Assert.Null(change.Problem);
+            Assert.Equal("Core.UiAutomationExcludedProcesses", change.Name);
+            Assert.Contains("someprogram", change.NewValue);
+            Assert.Contains("otherprogram", change.NewValue);
+        }
+
+        [Fact]
         public void Read_InvalidValue_IsNotChanged()
         {
             var change = ReadOne("Core.ReadApplicationText", "maybe");

@@ -346,6 +346,13 @@ namespace Greenshot.Base.Capturing
                 {
                     break;
                 }
+                if (UiAutomationExclusions.IsExcluded(window))
+                {
+                    // The window is selected as a whole
+                    result = null;
+                    windows.Add(window);
+                    break;
+                }
                 var stopwatch = Stopwatch.StartNew();
                 var areas = await UiAutomationAreas.FindAreasAsync(window, MaximumAreaDepth, MinimumAreaSize, cancellationToken: cancellationToken);
                 Log.Debug($"Areas of window {window} in {stopwatch.ElapsedMilliseconds} ms: {areas}");

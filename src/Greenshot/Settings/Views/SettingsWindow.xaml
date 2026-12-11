@@ -1267,6 +1267,64 @@
                                     </CheckBox.IsEnabled>
                                 </CheckBox>
 
+                                <!-- Reads the text of the programs in a capture through UI Automation; some programs hang when asked -->
+                                <CheckBox Content="{wpf:Text Settings.ExpertReadapplicationtext}"
+                                          IsChecked="{Binding CoreConfiguration.ReadApplicationText, Mode=TwoWay}">
+                                    <CheckBox.IsEnabled>
+                                        <MultiBinding Converter="{StaticResource FixedToEnabledConverter}" ConverterParameter="ReadApplicationText">
+                                            <Binding Path="ExpertModeEnabled"/>
+                                            <Binding Path="CoreConfiguration"/>
+                                        </MultiBinding>
+                                    </CheckBox.IsEnabled>
+                                </CheckBox>
+
+                                <!-- Programs Greenshot never asks through UI Automation, the same list UI as the AI tools exclusions -->
+                                <StackPanel Margin="0,8,0,5">
+                                    <StackPanel.IsEnabled>
+                                        <MultiBinding Converter="{StaticResource FixedToEnabledConverter}" ConverterParameter="UiAutomationExcludedProcesses">
+                                            <Binding Path="ExpertModeEnabled"/>
+                                            <Binding Path="CoreConfiguration"/>
+                                        </MultiBinding>
+                                    </StackPanel.IsEnabled>
+                                    <TextBlock Text="{wpf:Text Settings.ExpertUiautomationexcluded}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{wpf:Text Settings.ExpertUiautomationexcludedDescription}"
+                                               TextWrapping="Wrap" Margin="0,2,0,6" FontSize="{wpf:FontSize 11}"
+                                               Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"/>
+                                    <ItemsControl ItemsSource="{Binding UiAutomationExcludedProcesses}"
+                                                  AutomationProperties.Name="{wpf:Text Settings.ExpertUiautomationexcluded}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource PillStyle}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ForegroundBrush}"/>
+                                                        <Button Style="{StaticResource RemoveEntryButtonStyle}" Margin="4,0,0,0"
+                                                                ToolTip="{wpf:Text Settings.AitoolsRemove}"
+                                                                AutomationProperties.Name="{wpf:Text Settings.AitoolsRemove}"
+                                                                Click="RemoveUiAutomationExcludedProcess_Click"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Grid Margin="0,2,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding NewUiAutomationExcludedProcess, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 AutomationProperties.Name="{wpf:Text Settings.ExpertUiautomationexcluded}"
+                                                 ToolTip="{wpf:Text Settings.ExpertUiautomationexcludedAddTooltip}"
+                                                 KeyDown="NewUiAutomationExcludedProcess_KeyDown"/>
+                                        <Button Grid.Column="1" Content="{wpf:Text Settings.AitoolsAdd}" Margin="8,0,0,0" Padding="12,3" MinWidth="80"
+                                                Click="AddUiAutomationExcludedProcess_Click"/>
+                                    </Grid>
+                                </StackPanel>
+
                                 <!-- Opt-in for greenshot:config links: a web page can open such a link, every link still asks (SettingsLink) -->
                                 <CheckBox Content="{wpf:Text Settings.ExpertAllowsettingslinks}"
                                           IsChecked="{Binding CoreConfiguration.AllowSettingsLinks, Mode=TwoWay}">

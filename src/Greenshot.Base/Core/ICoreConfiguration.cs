@@ -472,6 +472,10 @@ namespace Greenshot.Base.Core
         [DefaultValue(true)]
         bool ReadApplicationText { get; set; }
 
+        [Description("Programs Greenshot never asks through UI Automation (process names without .exe): no text of the application, no areas in the window capture, no snapping. For a program which hangs or is slow when it is asked; its windows are still captured, the OCR reads them.")]
+        [PolicyCategory(PolicyCategories.Common)]
+        List<string> UiAutomationExcludedProcesses { get; set; }
+
         [Description("Let greenshot:config links change settings, e.g. a link from a support answer. Every link shows the settings with their current and new value, nothing changes before the user confirms. Settings about plugins, trust, AI tools and accounts can't be changed by a link.")]
         [DefaultValue(false)]
         [PolicyCategory(PolicyCategories.Common)]

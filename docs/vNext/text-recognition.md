@@ -147,7 +147,8 @@ Without a recognition language no lines are found.
 | RapidOCR plugin settings | *Text recognition model* (`[RapidOcr] Models`) | *Accurate* (default, PP-OCRv6 small) or *Fast* (PP-OCRv6 tiny): about 3 times faster, sometimes loses a space between words or reads an icon as a character. The other model is downloaded at the next OCR. |
 | RapidOCR plugin settings | *Keep the models loaded between recognitions* (`[RapidOcr] KeepModelsLoaded`) | Faster OCR for people who read a lot of text, about 80 MB more memory. |
 | Output tab, *Details in saved images* | *Recognized text, when OCR already ran (private)* | Writes the text into saved images, so they can be found by it. |
-| greenshot.ini, `[Core]` | `ReadApplicationText` (default `True`) | `False` uses only OCR, e.g. to find out where a wrong text comes from. |
+| Expert tab | *Read the text of the programs in a capture through UI Automation* (`[Core] ReadApplicationText`, default on) | Off uses only OCR, e.g. to find out where a wrong text comes from. |
+| Expert tab | *Programs Greenshot never asks through UI Automation* (`[Core] UiAutomationExcludedProcesses`) | Process names (with or without `.exe`). Greenshot never asks these programs for their text, their areas in the window capture or snapping; their windows are still captured and OCR reads them. |
 
 ## Privacy
 
@@ -167,6 +168,8 @@ Without a recognition language no lines are found.
 - **Wrong letters in links or e-mail addresses:** try RapidOCR, it reads underlined and small text much better.
 - **A wrong text from a program:** set `ReadApplicationText=False` to see what OCR reads instead; the log says per capture how
   many lines came from the applications and how many from OCR.
+- **A program stops reacting after a capture:** some programs hang when they are asked through UI Automation. Add the program
+  to *Programs Greenshot never asks through UI Automation* on the Expert tab, or turn off reading the application text.
 - **RapidOCR files missing or changed:** Greenshot uses Windows OCR for that capture and asks once whether to download them again
   or to use Windows OCR from now on.
 
@@ -194,6 +197,8 @@ remote desktops (Citrix, Remote Desktop, Horizon, Hyper-V, VNC only show pixels 
   application text): applications often give only a part of a line, e.g. a link or a code span. Of `see the link for more` with
   only `link` from the application, the OCR keeps `see the` and `for more` as two lines.
 - Expert setting `ReadApplicationText` (Core, default true): false uses only OCR, e.g. to find out where a wrong text comes from.
+- Expert setting `UiAutomationExcludedProcesses` (Core, empty by default): process names Greenshot never asks through UI Automation,
+  not for the text, not for the areas of the window capture and not for snapping (the log says when a window is skipped).
 
 ## Details: RapidOCR
 
