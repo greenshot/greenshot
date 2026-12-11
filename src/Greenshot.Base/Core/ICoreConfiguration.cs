@@ -456,6 +456,10 @@ namespace Greenshot.Base.Core
         [DefaultValue(true)]
         bool ReadApplicationText { get; set; }
 
+        [Description("Programs Greenshot never asks through UI Automation (process names without .exe): no text of the application, no areas in the window capture, no snapping. For a program which hangs or is slow when it is asked; its windows are still captured, the OCR reads them.")]
+        [PolicyCategory(PolicyCategories.Common)]
+        List<string> UiAutomationExcludedProcesses { get; set; }
+
         [Description("Sets if the keys are shown (help panel) in the interactive capture, F1 shows or hides them")]
         [DefaultValue(true)]
         bool CaptureHelpVisible { get; set; }

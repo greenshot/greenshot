@@ -284,6 +284,35 @@ namespace Greenshot.Settings.Views
             }), System.Windows.Threading.DispatcherPriority.Input);
         }
 
+        private void RemoveUiAutomationExcludedProcess_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is string processName)
+            {
+                _viewModel.UiAutomationExcludedProcesses.Remove(processName);
+            }
+        }
+
+        private void AddUiAutomationExcludedProcess_Click(object sender, RoutedEventArgs e) => AddUiAutomationExcludedProcess();
+
+        private void NewUiAutomationExcludedProcess_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                AddUiAutomationExcludedProcess();
+                e.Handled = true;
+            }
+        }
+
+        private void AddUiAutomationExcludedProcess()
+        {
+            // Several pasted at once are added one by one, like the AI tools exclusions
+            foreach (string name in (_viewModel.NewUiAutomationExcludedProcess ?? string.Empty).Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                _viewModel.AddUiAutomationExcludedProcess(name);
+            }
+            _viewModel.NewUiAutomationExcludedProcess = string.Empty;
+        }
+
         private void CheckForUpdatesNow_Click(object sender, RoutedEventArgs e) =>
             Base.Threading.AsyncCommand.Run(() => _viewModel.CheckForUpdatesNowAsync(), "Check for updates from the settings");
 
@@ -558,6 +587,7 @@ namespace Greenshot.Settings.Views
 #endif
 
             _viewModel.SaveExportMetadata();
+            _viewModel.SaveUiAutomationExclusions();
 
             // Save clipboard formats
             if (_viewModel.ClipboardFormats != null)

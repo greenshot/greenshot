@@ -517,6 +517,26 @@ namespace Greenshot.Base.Languages
         string ExpertIgnorescreenreader { get; }
 
         /// <summary>
+        /// Expert setting: read the text of the windows under the capture through UI Automation (ReadApplicationText)
+        /// </summary>
+        string ExpertReadapplicationtext { get; }
+
+        /// <summary>
+        /// Expert setting: header of the list of programs Greenshot never asks through UI Automation
+        /// </summary>
+        string ExpertUiautomationexcluded { get; }
+
+        /// <summary>
+        /// Expert setting: explanation of the list of programs Greenshot never asks through UI Automation
+        /// </summary>
+        string ExpertUiautomationexcludedDescription { get; }
+
+        /// <summary>
+        /// Expert setting: tooltip of the box to add a program to the UI Automation exclusion list
+        /// </summary>
+        string ExpertUiautomationexcludedAddTooltip { get; }
+
+        /// <summary>
         /// Keep DirectX ready for faster screenshots (uses more memory)
         /// </summary>
         string ExpertKeepgraphicscaptureready { get; }

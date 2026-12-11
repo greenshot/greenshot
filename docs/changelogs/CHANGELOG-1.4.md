@@ -172,6 +172,7 @@ Continuous builds are automatically created for every commit to the `main` branc
 
 **Text from applications**
 - Capturing text (T), the OCR destination and the recipes use the exact text the applications show (through UI Automation, e.g. browsers and Explorer); OCR only reads the rest, e.g. text in images
+- Expert settings to turn off reading the application text and to list programs Greenshot never asks through UI Automation, for programs which stop reacting when asked
 
 **RapidOCR text recognition**
 - A second OCR engine next to Windows OCR, chosen in the settings: reads small and underlined text (links, e-mail addresses) much better

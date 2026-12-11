@@ -128,6 +128,7 @@ namespace Greenshot.Settings.ViewModels
             // Initialize clipboard formats
             InitializeClipboardFormats();
             InitializeExportMetadata();
+            InitializeUiAutomationExclusions();
 
             ThemeManager.Instance.PropertyChanged += (s, e) =>
             {

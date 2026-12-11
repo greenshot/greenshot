@@ -32,6 +32,7 @@ using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Desktop;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
+using Greenshot.Base.Capturing;
 using log4net;
 
 namespace Greenshot.Plugin.GreenBoard.Views;
@@ -155,6 +156,12 @@ internal sealed class ElementSnapper : IDisposable
         _reading = window;
         try
         {
+            if (UiAutomationExclusions.IsExcluded(window))
+            {
+                // No snapping in the windows of this program
+                _trees[window] = (null, Stopwatch.StartNew());
+                return;
+            }
             var root = await UiAutomationAreas.FindAreasAsync(window, MaximumAreaDepth, MinimumAreaSize, cancellationToken: _cancellation.Token);
             RemoveOldTrees();
             _trees[window] = (root, Stopwatch.StartNew());
