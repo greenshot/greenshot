@@ -133,6 +133,7 @@ namespace Greenshot.Base.Core
 
         [Description("Semicolon-separated list of explicit recipe file paths to load. Automatic directory scanning is disabled for security.")]
         [DefaultValue(null)]
+        [NotChangeableByLink]
         string RecipeFiles { get; set; }
 
         [Description("The capture mode used to capture a screen. (Auto, FullScreen, Fixed)")]
@@ -287,6 +288,7 @@ namespace Greenshot.Base.Core
         [Description("Use your global proxy?")]
         [DefaultValue(true)]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         bool UseProxy { get; set; }
 
         [Description("Sets how to compare the colors for the autocrop detection, the higher the more is 'selected'. Possible values are from 0 to 255, where everything above ~150 doesn't make much sense!")]
@@ -296,22 +298,27 @@ namespace Greenshot.Base.Core
 
         [Description("Replaced by AllowedPluginNames, still applied when set in greenshot-fixed.ini. Plugins by their identifier, e.g. Box Plugin.")]
         [NotAdministrable]
+        [NotChangeableByLink]
         List<string> IncludePlugins { get; set; }
 
         [Description("Replaced by ExcludePluginNames, still applied when set in greenshot-fixed.ini. Plugins by their identifier, e.g. Box Plugin.")]
         [NotAdministrable]
+        [NotChangeableByLink]
         List<string> ExcludePlugins { get; set; }
 
         [Description("Plugins the user switched off, by name: Box for Greenshot.Plugin.Box.dll. Set in greenshot-fixed.ini (also empty) the user can't switch plugins off.")]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         List<string> ExcludePluginNames { get; set; }
 
         [Description("Plugins the administrator blocked, names like ExcludePluginNames. For greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         List<string> BlockedPluginNames { get; set; }
 
         [Description("When set only these plugins are loaded, every other one (also unknown ones) is blocked; set empty in greenshot-fixed.ini no plugin is loaded. Names like ExcludePluginNames. For greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         List<string> AllowedPluginNames { get; set; }
 
         [Description("Destinations the user switched off. Set in greenshot-fixed.ini (also empty) the user can't switch destinations off.")]
@@ -320,27 +327,33 @@ namespace Greenshot.Base.Core
 
         [Description("Destinations the administrator blocked. For greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         List<string> BlockedDestinations { get; set; }
 
         [Description("When set only these destinations are available, every other one (also unknown ones) is blocked. For greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         List<string> AllowedDestinations { get; set; }
 
         [Description("SHA-256 of plugins which aren't signed like Greenshot.exe, allowed to load. The user adds them by answering the question, an administrator can list them in greenshot-fixed.ini.")]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         List<string> PluginApprovedHashes { get; set; }
 
         [Description("SHA-256 of plugins which aren't signed like Greenshot.exe, the user chose not to load them.")]
         [NotAdministrable]
+        [NotChangeableByLink]
         List<string> PluginRejectedHashes { get; set; }
 
         [Description("SHA-256 of plugins whose signature was checked: valid and of the same signer as Greenshot.exe. Greenshot keeps this list itself.")]
         [NotAdministrable]
+        [NotChangeableByLink]
         List<string> PluginVerifiedHashes { get; set; }
 
         [Description("Ask whether to load a plugin which isn't signed like Greenshot.exe. False in greenshot-fixed.ini: such a plugin only loads when PluginApprovedHashes lists it.")]
         [DefaultValue(true)]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         bool AskForUnsignedPlugins { get; set; }
 
         [Description("How many days between every update check? (0=no checks)")]
@@ -356,11 +369,13 @@ namespace Greenshot.Base.Core
         [Description("Enable/disable the access to the settings, can only be changed manually in this .ini")]
         [DefaultValue(false)]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         bool DisableSettings { get; set; }
 
         [Description("Enable/disable the access to the quick settings, can only be changed manually in this .ini")]
         [DefaultValue(false)]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         bool DisableQuickSettings { get; set; }
 
         [DataMember(Name = "DisableTrayicon")]
@@ -372,6 +387,7 @@ namespace Greenshot.Base.Core
         [Description("Hide expert tab in the settings, can only be changed manually in this .ini")]
         [DefaultValue(false)]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         bool HideExpertSettings { get; set; }
 
 
@@ -455,6 +471,12 @@ namespace Greenshot.Base.Core
         [Description("Read the text the applications show in a capture of the screen through UI Automation (exact text and link targets for the text selection, OCR and plugins); OCR adds the text in the rest of the capture. False uses only OCR.")]
         [DefaultValue(true)]
         bool ReadApplicationText { get; set; }
+
+        [Description("Let greenshot:config links change settings, e.g. a link from a support answer. Every link shows the settings with their current and new value, nothing changes before the user confirms. Settings about plugins, trust, AI tools and accounts can't be changed by a link.")]
+        [DefaultValue(false)]
+        [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
+        bool AllowSettingsLinks { get; set; }
 
         [Description("Sets if the keys are shown (help panel) in the interactive capture, F1 shows or hides them")]
         [DefaultValue(true)]
@@ -558,33 +580,41 @@ namespace Greenshot.Base.Core
         UiTheme Theme { get; set; }
 
         [Description("List of hostnames or domain patterns (e.g. jira.internal, *.mycompany.local) for which SSL/TLS certificate validation errors are ignored.")]
+        [NotChangeableByLink]
         List<string> AllowedUntrustedCertificateHosts { get; set; }
 
         [Description("List of certificate thumbprints (SHA-1 / SHA-256 hashes) for which SSL/TLS certificate validation errors are ignored.")]
+        [NotChangeableByLink]
         List<string> AllowedCertificateThumbprints { get; set; }
 
         [Description("Let AI tools use Greenshot through greenshot-mcp (opt-in). When false, every greenshot-mcp request is refused without asking. Lock it with greenshot-fixed.ini.")]
         [DefaultValue(false)]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         bool AiToolsEnabled { get; set; }
 
         [Description("Let allowed AI tools propose new or changed recipes (each one is still shown for approval).")]
         [DefaultValue(true)]
         [PolicyCategory(PolicyCategories.Common)]
+        [NotChangeableByLink]
         bool AiToolsAllowRecipeProposals { get; set; }
 
         [Description("Programs (full paths) which the user allowed to list windows, take screenshots and run recipes through greenshot-mcp. Greenshot asks the first time a program connects.")]
+        [NotChangeableByLink]
         List<string> AiToolsAllowedClients { get; set; }
 
         [Description("Additional locations of greenshot-mcp.exe (the file or its directory) which may connect, besides Greenshot's own directory; only used by Debug builds.")]
+        [NotChangeableByLink]
         List<string> AiToolsMcpServerPaths { get; set; }
 
         [Description("Processes whose windows are never listed or captured for AI tools (process names without .exe).")]
         [DefaultValue("KeePass,KeePassXC,1Password,Bitwarden,LastPass,Dashlane,Enpass,RoboForm,NordPass,ProtonPass")]
+        [NotChangeableByLink]
         List<string> AiToolsExcludedProcesses { get; set; }
 
         [Description("Show a notification every time an AI tool takes a screenshot with Greenshot.")]
         [DefaultValue(true)]
+        [NotChangeableByLink]
         bool AiToolsNotifyOnCapture { get; set; }
 
         /// <summary>Sets the default output folder when <see cref="OutputDirectory"/> is empty. A configured folder which doesn't exist stays.</summary>

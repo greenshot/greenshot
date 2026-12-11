@@ -517,6 +517,11 @@ namespace Greenshot.Base.Languages
         string ExpertIgnorescreenreader { get; }
 
         /// <summary>
+        /// Let greenshot:config links change settings, each link shows what it changes first
+        /// </summary>
+        string ExpertAllowsettingslinks { get; }
+
+        /// <summary>
         /// Keep DirectX ready for faster screenshots (uses more memory)
         /// </summary>
         string ExpertKeepgraphicscaptureready { get; }
