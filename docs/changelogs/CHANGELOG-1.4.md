@@ -284,7 +284,8 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Search the log: only the entries with your text are shown, including the details of an error
 - New entries appear while the log viewer is open, also in a search
 - Choose how much Greenshot writes to the log, until Greenshot restarts
-- Links like `greenshot://log?search=HDR` open the log viewer with that search, a link never changes a setting
+- Links like `greenshot://log?search=HDR` open the log viewer with that search
+- Links like `greenshot:config?Core.ReadApplicationText=False` change settings, for example from a support answer: only when you allow it in the Expert settings, and each link shows every setting with its current and new value before anything changes
 
 #### 🖼️ Imgur
 

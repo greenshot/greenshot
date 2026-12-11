@@ -31,6 +31,7 @@ namespace Greenshot.Plugin.ExternalCommand;
 
 [IniSection("ExternalCommand")]
 [Description("Greenshot ExternalCommand Plugin configuration")]
+[NotChangeableByLink]
 public interface IExternalCommandConfiguration : IIniSection, IAfterLoad
 {
     [Description("True when the commands of Greenshot 1.3 (the keys below) were converted into files of the Commands folder; they are only read once and kept for going back to 1.3.")]
