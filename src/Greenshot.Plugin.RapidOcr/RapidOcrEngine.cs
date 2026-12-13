@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
+using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Kernel32;
 using Greenshot.Base.Core;
@@ -51,6 +52,8 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
 {
     internal const string EngineId = "RapidOcr";
     private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(RapidOcrEngine));
+    /// <summary>The time between two reports of read lines (but the first and last of a part right away)</summary>
+    private const int ReportInterval = 150;
     private readonly RapidOcrFiles _files;
     private readonly IRapidOcrConfiguration _configuration;
     private readonly object _lock = new();
@@ -151,14 +154,16 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
     /// <summary>
     /// The pixels are copied before this returns; the models read every language they know, the language tag isn't used
     /// </summary>
-    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, languageTag);
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, null, languageTag);
 
     /// <summary>
     /// The parts one after the other with the same models (loaded once for all parts); the pixels are copied before this returns.
-    /// Boxes in areas with known text are left out before their lines are read: reading is most of the time (about 11 ms per line).
+    /// The lines are reported while they are read, a few at a time: the user sees the progress and can take finished text.
+    /// Boxes in areas with known text, or outside of the needed area, are left out before their lines are read: reading is most of the
+    /// time (about 11 ms per line).
     /// </summary>
-    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
-        Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default)
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<OcrProgress> progress,
+        Func<IReadOnlyList<NativeRect>> knownText, Func<NativeRect?> neededArea, string languageTag = null, CancellationToken cancellationToken = default)
     {
         if (image is not Bitmap bitmap) return Task.FromResult(new List<IOcrLineFeature>());
 
@@ -175,12 +180,29 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
                 try
                 {
                     var lines = new List<IOcrLineFeature>();
+                    int partsRead = 0;
                     foreach (var area in areas)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        var partLines = pipeline.Read(pixels, area, knownText);
-                        lines.AddRange(partLines);
-                        partRead?.Report(partLines);
+                        if (neededArea?.Invoke() is { } needed && !needed.IntersectsWith(area))
+                        {
+                            // Nothing of this part is needed anymore (the user took a selection elsewhere): not even detected
+                            progress?.Report(new OcrProgress(new List<IOcrLineFeature>(), ++partsRead, 0, 0));
+                            continue;
+                        }
+                        // The lines are passed on a few at a time, not with every batch: each report redraws the capture window
+                        var pending = new List<IOcrLineFeature>();
+                        var sinceReport = System.Diagnostics.Stopwatch.StartNew();
+                        int read = partsRead;
+                        lines.AddRange(pipeline.Read(pixels, area, knownText, neededArea, (newLines, linesRead, linesToRead) =>
+                        {
+                            pending.AddRange(newLines);
+                            if (linesRead > 0 && linesRead < linesToRead && sinceReport.ElapsedMilliseconds < ReportInterval) return;
+                            progress?.Report(new OcrProgress(pending, read, linesRead, linesToRead));
+                            pending = new List<IOcrLineFeature>();
+                            sinceReport.Restart();
+                        }));
+                        progress?.Report(new OcrProgress(pending, ++partsRead, 0, 0));
                     }
                     return lines;
                 }

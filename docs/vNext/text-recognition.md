@@ -82,7 +82,9 @@ the recipe `Ocr` step, and for the text obfuscation of the editor. It runs at mo
 Press `T` in the capture screen (or choose *Capture text (OCR)*). Greenshot reads the text on the screen, which can take a moment
 when the mode starts (a hint next to the mouse shows it is reading). Then every line of text it found gets a thin frame.
 With several screens Greenshot reads the screen under the mouse first and shows its lines right away, then the other screens one
-by one (the hint shows which one, e.g. 2/3).
+by one (the hint shows which one, e.g. 2/3). RapidOCR shows the lines while it reads them, a few at a time, and the ring in the hint
+fills up with the lines of the screen it reads. You don't have to wait: click a line or select text which is already there, and
+Greenshot only reads what is still missing in your selection, not the rest of the screens.
 
 - **Click a line** to capture just that line. The line under the mouse is highlighted. On rotated text a click keeps only that line.
 - **Drag over the text** to select several words or lines: the words inside the rectangle are highlighted while you drag.
@@ -269,7 +271,9 @@ Greenshot runs the steps of RapidOCR 3.10 itself (ported to C#, Apache 2.0); Rap
    The lines are cut out of the capture itself (RapidOCR cuts them from the shrunk image: on captures over 2000 pixels, e.g. two
    screens, that read `https:/github.com`, `gmall.com`, `Telemedla` where the capture itself is read right).
    A capture of the whole screen in the text mode is read screen by screen, the one under the mouse first, and each screen's lines
-   are shown as soon as it is read (`IOcrProvider.DoOcrAsync` with parts, Windows OCR the same way). Other captures over 4000
+   are shown as soon as it is read (`IOcrProvider.DoOcrAsync` with parts, Windows OCR the same way). RapidOCR reports the lines of
+   each batch of the recognition (at most every 150 ms) with how many of the screen's lines are read; once the user takes a selection,
+   only the boxes touching it are still read (a clicked line: none), and screens outside it aren't detected at all. Other captures over 4000
    pixels per side are searched in overlapping tiles of at most 4000 pixels, so the detection
    never sees text at less than half its size; parts of one line from two tiles become one line. At a quarter of the size the
    detection found 22 of about 580 lines on three screens of text, in tiles all of them.
