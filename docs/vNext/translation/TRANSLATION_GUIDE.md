@@ -6,7 +6,7 @@ This guide provides comprehensive instructions for working with translations in 
 
 Greenshot supports **40 languages** in the main application and varying numbers of languages for different plugins. The application texts are stored in INI language packs, read with Dapplo.Ini. English (en-US) is the base language: every key that is missing in a translation shows the English text.
 
-The help files (`help-{ietf}.html`) and the installer and website translations (`src/Greenshot/Languages/installer`, `src/Greenshot/Languages/website`) are separate and not described here.
+The help files (`help-{ietf}.html`) are separate. Installer and website translations are described below.
 
 ### Repository Structure
 
@@ -36,6 +36,17 @@ src/
 ```
 
 All language packs, core and plugins, are installed flat into the `Languages` folder of Greenshot.
+
+### Installer and website resources
+
+Installer and website strings use separate XML files, not the INI language packs:
+
+```text
+src/Greenshot/Languages/installer/language-installer-{ietf}.xml
+src/Greenshot/Languages/website/language-website-{ietf}.xml
+```
+
+The `en-US` files in each directory are the references for the available keys. Keep the XML structure and placeholders unchanged when translating another locale. The installer's Inno Setup messages and selectable language components are maintained separately in `src/Greenshot-Installer/includes/languages.iss`; updating that file is only needed when its own messages or language component entries change.
 
 ## Supported Languages
 
