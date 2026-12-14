@@ -116,15 +116,16 @@ namespace Greenshot.Plugin.Win10
         /// <param name="image">Image</param>
         /// <param name="languageTag">Optional OCR language tag (e.g. en-US, de-DE)</param>
         /// <returns>List of IOcrLineFeature, null when there is no OCR language</returns>
-        public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, languageTag);
+        public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, null, languageTag);
 
         /// <summary>
-        /// Scan the parts of the image one after the other. The pixels of all parts are copied before this returns. The known text isn't
-        /// used: the engine reads a whole part in one call.
+        /// Scan the parts of the image one after the other. The pixels of all parts are copied before this returns. The engine reads a
+        /// whole part in one call: its lines are reported together, the known text isn't used, a part is only left out when none of its
+        /// text is needed anymore.
         /// </summary>
         /// <returns>List of IOcrLineFeature in pixels of the whole image, null when there is no OCR language</returns>
-        public async Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
-            Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default)
+        public async Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<OcrProgress> progress,
+            Func<IReadOnlyList<NativeRect>> knownText, Func<NativeRect?> neededArea, string languageTag = null, CancellationToken cancellationToken = default)
         {
             if (image == null)
             {
@@ -147,9 +148,15 @@ namespace Greenshot.Plugin.Win10
                 }
 
                 var result = new List<IOcrLineFeature>();
+                int partsRead = 0;
                 foreach (var (area, ocrImage) in ocrImages)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (neededArea?.Invoke() is { } needed && !needed.IntersectsWith(area))
+                    {
+                        progress?.Report(new OcrProgress(new List<IOcrLineFeature>(), ++partsRead, 0, 0));
+                        continue;
+                    }
                     var ocrResult = await ocrEngine.RecognizeAsync(ocrImage.Bitmap).AsTask(cancellationToken).ConfigureAwait(false);
                     var lines = CreateOcrLines(ocrResult, ocrImage, withoutSpaces);
                     foreach (var line in lines)
@@ -157,7 +164,7 @@ namespace Greenshot.Plugin.Win10
                         line.Offset(area.X, area.Y);
                     }
                     result.AddRange(lines);
-                    partRead?.Report(lines);
+                    progress?.Report(new OcrProgress(lines, ++partsRead, 0, 0));
                 }
                 return result;
             }
