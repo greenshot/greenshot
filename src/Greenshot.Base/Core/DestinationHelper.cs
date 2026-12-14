@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Dapplo.Ini;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Threading;
 using log4net;
@@ -81,6 +82,13 @@ namespace Greenshot.Base.Core
         }
 
         /// <summary>
+        /// All registered destinations which are available in general, in the order the user sees them (menus, picker): the order of
+        /// the settings, see <see cref="DestinationOrdering"/>. Exports and recipes use <see cref="GetAllDestinations"/>.
+        /// </summary>
+        public static List<IDestination> GetDisplayDestinations() =>
+            DestinationOrdering.Sort(GetAllDestinations(), IniConfigRegistry.GetSection<ICoreConfiguration>());
+
+        /// <summary>
         /// Does the destination let the user choose the destination, like the destination picker (menu) and the destination window?
         /// It is never one of the choices itself.
         /// </summary>
@@ -89,10 +97,10 @@ namespace Greenshot.Base.Core
             || string.Equals(designation, nameof(WellKnownDestinations.DestinationWindow), StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
-        /// The destinations the user can choose from for the capture: the available ones, without the choosers
+        /// The destinations the user can choose from for the capture: the available ones, without the choosers, in the order of the user
         /// </summary>
         public static List<IDestination> GetChoices(ICaptureDetails captureDetails) =>
-            GetAllDestinations().Where(destination => !IsChooser(destination.Designation) && destination.IsAvailableFor(captureDetails)).ToList();
+            GetDisplayDestinations().Where(destination => !IsChooser(destination.Designation) && destination.IsAvailableFor(captureDetails)).ToList();
 
         /// <summary>
         /// Get a destination by a designation

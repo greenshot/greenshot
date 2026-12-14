@@ -533,6 +533,8 @@ namespace Greenshot.Settings.ViewModels
                 AddUnregisteredDestination(designation);
             }
 
+            InitializeDestinationOrder();
+
             // Resolve the destination icons asynchronously, the window opens right away
             LoadDestinationIconsAsync().FireAndLog("Load the destination icons");
         }

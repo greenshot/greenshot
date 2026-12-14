@@ -1458,8 +1458,8 @@ namespace Greenshot.Editor.Forms
         /// </summary>
         private void AddDestinations()
         {
-            // Create export buttons
-            foreach (IDestination destination in DestinationHelper.GetAllDestinations())
+            // Create export buttons, in the order of the user
+            foreach (IDestination destination in DestinationHelper.GetDisplayDestinations())
             {
                 var descriptor = destination.Descriptor;
                 if (descriptor.Priority <= 2)
@@ -1604,8 +1604,8 @@ namespace Greenshot.Editor.Forms
         {
             ClearItems(fileStripMenuItem.DropDownItems);
 
-            // Add the destinations
-            foreach (IDestination destination in DestinationHelper.GetAllDestinations())
+            // Add the destinations, in the order of the user
+            foreach (IDestination destination in DestinationHelper.GetDisplayDestinations())
             {
                 if (IgnoreDestinations.Contains(destination.Designation))
                 {

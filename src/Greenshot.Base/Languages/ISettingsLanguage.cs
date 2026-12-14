@@ -262,9 +262,59 @@ namespace Greenshot.Base.Languages
         string DestinationPicker { get; }
 
         /// <summary>
-        /// Ask for destination every time, in a window
+        /// Open in destination window
         /// </summary>
         string DestinationWindow { get; }
+
+        /// <summary>
+        /// Destination window (the header of its settings)
+        /// </summary>
+        string DestinationWindowSettings { get; }
+
+        /// <summary>
+        /// Open at mouse pointer
+        /// </summary>
+        string DestinationWindowAtMouse { get; }
+
+        /// <summary>
+        /// Show preview
+        /// </summary>
+        string DestinationWindowShowPreview { get; }
+
+        /// <summary>
+        /// Preview position
+        /// </summary>
+        string DestinationWindowPreviewPosition { get; }
+
+        /// <summary>
+        /// Above the list
+        /// </summary>
+        string DestinationWindowPreviewTop { get; }
+
+        /// <summary>
+        /// Left of the list
+        /// </summary>
+        string DestinationWindowPreviewLeft { get; }
+
+        /// <summary>
+        /// Show capture details
+        /// </summary>
+        string DestinationWindowShowMetadata { get; }
+
+        /// <summary>
+        /// Close on click outside
+        /// </summary>
+        string DestinationWindowCloseOnDeactivate { get; }
+
+        /// <summary>
+        /// Grow with the list
+        /// </summary>
+        string DestinationWindowAutoSize { get; }
+
+        /// <summary>
+        /// Show recipes
+        /// </summary>
+        string DestinationWindowShowRecipes { get; }
 
         /// <summary>
         /// Send to printer
@@ -345,6 +395,26 @@ namespace Greenshot.Base.Languages
         /// Not loaded (shown on a destination of a plugin which isn't loaded)
         /// </summary>
         string DestinationNotLoaded { get; }
+
+        /// <summary>
+        /// The menus, the destination picker and the destination window show the destinations in this order. Drag a destination, or move it with Alt and the arrow keys.
+        /// </summary>
+        string DestinationOrderHint { get; }
+
+        /// <summary>
+        /// Move up
+        /// </summary>
+        string DestinationMoveUp { get; }
+
+        /// <summary>
+        /// Move down
+        /// </summary>
+        string DestinationMoveDown { get; }
+
+        /// <summary>
+        /// Reset order
+        /// </summary>
+        string DestinationOrderReset { get; }
 
         /// <summary>
         /// Plugins are switched on or off at the next start of Greenshot.

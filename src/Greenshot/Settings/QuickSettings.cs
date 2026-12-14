@@ -77,7 +77,7 @@ namespace Greenshot.Settings
 
             if (!conf.IsConstant("Destinations"))
             {
-                var destinations = DestinationHelper.GetAllDestinations()
+                var destinations = DestinationHelper.GetDisplayDestinations()
                     .Select(destination => QuickSetting.Switch(destination.Descriptor?.DisplayName ?? destination.Designation,
                         () => conf.OutputDestinations.Contains(destination.Designation),
                         isChecked => DestinationChanged(conf, destination, isChecked)))
