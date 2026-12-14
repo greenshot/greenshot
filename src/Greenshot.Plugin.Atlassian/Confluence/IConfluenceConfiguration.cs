@@ -36,6 +36,7 @@ public interface IConfluenceConfiguration : IIniSection
     [DefaultValue("https://confluence")]
     [Required(ErrorMessage = "Confluence URL is required.")]
     [PolicyCategory(PolicyCategories.Common)]
+    [NotChangeableByLink]
     string Url { get; set; }
 
     [Description("Session timeout in minutes")]

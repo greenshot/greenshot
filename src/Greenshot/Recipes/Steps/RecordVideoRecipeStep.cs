@@ -205,7 +205,7 @@ namespace Greenshot.Recipes.Steps
                             return;
                         }
 
-                        if (hWnd != IntPtr.Zero && !IsWindow(hWnd))
+                        if (hWnd != IntPtr.Zero && !User32Api.IsWindow(hWnd))
                         {
                             Log.Info($"Target window (0x{hWnd:X8}) has closed. Finalizing recording.");
                             break;
@@ -236,10 +236,6 @@ namespace Greenshot.Recipes.Steps
 
             Log.Info($"Video recording completed successfully: {result.FilePath} ({result.FileSizeBytes} bytes)");
         }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-        private static extern bool IsWindow(IntPtr hWnd);
 
         /// <summary>
         /// The camera or capture card of the Device parameter, else the one chosen last in the preview

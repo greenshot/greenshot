@@ -142,12 +142,12 @@ public class CaptureKeyRegistryTests
         var digit = registry.Register(new CaptureKeyBinding(Window, text, Key.D1, ModifierKeys.None, () => "item", () => { }, tool => hasNumber));
 
         Assert.Null(registry.Find(Key.D1, ModifierKeys.None, text));
-        Assert.Empty(HelpOverlay.GetRows(registry.Bindings, text));
+        Assert.Empty(CaptureKeyHelp.GetRows(registry.Bindings, text));
         hasNumber = true;
         Assert.Same(digit, registry.Find(Key.D1, ModifierKeys.None, text));
         Assert.Same(digit, registry.Find(Key.NumPad1, ModifierKeys.None, text));
         Assert.Null(registry.Find(Key.D1, ModifierKeys.None, new FakeTool()));
-        Assert.Single(HelpOverlay.GetRows(registry.Bindings, text));
+        Assert.Single(CaptureKeyHelp.GetRows(registry.Bindings, text));
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public class CaptureKeyRegistryTests
         registry.Register(ForTool(region, Key.Return, "Select"));
         registry.Register(ForTool(window, Key.Return, "Window"));
 
-        var rows = HelpOverlay.GetRows(registry.Bindings, region);
+        var rows = CaptureKeyHelp.GetRows(registry.Bindings, region);
 
         Assert.Equal(new[] { "Select", "Move", "Direction" }, rows.Select(row => row.Description));
         Assert.Equal(new[] { "↑", "↓" }, rows[1].Keys);
@@ -240,8 +240,8 @@ public class CaptureKeyRegistryTests
         registry.Register(Always(fixedSize, Key.F, "Fixed size"));
         registry.Register(Always(Window, Key.Escape, "Cancel"));
 
-        Assert.Equal(new[] { "Cancel" }, HelpOverlay.GetRows(registry.Bindings, fixedSize).Select(row => row.Description));
-        Assert.Equal(new[] { "Fixed size", "Cancel" }, HelpOverlay.GetRows(registry.Bindings, region).Select(row => row.Description));
+        Assert.Equal(new[] { "Cancel" }, CaptureKeyHelp.GetRows(registry.Bindings, fixedSize).Select(row => row.Description));
+        Assert.Equal(new[] { "Fixed size", "Cancel" }, CaptureKeyHelp.GetRows(registry.Bindings, region).Select(row => row.Description));
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public class CaptureKeyRegistryTests
             registry.Register(ForTool(tool, Key.D1 + i, "Pick"));
         }
 
-        var rows = HelpOverlay.GetRows(registry.Bindings, tool);
+        var rows = CaptureKeyHelp.GetRows(registry.Bindings, tool);
 
         Assert.Equal(new[] { "1–9" }, rows.Single().Keys);
     }
@@ -270,7 +270,7 @@ public class CaptureKeyRegistryTests
         }
         registry.Register(ForTool(tool, Key.D0, "Pick"));
 
-        var rows = HelpOverlay.GetRows(registry.Bindings, tool);
+        var rows = CaptureKeyHelp.GetRows(registry.Bindings, tool);
 
         Assert.Equal(new[] { "1–9", "0" }, rows.Single().Keys);
     }

@@ -34,6 +34,7 @@ using Greenshot.Base.Core.Enums;
 using Greenshot.Base.Core.FileFormatHandlers;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Drawing;
+using Svg;
 
 namespace Greenshot.Plugin.Stamps.Library;
 
@@ -73,6 +74,46 @@ internal static class StampImages
     {
         using var stream = File.OpenRead(stamp.FullPath);
         return Handlers.TryLoadFromStream(stream, stamp.Extension, out var bitmap) ? bitmap : null;
+    }
+
+    /// <summary>
+    /// The stamp as an image which fits into a square of the size, e.g. for plugins which show it (IStampProvider.CreateImage).
+    /// An SVG is drawn for that size, also larger than its own, so it stays sharp; a picture is only made smaller.
+    /// </summary>
+    public static BitmapSource CreateImage(Stamp stamp, int size)
+    {
+        if (!string.Equals(stamp.Extension, ".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            return CreateThumbnail(stamp, size);
+        }
+        SvgDocument.ResolveExternalImages = ExternalType.None;
+        SvgDocument.ResolveExternalElements = ExternalType.None;
+        SvgDocument.ResolveExternalXmlEntites = ExternalType.None;
+        SvgDocument document;
+        try
+        {
+            document = SvgDocument.Open<SvgDocument>(stamp.FullPath);
+        }
+        catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException))
+        {
+            // Not an SVG the library can read: the file format handler decides, like for the list
+            return CreateThumbnail(stamp, size);
+        }
+        var own = document.GetDimensions();
+        if (own.Width <= 0 || own.Height <= 0)
+        {
+            return CreateThumbnail(stamp, size);
+        }
+        double factor = Math.Min(size / own.Width, size / own.Height);
+        int width = Math.Max(1, (int)Math.Round(own.Width * factor));
+        int height = Math.Max(1, (int)Math.Round(own.Height * factor));
+        using var bitmap = document.Draw(width, height);
+        if (bitmap == null)
+        {
+            return null;
+        }
+        bitmap.SetResolution(96, 96);
+        return bitmap.ToBitmapSource();
     }
 
     /// <summary>

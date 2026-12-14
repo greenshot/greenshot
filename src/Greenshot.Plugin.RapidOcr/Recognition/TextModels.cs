@@ -165,7 +165,12 @@ internal sealed class TextRecognizer : IDisposable
     /// <summary>
     /// The text of the cut out lines, and where the time went
     /// </summary>
-    public RecognizedLine[] Recognize(IReadOnlyList<BgrImage> lines, out RecognitionTimes times)
+    /// <param name="lines">the cut out lines</param>
+    /// <param name="times">where the time went</param>
+    /// <param name="needed">asked before each batch for the lines not read yet: false leaves the line out (its result stays null). May be null.</param>
+    /// <param name="batchRead">after each batch: the lines it read with their index, and how many lines are done (read or left out). May be null.</param>
+    public RecognizedLine[] Recognize(IReadOnlyList<BgrImage> lines, out RecognitionTimes times, Func<int, bool> needed = null,
+        Action<IReadOnlyList<(int Index, RecognizedLine Line)>, int> batchRead = null)
     {
         var results = new RecognizedLine[lines.Count];
         var preparing = new Stopwatch();
@@ -173,10 +178,28 @@ internal sealed class TextRecognizer : IDisposable
         var decoding = new Stopwatch();
         int batches = 0;
         // Similar widths together, the batch is padded to the widest
-        var order = Enumerable.Range(0, lines.Count).OrderBy(index => (double)lines[index].Width / lines[index].Height).ToArray();
-        for (int start = 0; start < order.Length; start += _batchSize)
+        var order = new Queue<int>(Enumerable.Range(0, lines.Count).OrderBy(index => (double)lines[index].Width / lines[index].Height));
+        int done = 0;
+        while (order.Count > 0)
         {
-            var batch = order.Skip(start).Take(_batchSize).ToArray();
+            var batchList = new List<int>(_batchSize);
+            while (batchList.Count < _batchSize && order.Count > 0)
+            {
+                int index = order.Dequeue();
+                if (needed == null || needed(index))
+                {
+                    batchList.Add(index);
+                }
+                else
+                {
+                    done++;
+                }
+            }
+            if (batchList.Count == 0)
+            {
+                break;
+            }
+            var batch = batchList.ToArray();
             double maxRatio = Math.Max((double)DefaultImageWidth / ImageHeight, batch.Max(index => (double)lines[index].Width / lines[index].Height));
             int imageWidth = (int)(ImageHeight * maxRatio);
 
@@ -217,6 +240,8 @@ internal sealed class TextRecognizer : IDisposable
                 results[batch[b]] = Decode(values.Slice(b * steps * classes, usedSteps * classes), usedSteps, classes, stepWidth);
             }
             decoding.Stop();
+            done += batch.Length;
+            batchRead?.Invoke(batch.Select(index => (index, results[index])).ToList(), done);
         }
 
         times = new RecognitionTimes(preparing.ElapsedMilliseconds, model.ElapsedMilliseconds, decoding.ElapsedMilliseconds, batches);

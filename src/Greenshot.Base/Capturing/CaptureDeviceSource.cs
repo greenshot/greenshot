@@ -29,6 +29,7 @@ using Dapplo.Windows.Common.Structs;
 using Greenshot.Base.Native.DirectX;
 using Greenshot.Base.Threading;
 using log4net;
+using Windows.Graphics.DirectX.Direct3D11;
 using Windows.Graphics.Imaging;
 using Windows.Media.Capture;
 using Windows.Media.Capture.Frames;
@@ -39,9 +40,10 @@ namespace Greenshot.Base.Capturing
 {
     /// <summary>
     /// A live picture of a camera, an HDMI capture card or a document camera, read with Windows.Media.Capture (a frame reader).
-    /// Windows converts the frames of the device (NV12, YUY2, MJPEG, ...) to BGRA, they are copied into a texture on the graphics card
-    /// which <see cref="Wpf.LiveCaptureImage"/> shows without another copy. When another program uses the device, Greenshot reads it
-    /// too (shared, read only): it gets the format that program chose.
+    /// Windows converts (and decodes) the frames of the device (NV12, YUY2, MJPEG, ...) to BGRA, on the graphics card when there is one:
+    /// then the frame is copied into the shared texture on the graphics card, nothing goes through the CPU. Without a graphics card
+    /// the frames come in memory and are uploaded into the texture. <see cref="Wpf.LiveCaptureImage"/> shows the texture without another
+    /// copy. When another program uses the device, Greenshot reads it too (shared, read only): it gets the format that program chose.
     /// Only 8-bit pictures: a 10-bit (HDR) format isn't chosen. What a capture card gives depends on the card: HDCP protected input
     /// is usually black, HDR input is converted by the card.
     /// </summary>
@@ -50,10 +52,16 @@ namespace Greenshot.Base.Capturing
         private static readonly ILog Log = LogManager.GetLogger(typeof(CaptureDeviceSource));
 
         private readonly object _sync = new object();
+        // Only for what SharedFrame and Size give: they are read on the UI thread, which must never wait for a frame being copied
+        private readonly object _frameSync = new object();
+        private LiveFrame _frame;
         private MediaCapture _mediaCapture;
         private MediaFrameReader _reader;
+        // The device of the textures: the one of Windows.Media when the frames are on the graphics card, else an own one
         private ID3D11Device _device;
         private ID3D11DeviceContext _context;
+        private IntPtr _devicePointer;
+        private bool _ownDevice;
         private ID3D11Texture2D _uploadTexture;
         private ID3D11Texture2D _sharedTexture;
         private IntPtr _sharedHandle;
@@ -64,6 +72,7 @@ namespace Greenshot.Base.Capturing
         private bool _closed;
         private bool _disposed;
         private bool _copyFailureLogged;
+        private bool _gpuFrameLogged;
 
         private CaptureDeviceSource(CaptureDeviceInfo device)
         {
@@ -96,9 +105,10 @@ namespace Greenshot.Base.Capturing
         /// <param name="idOrName">The id of the device (see <see cref="CaptureDeviceInfo.Id"/>) or its name, null or empty for the first one</param>
         /// <param name="format">The wanted format, e.g. "1920x1080@60", null or empty for the best (see <see cref="CaptureDeviceFormat.Choose"/>)</param>
         /// <param name="cancellationToken">CancellationToken</param>
+        /// <param name="largest">The largest picture which is useful, e.g. the monitor it is shown on; empty for any size</param>
         /// <returns>The running source</returns>
         /// <exception cref="CaptureDeviceException">The device isn't there, is in use or Windows doesn't allow it</exception>
-        public static async Task<CaptureDeviceSource> StartAsync(string idOrName, string format = null, CancellationToken cancellationToken = default)
+        public static async Task<CaptureDeviceSource> StartAsync(string idOrName, string format = null, CancellationToken cancellationToken = default, NativeSize largest = default)
         {
             // The Direct3D objects are bound to the MTA, the frames arrive on it
             await ThreadPoolSwitch.SwitchToThreadPoolAsync();
@@ -113,7 +123,7 @@ namespace Greenshot.Base.Capturing
             var source = new CaptureDeviceSource(device);
             try
             {
-                await source.StartAsync(format, cancellationToken).ConfigureAwait(false);
+                await source.StartAsync(format, largest, cancellationToken).ConfigureAwait(false);
                 return source;
             }
             catch
@@ -123,7 +133,7 @@ namespace Greenshot.Base.Capturing
             }
         }
 
-        private async Task StartAsync(string wantedFormat, CancellationToken cancellationToken)
+        private async Task StartAsync(string wantedFormat, NativeSize largest, CancellationToken cancellationToken)
         {
             var group = await MediaFrameSourceGroup.FromIdAsync(Device.Id).AsTask(cancellationToken).ConfigureAwait(false);
             var sourceInfo = group == null ? null : CaptureDeviceInfo.FindColorSource(group);
@@ -131,11 +141,6 @@ namespace Greenshot.Base.Capturing
             {
                 throw new CaptureDeviceException(CaptureDeviceProblem.NotFound, Device.Name, $"The capture device '{Device.Name}' isn't connected anymore.");
             }
-            lock (_sync)
-            {
-                CreateD3D11Device(out _device, out _context);
-            }
-
             // First with control over the device, so the format can be chosen; when another program has it, read only
             foreach (var sharingMode in new[] { MediaCaptureSharingMode.ExclusiveControl, MediaCaptureSharingMode.SharedReadOnly })
             {
@@ -149,8 +154,8 @@ namespace Greenshot.Base.Capturing
                         SourceGroup = group,
                         SharingMode = sharingMode,
                         StreamingCaptureMode = StreamingCaptureMode.Video,
-                        // Frames as SoftwareBitmap: Windows converts them to BGRA, they are copied into the texture
-                        MemoryPreference = MediaCaptureMemoryPreference.Cpu
+                        // On the graphics card when there is one: Windows converts (and decodes) the frames there, see CopySurface
+                        MemoryPreference = MediaCaptureMemoryPreference.Auto
                     };
                     try
                     {
@@ -172,7 +177,7 @@ namespace Greenshot.Base.Capturing
                     }
                     if (exclusive)
                     {
-                        await SetFormatAsync(frameSource, wantedFormat, cancellationToken).ConfigureAwait(false);
+                        await SetFormatAsync(frameSource, wantedFormat, largest, cancellationToken).ConfigureAwait(false);
                     }
                     Format = ToFormat(frameSource.CurrentFormat);
 
@@ -219,10 +224,10 @@ namespace Greenshot.Base.Capturing
         /// <summary>
         /// Choose the format of the device, when it doesn't work the device keeps its own
         /// </summary>
-        private async Task SetFormatAsync(MediaFrameSource frameSource, string wantedFormat, CancellationToken cancellationToken)
+        private async Task SetFormatAsync(MediaFrameSource frameSource, string wantedFormat, NativeSize largest, CancellationToken cancellationToken)
         {
             var formats = frameSource.SupportedFormats.Select(f => (Native: f, Format: ToFormat(f))).ToList();
-            var chosen = CaptureDeviceFormat.Choose(formats.Select(f => f.Format), wantedFormat);
+            var chosen = CaptureDeviceFormat.Choose(formats.Select(f => f.Format), wantedFormat, largest.Width, largest.Height);
             if (chosen == null)
             {
                 Log.Info($"The capture device '{Device.Name}' offers no 8-bit format, it keeps its own.");
@@ -254,9 +259,9 @@ namespace Greenshot.Base.Capturing
         {
             get
             {
-                lock (_sync)
+                lock (_frameSync)
                 {
-                    return _size;
+                    return _frame.Size;
                 }
             }
         }
@@ -272,10 +277,22 @@ namespace Greenshot.Base.Capturing
         {
             get
             {
-                lock (_sync)
+                lock (_frameSync)
                 {
-                    return _hasFrame ? new LiveFrame(_sharedHandle, _size, _sharedVersion) : new LiveFrame(IntPtr.Zero, NativeSize.Empty, _sharedVersion);
+                    return _frame;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Make the state of the shared texture visible to SharedFrame and Size, under _sync
+        /// </summary>
+        private void PublishFrame()
+        {
+            var frame = _hasFrame ? new LiveFrame(_sharedHandle, _size, _sharedVersion) : new LiveFrame(IntPtr.Zero, NativeSize.Empty, _sharedVersion);
+            lock (_frameSync)
+            {
+                _frame = frame;
             }
         }
 
@@ -301,17 +318,28 @@ namespace Greenshot.Base.Capturing
             bool arrived;
             lock (_sync)
             {
-                if (_disposed || _device == null)
+                if (_disposed)
                 {
                     return;
                 }
                 using var frame = sender.TryAcquireLatestFrame();
-                var bitmap = frame?.VideoMediaFrame?.SoftwareBitmap;
-                if (bitmap == null)
+                var videoFrame = frame?.VideoMediaFrame;
+                if (videoFrame?.Direct3DSurface is { } surface)
+                {
+                    arrived = CopySurface(surface);
+                }
+                else if (videoFrame?.SoftwareBitmap is { } bitmap)
+                {
+                    arrived = CopyFrame(bitmap);
+                }
+                else
                 {
                     return;
                 }
-                arrived = CopyFrame(bitmap);
+                if (arrived)
+                {
+                    PublishFrame();
+                }
             }
             if (arrived)
             {
@@ -321,13 +349,101 @@ namespace Greenshot.Base.Capturing
         }
 
         /// <summary>
+        /// Copy a frame which is on the graphics card into the shared texture, under _sync: Windows converted it to BGRA there,
+        /// the copy stays on the graphics card. The shared texture is made on the device of the frame, Windows.Media's own.
+        /// </summary>
+        private bool CopySurface(IDirect3DSurface surface)
+        {
+            ID3D11Texture2D texture = null;
+            try
+            {
+                texture = SharedFrameInterop.GetSurfaceTexture((IDirect3DDxgiInterfaceAccess)surface, out uint subresource);
+                texture.GetDesc(out var desc);
+                var description = surface.Description;
+                int width = Math.Min(description.Width, desc.Width);
+                int height = Math.Min(description.Height, desc.Height);
+                if (desc.Format != SharedFrameInterop.DXGI_FORMAT_B8G8R8A8_UNORM || width <= 0 || height <= 0)
+                {
+                    if (!_copyFailureLogged)
+                    {
+                        _copyFailureLogged = true;
+                        Log.Warn($"A frame of the capture device '{Device.Name}' ({Format} {Format?.Subtype}) came as DXGI format {desc.Format}, {width}x{height}: it can't be shown.");
+                    }
+                    return false;
+                }
+                UseDeviceOf(texture);
+                EnsureTextures(width, height);
+                var box = new D3D11_BOX(0, 0, (uint)width, (uint)height);
+                _context.CopySubresourceRegion(_sharedTexture, 0, 0, 0, 0, texture, subresource, ref box);
+                SharedFrameInterop.Flush(_context);
+                if (!_gpuFrameLogged)
+                {
+                    _gpuFrameLogged = true;
+                    Log.Info($"The frames of the capture device '{Device.Name}' are converted on the graphics card.");
+                }
+                _hasFrame = true;
+                _copyFailureLogged = false;
+                return true;
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or ArgumentException)
+            {
+                if (!_copyFailureLogged)
+                {
+                    _copyFailureLogged = true;
+                    Log.Warn($"Copying a frame of the capture device '{Device.Name}' ({Format} {Format?.Subtype}) on the graphics card failed: {ex.Message}");
+                }
+                return false;
+            }
+            finally
+            {
+                if (texture != null)
+                {
+                    Marshal.ReleaseComObject(texture);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The textures go on the device of the frames from the graphics card, under _sync: a copy works only on one device
+        /// </summary>
+        private void UseDeviceOf(ID3D11Texture2D frameTexture)
+        {
+            IntPtr devicePointer = SharedFrameInterop.GetDevicePointer(frameTexture);
+            try
+            {
+                if (devicePointer == _devicePointer)
+                {
+                    return;
+                }
+                SharedFrameInterop.GetDevice(devicePointer, out var device, out var context);
+                ReleaseDevice();
+                _device = device;
+                _context = context;
+                _devicePointer = devicePointer;
+                _ownDevice = false;
+            }
+            finally
+            {
+                // The device object (_device) keeps it, the pointer is only compared
+                Marshal.Release(devicePointer);
+            }
+        }
+
+        /// <summary>
         /// Copy the picture into the shared texture, under _sync. Alpha is set to opaque: the converter of Windows may leave it 0.
+        /// This is for frames in memory, when there is no graphics card (or Windows didn't put them there).
         /// </summary>
         private unsafe bool CopyFrame(SoftwareBitmap bitmap)
         {
             SoftwareBitmap converted = null;
             try
             {
+                if (!_ownDevice)
+                {
+                    ReleaseDevice();
+                    CreateD3D11Device(out _device, out _context);
+                    _ownDevice = true;
+                }
                 if (bitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8)
                 {
                     converted = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);
@@ -396,11 +512,19 @@ namespace Greenshot.Base.Capturing
         /// </summary>
         private void EnsureTextures(int width, int height)
         {
-            if (_sharedTexture != null && _size.Width == width && _size.Height == height)
+            if (_sharedTexture != null && _size.Width == width && _size.Height == height && (_uploadTexture != null || !_ownDevice))
             {
                 return;
             }
             ReleaseTextures();
+            if (!_ownDevice)
+            {
+                // Frames on the graphics card only need the shared texture
+                _sharedTexture = SharedFrameInterop.CreateSharedTexture(_device, width, height, out _sharedHandle);
+                _size = new NativeSize(width, height);
+                _sharedVersion++;
+                return;
+            }
             var desc = new D3D11_TEXTURE2D_DESC
             {
                 Width = width,
@@ -428,7 +552,7 @@ namespace Greenshot.Base.Capturing
             cancellationToken.ThrowIfCancellationRequested();
             lock (_sync)
             {
-                if (_disposed || !_hasFrame || _sharedTexture == null)
+                if (_disposed || !_hasFrame || _sharedTexture == null || _device == null)
                 {
                     return null;
                 }
@@ -517,6 +641,27 @@ namespace Greenshot.Base.Capturing
                 _sharedHandle = IntPtr.Zero;
             }
             _hasFrame = false;
+            PublishFrame();
+        }
+
+        /// <summary>
+        /// Release the textures and the device they are on, under _sync
+        /// </summary>
+        private void ReleaseDevice()
+        {
+            ReleaseTextures();
+            if (_context != null)
+            {
+                Marshal.ReleaseComObject(_context);
+                _context = null;
+            }
+            if (_device != null)
+            {
+                Marshal.ReleaseComObject(_device);
+                _device = null;
+            }
+            _devicePointer = IntPtr.Zero;
+            _ownDevice = false;
         }
 
         public void Dispose()
@@ -548,17 +693,7 @@ namespace Greenshot.Base.Capturing
             }
             lock (_sync)
             {
-                ReleaseTextures();
-                if (_context != null)
-                {
-                    Marshal.ReleaseComObject(_context);
-                    _context = null;
-                }
-                if (_device != null)
-                {
-                    Marshal.ReleaseComObject(_device);
-                    _device = null;
-                }
+                ReleaseDevice();
             }
         }
 

@@ -27,6 +27,7 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using Dapplo.Ini;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Wpf;
 using Greenshot.SelfService.Views;
@@ -279,8 +280,8 @@ namespace Greenshot.SelfService.ViewModels
 
                 if (File.Exists(path) || Directory.Exists(path))
                 {
-                    // Use the ExplorerHelper!
-                    ExplorerHelper.OpenInExplorer(path);
+                    // Explorer with the file selected
+                    Shell32Api.OpenFolderAndSelect(path);
                     StatusMessage = string.Format(Texts.SelfService.FilesOpenedExplorer, fileDescription);
                 }
                 else
@@ -289,7 +290,7 @@ namespace Greenshot.SelfService.ViewModels
                     string dir = Path.GetDirectoryName(path);
                     if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
                     {
-                        ExplorerHelper.OpenInExplorer(dir);
+                        Shell32Api.OpenFolderAndSelect(dir);
                         StatusMessage = string.Format(Texts.SelfService.FilesOpenedFolder, dir);
                     }
                     else

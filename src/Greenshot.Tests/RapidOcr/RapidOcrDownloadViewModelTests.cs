@@ -24,12 +24,13 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Greenshot.Base.Http;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Languages;
 using Greenshot.Base.Threading;
+using Greenshot.Base.Wpf.ViewModels;
 using Greenshot.Plugin.RapidOcr;
 using Greenshot.Plugin.RapidOcr.Files;
-using Greenshot.Plugin.RapidOcr.ViewModels;
 using Xunit;
 
 namespace Greenshot.Tests.RapidOcr
@@ -46,8 +47,23 @@ namespace Greenshot.Tests.RapidOcr
 
         private static IRapidOcrLanguage Language => Texts.Get<IRapidOcrLanguage>();
 
-        private static RapidOcrDownloadViewModel Create(Func<IProgress<DownloadProgress>, CancellationToken, Task> download, List<(NotificationKind Kind, string Text)> notifications) =>
-            new(Language, "question", Language.DownloadLater, download, (kind, text) => notifications.Add((kind, text)), CancellationToken.None);
+        private static DownloadTexts DownloadTexts => new()
+        {
+            Title = Language.DownloadTitle,
+            Question = "question",
+            Download = Language.DownloadButton,
+            Decline = Language.DownloadLater,
+            Running = Language.DownloadRunning,
+            Inform = Language.DownloadInform,
+            Progress = Language.DownloadProgress,
+            Ready = Language.DownloadReady,
+            Cancelled = Language.DownloadCancelled,
+            Failed = Language.DownloadFailed,
+            Close = Language.DownloadClose
+        };
+
+        private static DownloadViewModel Create(Func<IProgress<DownloadProgress>, CancellationToken, Task> download, List<(NotificationKind Kind, string Text)> notifications) =>
+            new(DownloadTexts, download, (kind, text) => notifications.Add((kind, text)), CancellationToken.None);
 
         [Fact]
         public async Task NotNow_DownloadsNothing()
@@ -174,7 +190,7 @@ namespace Greenshot.Tests.RapidOcr
             }, new List<(NotificationKind, string)>());
             viewModel.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(RapidOcrDownloadViewModel.CurrentFile)) reported.TrySetResult(true);
+                if (e.PropertyName == nameof(DownloadViewModel.CurrentFile)) reported.TrySetResult(true);
             };
 
             var download = viewModel.DownloadAsync();

@@ -110,6 +110,18 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Recipes can capture from a camera too, also without the window
 - Recipes can record a camera or capture card as video with its sound, and a screen recording can take the sound of a capture card
 
+**GreenBoard** (beta, experimental)
+- Draw on the live screen and point at things while you present: pen, highlighter, shapes, arrows, text, numbered steps, emoji and stamps, with the keys of ZoomIt and PowerPoint
+- Laser pointer, spotlight, zoom, freeze, whiteboard or blackboard, a clock and break timer, a camera as the background
+- Shapes and arrows snap to the buttons and fields below and follow them when they move
+- The bar can go to another screen and is never in a screen share; copy, save or send what the audience sees
+
+**Collage** (beta, experimental)
+- Put several captures, photos or camera pictures together into one image: pick a layout or let Greenshot arrange them, drag the images into place, zoom and move each one
+- Captions, a title, step numbers, shadows, rounded corners, a free layout with tilted images, or images arranged in a shape like a heart
+- Choose the size by what it is for: screen, social media, 4K or print; Optimize fits the layout to your images
+- Save it as an image, copy it, open it in the editor with every image as its own element, or keep the collage with its images to change it later
+
 **Capture a fixed size** (#152, #1525)
 - Press F while selecting a region to capture an area of a fixed size, e.g. 1280 × 720 or 32 × 32
 - The area follows the mouse and lines up with the edges of windows and the screen; hold Alt to place it freely
@@ -143,6 +155,7 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Enhanced cursor capture logic to reflect real cursor size
 - More accurate cursor representation in screenshots
 - The captured cursor is only as big as the visible pointer, without the empty space around it
+- An enlarged mouse pointer is captured with smooth edges, like Windows shows it
 - By @Lakritzator
 
 **Windows 11 Capture Behavior** (#771)
@@ -159,6 +172,7 @@ Continuous builds are automatically created for every commit to the `main` branc
 
 **Text from applications**
 - Capturing text (T), the OCR destination and the recipes use the exact text the applications show (through UI Automation, e.g. browsers and Explorer); OCR only reads the rest, e.g. text in images
+- Expert settings to turn off reading the application text and to list programs Greenshot never asks through UI Automation, for programs which stop reacting when asked
 
 **RapidOCR text recognition**
 - A second OCR engine next to Windows OCR, chosen in the settings: reads small and underlined text (links, e-mail addresses) much better
@@ -275,7 +289,8 @@ Continuous builds are automatically created for every commit to the `main` branc
 - Search the log: only the entries with your text are shown, including the details of an error
 - New entries appear while the log viewer is open, also in a search
 - Choose how much Greenshot writes to the log, until Greenshot restarts
-- Links like `greenshot://log?search=HDR` open the log viewer with that search, a link never changes a setting
+- Links like `greenshot://log?search=HDR` open the log viewer with that search
+- Links like `greenshot:config?Core.ReadApplicationText=False` change settings, for example from a support answer: only when you allow it in the Expert settings, and each link shows every setting with its current and new value before anything changes
 
 #### 🖼️ Imgur
 

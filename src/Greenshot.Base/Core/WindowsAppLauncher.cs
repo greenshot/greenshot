@@ -23,6 +23,8 @@ using System;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.InteropServices;
+using Dapplo.Windows.Shell32;
+using Dapplo.Windows.Shell32.Interop;
 using log4net;
 using Windows.Management.Deployment;
 
@@ -86,18 +88,14 @@ public static class WindowsAppLauncher
     /// </summary>
     /// <returns>the id of the process of the app</returns>
     /// <exception cref="Win32Exception">the app can't be started with the file, e.g. it isn't installed</exception>
+    /// <exception cref="Exception">the file can't be found or read by the shell (the exception of its HRESULT, e.g. FileNotFoundException)</exception>
     public static uint OpenFile(string appId, string file)
     {
         if (string.IsNullOrEmpty(appId)) throw new ArgumentNullException(nameof(appId));
         if (string.IsNullOrEmpty(file)) throw new ArgumentNullException(nameof(file));
-        IntPtr item = IntPtr.Zero;
-        IntPtr items = IntPtr.Zero;
+        IShellItemArray items = Shell32Api.CreateShellItemArray(file);
         try
         {
-            var shellItemId = typeof(IShellItem).GUID;
-            Check(SHCreateItemFromParsingName(file, IntPtr.Zero, ref shellItemId, out item), file);
-            var arrayId = typeof(IShellItemArray).GUID;
-            Check(SHCreateShellItemArrayFromShellItem(item, ref arrayId, out items), file);
             var manager = (IApplicationActivationManager)new ApplicationActivationManager();
             try
             {
@@ -121,8 +119,7 @@ public static class WindowsAppLauncher
         }
         finally
         {
-            if (items != IntPtr.Zero) Marshal.Release(items);
-            if (item != IntPtr.Zero) Marshal.Release(item);
+            Marshal.ReleaseComObject(items);
         }
     }
 
@@ -134,22 +131,6 @@ public static class WindowsAppLauncher
         }
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern int SHCreateItemFromParsingName(string path, IntPtr bindContext, ref Guid interfaceId, out IntPtr item);
-
-    [DllImport("shell32.dll")]
-    private static extern int SHCreateShellItemArrayFromShellItem(IntPtr item, ref Guid interfaceId, out IntPtr items);
-
-    [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellItem
-    {
-    }
-
-    [ComImport, Guid("b63ea76d-1f85-456f-a19c-48159efa858b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellItemArray
-    {
-    }
-
     [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IApplicationActivationManager
     {
@@ -157,10 +138,10 @@ public static class WindowsAppLauncher
         int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, [MarshalAs(UnmanagedType.LPWStr)] string arguments, int options, out uint processId);
 
         [PreserveSig]
-        int ActivateForFile([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, IntPtr itemArray, [MarshalAs(UnmanagedType.LPWStr)] string verb, out uint processId);
+        int ActivateForFile([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, [MarshalAs(UnmanagedType.Interface)] IShellItemArray itemArray, [MarshalAs(UnmanagedType.LPWStr)] string verb, out uint processId);
 
         [PreserveSig]
-        int ActivateForProtocol([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, IntPtr itemArray, out uint processId);
+        int ActivateForProtocol([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, [MarshalAs(UnmanagedType.Interface)] IShellItemArray itemArray, out uint processId);
     }
 
     [ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]

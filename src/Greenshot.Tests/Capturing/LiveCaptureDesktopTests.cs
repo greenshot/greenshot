@@ -21,7 +21,6 @@
 
 using System;
 using System.Drawing;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -67,14 +66,14 @@ namespace Greenshot.Tests.Capturing
                 try
                 {
                     var center = Center(overlay);
-                    Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(overlay)), "The see-through window isn't under its center");
+                    Assert.True(PumpUntil(() => User32Api.WindowFromPoint(center) == Handle(overlay)), "The see-through window isn't under its center");
 
                     seeThrough.IsClickThrough = true;
                     Assert.True(seeThrough.IsClickThrough);
-                    Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(below)), "The clicks don't go to the window below");
+                    Assert.True(PumpUntil(() => User32Api.WindowFromPoint(center) == Handle(below)), "The clicks don't go to the window below");
 
                     seeThrough.IsClickThrough = false;
-                    Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(overlay)), "The see-through window doesn't get the clicks again");
+                    Assert.True(PumpUntil(() => User32Api.WindowFromPoint(center) == Handle(overlay)), "The see-through window doesn't get the clicks again");
                 }
                 finally
                 {
@@ -129,7 +128,7 @@ namespace Greenshot.Tests.Capturing
                     Assert.True(User32Api.GetWindowDisplayAffinity(Handle(overlay), out var affinity));
                     Assert.Equal(WindowDisplayAffinity.ExcludeFromCapture, affinity);
                     // The window is there (it gets the mouse), but the capture shows the window below
-                    Assert.True(PumpUntil(() => WindowFromPoint(center) == Handle(overlay)), "The see-through window isn't under its center");
+                    Assert.True(PumpUntil(() => User32Api.WindowFromPoint(center) == Handle(overlay)), "The see-through window isn't under its center");
                     Assert.True(PumpUntil(() => IsColor(center, Below)), $"Not the window below: {PixelAt(center)}");
                     Assert.False(PumpUntil(() => IsColor(center, Square), TimeSpan.FromMilliseconds(500)), "The excluded window is in the capture");
                 }
@@ -261,8 +260,6 @@ namespace Greenshot.Tests.Capturing
             return new NativePoint(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
         }
 
-        private static IntPtr WindowFromPoint(NativePoint point) => WindowFromPointNative(new NativePointStruct { X = point.X, Y = point.Y });
-
         /// <summary>
         /// The pixel of the screen as Windows composes it (also what DWM blends)
         /// </summary>
@@ -358,15 +355,5 @@ namespace Greenshot.Tests.Capturing
                 throw new Exception("Failed on the STA thread", threadEx);
             }
         }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct NativePointStruct
-        {
-            public int X;
-            public int Y;
-        }
-
-        [DllImport("user32.dll", EntryPoint = "WindowFromPoint")]
-        private static extern IntPtr WindowFromPointNative(NativePointStruct point);
     }
 }

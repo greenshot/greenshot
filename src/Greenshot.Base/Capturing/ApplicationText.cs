@@ -137,6 +137,11 @@ namespace Greenshot.Base.Capturing
             {
                 Log.Debug("No program name for the window", ex);
             }
+            if (UiAutomationExclusions.IsExcluded(program))
+            {
+                Log.Info($"{program}: not asked through UI Automation (UiAutomationExcludedProcesses), the OCR reads it");
+                return;
+            }
 
             var watch = System.Diagnostics.Stopwatch.StartNew();
             try

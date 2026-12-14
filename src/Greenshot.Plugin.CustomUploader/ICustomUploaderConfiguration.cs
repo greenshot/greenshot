@@ -32,6 +32,7 @@ namespace Greenshot.Plugin.CustomUploader;
 public interface ICustomUploaderConfiguration : IIniSection, IAfterLoad
 {
     [Description("The icons of the services of the uploaders (file names in the Uploaders folder), fetched at the import (base64 PNG).")]
+    [NotAdministrable]
     Dictionary<string, string> UploaderIcons { get; set; }
 
     [Description("The uploaders (ids) which show a reminder with a preview before each upload, their uploads can't be deleted.")]

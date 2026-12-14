@@ -19,7 +19,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using System.Runtime.InteropServices;
+using Dapplo.Windows.Common.Extensions;
+using Dapplo.Windows.Shell32;
 
 namespace Greenshot.Base.Native
 {
@@ -35,13 +36,10 @@ namespace Greenshot.Base.Native
         /// </summary>
         public const string Greenshot = "Greenshot";
 
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
-        private static extern void SetCurrentProcessExplicitAppUserModelID(string appId);
-
         /// <summary>
         /// Gives this process the app id, before it shows a window or its tray icon. It writes nothing, the registration of the
         /// toasts is separate (see Toasts.DesktopToasts.Register).
         /// </summary>
-        public static void SetForCurrentProcess(string appId) => SetCurrentProcessExplicitAppUserModelID(appId);
+        public static void SetForCurrentProcess(string appId) => Shell32Api.SetCurrentProcessExplicitAppUserModelID(appId).ThrowOnFailure();
     }
 }

@@ -19,8 +19,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using System;
-using System.Runtime.InteropServices;
+using System.Linq;
+using Dapplo.Windows.Shell32;
 using Greenshot.Helpers;
 using Xunit;
 
@@ -28,35 +28,11 @@ namespace Greenshot.Tests.Helpers
 {
     public class RestartManagerHelperTests
     {
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr CommandLineToArgvW(string commandLine, out int argumentCount);
-
-        [DllImport("kernel32.dll")]
-        private static extern IntPtr LocalFree(IntPtr memory);
-
         /// <summary>
         /// Splits the arguments the way Windows does for the restarted process.
         /// The executable name follows different rules, so a dummy one is put in front and left out of the result.
         /// </summary>
-        private static string[] SplitArguments(string arguments)
-        {
-            IntPtr argv = CommandLineToArgvW("Greenshot.exe " + arguments, out int count);
-            Assert.NotEqual(IntPtr.Zero, argv);
-            try
-            {
-                var result = new string[count - 1];
-                for (int i = 1; i < count; i++)
-                {
-                    result[i - 1] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size));
-                }
-
-                return result;
-            }
-            finally
-            {
-                LocalFree(argv);
-            }
-        }
+        private static string[] SplitArguments(string arguments) => Shell32Api.SplitCommandLine("Greenshot.exe " + arguments).Skip(1).ToArray();
 
         [Fact]
         public void CreateRestartArguments_WithoutIniDirectory_OnlyRestores()

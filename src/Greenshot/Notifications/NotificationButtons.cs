@@ -23,6 +23,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Languages;
@@ -87,7 +88,7 @@ namespace Greenshot.Notifications
                         NotificationCaptures.EditCapture(args.CaptureId);
                         return;
                     case ShowInFolder when File.Exists(args.Value):
-                        ExplorerHelper.OpenInExplorer(args.Value);
+                        Shell32Api.OpenFolderAndSelect(args.Value);
                         break;
                     case CopyLink when IsWebLink(args.Value):
                         ClipboardHelper.SetClipboardData(args.Value);

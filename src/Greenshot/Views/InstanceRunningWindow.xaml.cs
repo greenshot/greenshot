@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Wpf;
 using Greenshot.ViewModels;
@@ -72,7 +73,7 @@ namespace Greenshot.Views
             {
                 try
                 {
-                    ExplorerHelper.OpenInExplorer(path);
+                    Shell32Api.OpenFolderAndSelect(path);
                 }
                 catch (Exception ex)
                 {

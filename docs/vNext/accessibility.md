@@ -51,7 +51,8 @@ It applies to people and to AI coding assistants alike: new UI is not done until
 - A state shown only by color (selected step, a status dot) goes into the name or `AutomationProperties.ItemStatus`.
 - A control with a value says the value the user sees, with its unit. A plain `Slider` is read as a percentage of its range
   (Narrator says "32 %" next to a label "7 px"): use `wpf:ValueSlider` with `ValueFormat="{}{0:0} px"` and bind the text next to it to
-  its `ValueText`, so screen and screen reader say the same. The same goes for a custom control with a value: give its automation peer
+  its `ValueText`, so screen and screen reader say the same. Where an exact value helps, `wpf:SliderValueBox Slider="{Binding ElementName=...}"`
+  replaces that text: it shows the same text, takes a typed value and is named by the label of its slider. The same goes for a custom control with a value: give its automation peer
   the value pattern (see `HotkeyEditorView.CaptureBox`).
 - The shared parts are named already: `ThemedTitleBar` (minimize, maximize, close, theme), `ThemedMessageBox`, `DestinationPicker`,
   the pill and title close styles. Reuse them.

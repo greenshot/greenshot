@@ -26,6 +26,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Ini;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Core.Enums;
 using Greenshot.Base.Core.Export;
@@ -240,7 +241,7 @@ namespace Greenshot.Recipes.Pipeline
             }
             else
             {
-                ExplorerHelper.OpenInExplorer(result.FilePath);
+                Shell32Api.OpenFolderAndSelect(result.FilePath);
             }
         }
     }

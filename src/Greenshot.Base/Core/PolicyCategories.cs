@@ -28,7 +28,8 @@ namespace Greenshot.Base.Core
     public static class PolicyCategories
     {
         /// <summary>
-        /// The settings administrators set most: plugins and destinations, access to the settings, updates, AI tools, output.
+        /// The settings administrators set most: plugins and destinations, external commands, access to the settings, updates, AI tools,
+        /// output, downloads.
         /// A setting with this category is only in this folder of the policy editor, not in the one of its section.
         /// </summary>
         public const string Common = "Common settings";

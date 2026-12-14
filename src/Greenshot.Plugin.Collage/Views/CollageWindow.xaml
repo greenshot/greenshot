@@ -1,0 +1,931 @@
+<Window x:Class="Greenshot.Plugin.Collage.Views.CollageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wpf="clr-namespace:Greenshot.Base.Wpf;assembly=Greenshot.Base"
+        xmlns:views="clr-namespace:Greenshot.Plugin.Collage.Views"
+        Title="{wpf:Text Collage.Title}"
+        Width="1160" Height="760"
+        MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResizeWithGrip"
+        AllowDrop="True"
+        Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"
+        Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ForegroundBrush}"
+        WindowStyle="None">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Greenshot.Base;component/Wpf/Styles/GreenshotStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+            <!-- The drawing of a layout: in the list of layouts, and to start the free layout from -->
+            <DataTemplate x:Key="LayoutDrawingTemplate">
+                <Grid ToolTip="{Binding Name}" Margin="2">
+                <ItemsControl ItemsSource="{Binding Tiles}" Width="56" Height="40">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding X}"/>
+                            <Setter Property="Canvas.Top" Value="{Binding Y}"/>
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Rectangle x:Name="Tile" Width="{Binding Width}" Height="{Binding Height}" RadiusX="1.5" RadiusY="1.5"
+                                       RenderTransformOrigin="0.5,0.5" Opacity="{Binding Opacity}" Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"
+                                       StrokeThickness="0" Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}">
+                                <Rectangle.RenderTransform>
+                                    <RotateTransform Angle="{Binding Angle}"/>
+                                </Rectangle.RenderTransform>
+                            </Rectangle>
+                            <DataTemplate.Triggers>
+                                <!-- The smart layout stands out: in the accent color -->
+                                <!-- The free layout: the images over each other are told apart by a line around them -->
+                                <DataTrigger Binding="{Binding DataContext.IsFreeform, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                    <Setter TargetName="Tile" Property="StrokeThickness" Value="1"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding DataContext.IsSmart, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                    <Setter TargetName="Tile" Property="Fill" Value="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"/>
+                                    <Setter TargetName="Tile" Property="Opacity" Value="0.8"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- ... with sparkles -->
+                <Canvas Width="56" Height="40" IsHitTestVisible="False"
+                        Visibility="{Binding IsSmart, Converter={StaticResource BooleanToVisibility}}">
+                    <Path Canvas.Left="42" Canvas.Top="-3" Data="M 6,0 C 6.6,4.4 7.6,5.4 12,6 C 7.6,6.6 6.6,7.6 6,12 C 5.4,7.6 4.4,6.6 0,6 C 4.4,5.4 5.4,4.4 6,0 Z"
+                          Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentForegroundBrush}"
+                          Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}" StrokeThickness="1"/>
+                    <Path Canvas.Left="36" Canvas.Top="6" Data="M 3.5,0 C 3.9,2.6 4.4,3.1 7,3.5 C 4.4,3.9 3.9,4.4 3.5,7 C 3.1,4.4 2.6,3.9 0,3.5 C 2.6,3.1 3.1,2.6 3.5,0 Z"
+                          Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentForegroundBrush}"
+                          Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}" StrokeThickness="0.8"/>
+                </Canvas>
+                </Grid>
+            </DataTemplate>
+            <Style x:Key="LayoutButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                <Setter Property="Padding" Value="2"/>
+                <Setter Property="Margin" Value="0,0,4,4"/>
+            </Style>
+            <!-- The buttons above the images: only an icon, the name for screen readers and the tooltip say what they do -->
+            <Style x:Key="ToolButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                <Setter Property="Padding" Value="7,5"/>
+                <Setter Property="Margin" Value="4,0,0,0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
+            <Style x:Key="ToolIconStyle" TargetType="Image">
+                <Setter Property="Width" Value="16"/>
+                <Setter Property="Height" Value="16"/>
+                <!-- Pixel art: enlarged it keeps hard edges -->
+                <Setter Property="RenderOptions.BitmapScalingMode" Value="NearestNeighbor"/>
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Opacity" Value="0.4"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="ToolGlyphStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                <Setter Property="FontSize" Value="{wpf:FontSize 16}"/>
+                <Setter Property="MinWidth" Value="16"/>
+                <Setter Property="TextAlignment" Value="Center"/>
+            </Style>
+            <!-- An action with its icon and name -->
+            <Style x:Key="IconTextStyle" TargetType="TextBlock">
+                <Setter Property="Margin" Value="6,0,0,0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
+            <!-- The zoom of the view: small icon buttons, named by their tooltip -->
+            <Style x:Key="ViewButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                <Setter Property="Padding" Value="6,3"/>
+                <Setter Property="Margin" Value="1,0"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.Name)}"/>
+            </Style>
+            <!-- The x on an image: removes it (from the list, or from its placeholder); the keyboard has Delete, so it is no tab stop -->
+            <Style x:Key="RemoveImageButtonStyle" TargetType="Button">
+                <Setter Property="Tag" Value="RemoveButton"/>
+                <Setter Property="HorizontalAlignment" Value="Right"/>
+                <Setter Property="VerticalAlignment" Value="Top"/>
+                <Setter Property="Margin" Value="0,2,2,0"/>
+                <Setter Property="Width" Value="20"/>
+                <Setter Property="Height" Value="20"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <Ellipse x:Name="Circle" Fill="#B0000000" Stroke="White" StrokeThickness="1"/>
+                                <Path Data="M 6.5,6.5 L 13.5,13.5 M 13.5,6.5 L 6.5,13.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Circle" Property="Fill" Value="#E0C42B1C"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <wpf:ThemedTitleBar Grid.Row="0" ShowThemeToggle="True"/>
+
+
+            <Grid Grid.Row="1" Margin="14,8,14,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="300"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- The images and the collage -->
+                <Grid Grid.Column="0" Margin="0,0,14,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" LastChildFill="False">
+                        <TextBlock x:Name="ImagesHeading" DockPanel.Dock="Left" Text="{wpf:Text Collage.Images}" Style="{StaticResource HeadingTextStyle}" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Left" Style="{StaticResource ToolButtonStyle}" Margin="14,0,0,0" Click="Undo_Click" IsEnabled="{Binding CanUndo}"
+                                AutomationProperties.Name="{wpf:Text Collage.Undo}" ToolTip="{wpf:Text Collage.UndoTooltip}">
+                            <Image Source="{x:Static views:CollageIcons.Undo}" Style="{StaticResource ToolIconStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Left" Style="{StaticResource ToolButtonStyle}" Click="Redo_Click" IsEnabled="{Binding CanRedo}"
+                                AutomationProperties.Name="{wpf:Text Collage.Redo}" ToolTip="{wpf:Text Collage.RedoTooltip}">
+                            <Image Source="{x:Static views:CollageIcons.Redo}" Style="{StaticResource ToolIconStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Left" Style="{StaticResource ToolButtonStyle}" Margin="12,0,0,0" Click="Open_Click"
+                                AutomationProperties.Name="{wpf:Text Collage.Open}" ToolTip="{wpf:Text Collage.OpenTooltip}">
+                            <TextBlock Text="{x:Static views:CollageIcons+Glyphs.OpenFolder}" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Click="EmptyAll_Click" IsEnabled="{Binding HasPlacedImages}"
+                                AutomationProperties.Name="{wpf:Text Collage.EmptyAll}" ToolTip="{wpf:Text Collage.EmptyAllTooltip}">
+                            <TextBlock Text="{x:Static views:CollageIcons+Glyphs.EmptyAll}" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Click="RemoveImage_Click" IsEnabled="{Binding HasImages}"
+                                AutomationProperties.Name="{wpf:Text Collage.RemoveImage}" ToolTip="{wpf:Text Collage.RemoveImageTooltip}">
+                            <Image Source="{x:Static views:CollageIcons.Remove}" Style="{StaticResource ToolIconStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Margin="12,0,0,0" Click="FillEmpty_Click" IsEnabled="{Binding HasEmptyPlaceholders}"
+                                AutomationProperties.Name="{wpf:Text Collage.FillEmpty}" ToolTip="{wpf:Text Collage.FillEmptyTooltip}">
+                            <TextBlock Text="{x:Static views:CollageIcons+Glyphs.FillEmpty}" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Click="Capture_Click"
+                                AutomationProperties.Name="{wpf:Text Collage.Capture}" ToolTip="{wpf:Text Collage.CaptureTooltip}">
+                            <TextBlock Text="{x:Static views:CollageIcons+Glyphs.CaptureRegion}" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Click="CaptureDevice_Click"
+                                AutomationProperties.Name="{wpf:Text Collage.CaptureDevice}" ToolTip="{wpf:Text Collage.CaptureDeviceTooltip}">
+                            <TextBlock Text="{x:Static views:CollageIcons+Glyphs.Camera}" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Click="Paste_Click"
+                                AutomationProperties.Name="{wpf:Text Collage.Paste}" ToolTip="{wpf:Text Collage.PasteTooltip}">
+                            <Image Source="{x:Static views:CollageIcons.Paste}" Style="{StaticResource ToolIconStyle}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Click="SaveImages_Click" Visibility="{Binding HasImagesNotKept, Converter={StaticResource BooleanToVisibility}}"
+                                AutomationProperties.Name="{wpf:Text Collage.SaveImages}" ToolTip="{wpf:Text Collage.SaveImagesTooltip}">
+                            <TextBlock Text="{x:Static views:CollageIcons+Glyphs.SaveImages}" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button x:Name="AddFilesButton" DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Click="AddFiles_Click"
+                                AutomationProperties.Name="{wpf:Text Collage.AddFiles}" ToolTip="{wpf:Text Collage.AddFiles}">
+                            <TextBlock Text="{x:Static views:CollageIcons+Glyphs.AddFiles}" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                    </DockPanel>
+
+                    <!-- The collected images: dragged into the placeholders, a placeholder dragged here is emptied -->
+                    <Grid Grid.Row="1" Margin="0,8,0,0" Height="128">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ListBox x:Name="ImageList" ItemsSource="{Binding Images}" SelectedItem="{Binding SelectedImage}" SelectionMode="Single"
+                                 Style="{StaticResource ThemeListBox}" ItemContainerStyle="{StaticResource ThemeListBoxItem}"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=ImagesHeading}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                 AllowDrop="True"
+                                 PreviewMouseLeftButtonDown="ImageList_PreviewMouseLeftButtonDown"
+                                 PreviewMouseMove="ImageList_PreviewMouseMove"
+                                 KeyDown="ImageList_KeyDown"
+                                 ContextMenuOpening="ImageList_ContextMenuOpening"
+                                 DragOver="ImageList_DragOver"
+                                 Drop="ImageList_Drop">
+                            <ListBox.ContextMenu>
+                                <!-- Replaced with the themed menu when it opens, see ImageList_ContextMenuOpening -->
+                                <ContextMenu/>
+                            </ListBox.ContextMenu>
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Width="112" ToolTip="{Binding ToolTipText}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="80"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Image Grid.Row="0" Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <!-- The image is in a placeholder -->
+                                        <Ellipse Grid.Row="0" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0"
+                                                 Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
+                                                 Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}" StrokeThickness="2"
+                                                 Visibility="{Binding IsUsed, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <!-- The background of the collage -->
+                                        <Border Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Padding="5,1" CornerRadius="3"
+                                                Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
+                                                Visibility="{Binding IsBackground, Converter={StaticResource BooleanToVisibility}}">
+                                            <TextBlock Text="{wpf:Text Collage.BackgroundBadge}" Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentForegroundBrush}" FontSize="{wpf:FontSize 10}" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <!-- Only in this window: a capture, a pasted or dropped image -->
+                                        <Border Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Padding="5,1" CornerRadius="3"
+                                                Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=WarningBrush}" ToolTip="{wpf:Text Collage.NotSavedTooltip}"
+                                                Visibility="{Binding IsNotKept, Converter={StaticResource BooleanToVisibility}}">
+                                            <TextBlock Text="{wpf:Text Collage.NotSaved}" Foreground="White" FontSize="{wpf:FontSize 10}" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <!-- Remove the image, Delete does the same -->
+                                        <Button Grid.Row="0" Style="{StaticResource RemoveImageButtonStyle}" Click="RemoveTile_Click"
+                                                ToolTip="{wpf:Text Collage.RemoveThisImage}" AutomationProperties.Name="{wpf:Text Collage.RemoveThisImage}"/>
+                                        <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                   FontSize="{wpf:FontSize 11}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <!-- Files which are being read: a placeholder with a spinner each, replaced by the image when it is read -->
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding PendingImages}" Focusable="False" Margin="4,0,0,0"
+                                      Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Width="112" Margin="2,4" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding AccessibleName, TargetNullValue=''}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="80"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Rectangle Grid.Row="0" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="4" RadiusY="4"
+                                                   Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"
+                                                   Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}"/>
+                                        <Path Grid.Row="0" Width="28" Height="28" Stretch="None" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Data="M 14,2 A 12,12 0 1 1 2,14" RenderTransformOrigin="0.5,0.5"
+                                              Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}">
+                                            <Path.RenderTransform>
+                                                <RotateTransform/>
+                                            </Path.RenderTransform>
+                                            <Path.Triggers>
+                                                <EventTrigger RoutedEvent="Loaded">
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                             From="0" To="360" Duration="0:0:1" RepeatBehavior="Forever"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                            </Path.Triggers>
+                                        </Path>
+                                        <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                   FontSize="{wpf:FontSize 11}" Style="{StaticResource MutedTextStyle}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Grid.ColumnSpan="2" Text="{wpf:Text Collage.NoImages}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="16"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" IsHitTestVisible="False"
+                                   Visibility="{Binding ShowNoImagesHint, Converter={StaticResource BooleanToVisibility}}"/>
+                    </Grid>
+
+                    <TextBlock Grid.Row="2" Text="{wpf:Text Collage.ImagesHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                    <!-- The collage: the placeholders of the layout -->
+                    <Border x:Name="PreviewArea" Grid.Row="3" Margin="0,10,0,0" Padding="8" SizeChanged="PreviewArea_SizeChanged" ClipToBounds="True"
+                            Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}"
+                            BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1"
+                            PreviewMouseWheel="PreviewArea_PreviewMouseWheel" PreviewMouseDown="PreviewArea_PreviewMouseDown"
+                            PreviewMouseMove="PreviewArea_PreviewMouseMove" PreviewMouseUp="PreviewArea_PreviewMouseUp" LostMouseCapture="PreviewArea_LostMouseCapture">
+                      <Grid>
+                        <!-- Zoomed and moved by the view (Ctrl+wheel, middle mouse button), which doesn't change the collage -->
+                        <Grid x:Name="CollageView" Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Background="{Binding BackgroundBrush}" ClipToBounds="{Binding ClipsImages}" RenderTransformOrigin="0,0">
+                            <Grid.RenderTransform>
+                                <MatrixTransform x:Name="ViewTransform"/>
+                            </Grid.RenderTransform>
+                            <!-- The background image covers the collage, cut at two sides like in the result -->
+                            <Image Source="{Binding BackgroundPreview}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+                            <!-- The title in its band above the placeholders -->
+                            <Grid VerticalAlignment="Top" Height="{Binding PreviewTitleHeight}" IsHitTestVisible="False"
+                                  Visibility="{Binding HasTitle, Converter={StaticResource BooleanToVisibility}}">
+                                <TextBlock Text="{Binding Title}" FontFamily="{Binding PreviewFontFamily}" FontWeight="SemiBold" FontSize="{Binding PreviewTitleFontSize}"
+                                           Foreground="{Binding TitleBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                           Margin="4,0"/>
+                            </Grid>
+                            <ListBox x:Name="CellList" ItemsSource="{Binding Cells}" SelectedItem="{Binding SelectedCell}" SelectionMode="Single"
+                                     AutomationProperties.Name="{wpf:Text Collage.Placeholders}"
+                                     AutomationProperties.HelpText="{wpf:Text Collage.PlaceholderHint}"
+                                     Background="Transparent" BorderThickness="0" AllowDrop="True"
+                                     PreviewMouseLeftButtonDown="CellList_PreviewMouseLeftButtonDown"
+                                     PreviewMouseMove="CellList_PreviewMouseMove"
+                                     PreviewMouseLeftButtonUp="CellList_PreviewMouseLeftButtonUp"
+                                     LostMouseCapture="CellList_LostMouseCapture"
+                                     PreviewMouseWheel="CellList_PreviewMouseWheel"
+                                     PreviewKeyDown="CellList_PreviewKeyDown"
+                                     ContextMenuOpening="CellList_ContextMenuOpening"
+                                     DragOver="CellList_DragOver"
+                                     DragLeave="CellList_DragLeave"
+                                     Drop="CellList_Drop">
+                                <ListBox.Template>
+                                    <ControlTemplate TargetType="ListBox">
+                                        <ItemsPresenter/>
+                                    </ControlTemplate>
+                                </ListBox.Template>
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas/>
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Canvas.Left" Value="{Binding Left}"/>
+                                        <Setter Property="Canvas.Top" Value="{Binding Top}"/>
+                                        <Setter Property="Width" Value="{Binding Width}"/>
+                                        <Setter Property="Height" Value="{Binding Height}"/>
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName, TargetNullValue=''}"/>
+                                        <Setter Property="AutomationProperties.HelpText" Value="{wpf:Text Collage.PlaceholderHint}"/>
+                                        <Setter Property="ContextMenu">
+                                            <Setter.Value>
+                                                <!-- Replaced with the themed menu when it opens, see CellList_ContextMenuOpening -->
+                                                <ContextMenu/>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <!-- Tilted around its center in the free layout -->
+                                                    <Grid Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                                                        <Grid.RenderTransform>
+                                                            <RotateTransform Angle="{Binding Angle}"/>
+                                                        </Grid.RenderTransform>
+                                                        <!-- Empty: a dashed frame with a hint -->
+                                                        <Rectangle x:Name="EmptyFrame" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="4" RadiusY="4"
+                                                                   Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=MutedBrush}"
+                                                                   Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ControlBackgroundBrush}"
+                                                                   Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibility}}"/>
+                                                        <TextBlock Text="{wpf:Text Collage.PlaceholderEmpty}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap"
+                                                                   TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6"
+                                                                   Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibility}}"/>
+                                                        <!-- The image: the visible part cut to the shape, filled with the whole image; the border inside the outline -->
+                                                        <!-- Not clipped: the shadow reaches into the spacing like in the result -->
+                                                        <Canvas>
+                                                            <!-- The blurred copy of the image around it -->
+                                                            <Path Data="{Binding ShapeGeometry}" Effect="{Binding ShadowEffect}"
+                                                                  Visibility="{Binding HasFill, Converter={StaticResource BooleanToVisibility}}">
+                                                                <Path.Fill>
+                                                                    <ImageBrush ImageSource="{Binding FillPreview}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </Path.Fill>
+                                                            </Path>
+                                                            <Path Data="{Binding ShapeGeometry}" Effect="{Binding ImageShadowEffect}">
+                                                                <Path.Fill>
+                                                                    <ImageBrush ImageSource="{Binding Preview}" Viewport="{Binding ImageBounds}" ViewportUnits="Absolute"
+                                                                                Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </Path.Fill>
+                                                            </Path>
+                                                            <Path Data="{Binding ShapeGeometry}" Clip="{Binding ShapeGeometry}" IsHitTestVisible="False"
+                                                                  Stroke="{Binding BorderBrush}" StrokeThickness="{Binding PreviewBorderStroke}"/>
+                                                            <!-- A border with different widths on its sides (adjacent borders don't add up) -->
+                                                            <Path Data="{Binding PreviewBorderRing}" Fill="{Binding BorderBrush}" IsHitTestVisible="False"/>
+                                                            <!-- The caption, cut to the shape like the image -->
+                                                            <Canvas Clip="{Binding ShapeGeometry}" IsHitTestVisible="False"
+                                                                    Visibility="{Binding HasCaption, Converter={StaticResource BooleanToVisibility}}">
+                                                                <Border Canvas.Left="{Binding CaptionBand.X}" Canvas.Top="{Binding CaptionBand.Y}"
+                                                                        Width="{Binding CaptionBand.Width}" Height="{Binding CaptionBand.Height}" Background="#A0000000">
+                                                                    <TextBlock Text="{Binding DisplayCaption}" Foreground="White" FontFamily="{Binding FontFamily}" FontSize="{Binding CaptionFontSize}"
+                                                                               TextAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0"/>
+                                                                </Border>
+                                                            </Canvas>
+                                                            <!-- The step number -->
+                                                            <Grid Canvas.Left="{Binding StepBadge.X}" Canvas.Top="{Binding StepBadge.Y}" Width="{Binding StepBadge.Width}"
+                                                                  Height="{Binding StepBadge.Height}" IsHitTestVisible="False"
+                                                                  Visibility="{Binding HasStep, Converter={StaticResource BooleanToVisibility}}">
+                                                                <Ellipse Fill="#E6202020" Stroke="White" StrokeThickness="1.5"/>
+                                                                <TextBlock Text="{Binding StepText}" Foreground="White" FontFamily="{Binding FontFamily}" FontWeight="SemiBold"
+                                                                           FontSize="{Binding StepFontSize}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Grid>
+                                                        </Canvas>
+                                                        <!-- The number: drag it onto another placeholder to swap them -->
+                                                        <Border x:Name="SwapGrip" Tag="SwapGrip" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="4" Padding="6,1"
+                                                                CornerRadius="9" MinWidth="18" Cursor="SizeAll" ToolTip="{wpf:Text Collage.DragToSwap}"
+                                                                Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"
+                                                                BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
+                                                            <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" FontSize="{wpf:FontSize 11}"
+                                                                       Foreground="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=ForegroundBrush}"/>
+                                                        </Border>
+                                                        <!-- Empties the placeholder, the image stays in the list -->
+                                                        <Button Style="{StaticResource RemoveImageButtonStyle}" Margin="0,4,4,0" Click="EmptyCell_Click"
+                                                                ToolTip="{wpf:Text Collage.EmptyPlaceholder}" AutomationProperties.Name="{wpf:Text Collage.EmptyPlaceholder}"
+                                                                Visibility="{Binding HasImage, Converter={StaticResource BooleanToVisibility}}"/>
+                                                        <!-- Selected, or a drag is over it -->
+                                                        <Rectangle x:Name="SelectionFrame" StrokeThickness="3" Visibility="Collapsed" IsHitTestVisible="False"
+                                                                   Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"/>
+                                                        <!-- Free layout, selected: the corner resizes, the round handle tilts (the keyboard has Alt+plus/minus, Alt+comma/period) -->
+                                                        <Rectangle x:Name="ResizeGrip" Tag="ResizeGrip" Width="12" Height="12" Margin="0,0,-6,-6" Cursor="SizeNWSE"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" StrokeThickness="1.5"
+                                                                   ToolTip="{wpf:Text Collage.ResizeHandle}"
+                                                                   Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
+                                                                   Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"/>
+                                                        <Ellipse x:Name="TiltGrip" Tag="TiltGrip" Width="14" Height="14" Margin="-7,-7,0,0" Cursor="Hand"
+                                                                 HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" StrokeThickness="1.5"
+                                                                 ToolTip="{wpf:Text Collage.TiltHandle}"
+                                                                 Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"
+                                                                 Stroke="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"/>
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="SelectionFrame" Property="Visibility" Value="Visible"/>
+                                                        </Trigger>
+                                                        <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                                            <Setter TargetName="SelectionFrame" Property="Visibility" Value="Visible"/>
+                                                            <Setter TargetName="SelectionFrame" Property="StrokeDashArray" Value="2 2"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding CanMoveImage}" Value="True">
+                                                            <Setter Property="Cursor" Value="Hand"/>
+                                                        </DataTrigger>
+                                                        <!-- The free layout: the whole image is moved -->
+                                                        <DataTrigger Binding="{Binding IsFreeform}" Value="True">
+                                                            <Setter Property="Cursor" Value="SizeAll"/>
+                                                        </DataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsFreeform}" Value="True"/>
+                                                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter TargetName="ResizeGrip" Property="Visibility" Value="Visible"/>
+                                                            <Setter TargetName="TiltGrip" Property="Visibility" Value="Visible"/>
+                                                        </MultiDataTrigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+                            <!-- The lines a dragged image of the free layout snapped to -->
+                            <ItemsControl ItemsSource="{Binding SnapGuides}" Focusable="False" IsHitTestVisible="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding Left}"/>
+                                        <Setter Property="Canvas.Top" Value="{Binding Top}"/>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="{Binding Width}" Height="{Binding Height}"
+                                                   Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- The dividers between columns and rows: dragged they resize them, a double click makes them equal again;
+                                 the keyboard has Alt+arrow on a placeholder -->
+                            <ItemsControl ItemsSource="{Binding Dividers}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding Left}"/>
+                                        <Setter Property="Canvas.Top" Value="{Binding Top}"/>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="{Binding Width}" Height="{Binding Height}" Background="Transparent" ToolTip="{wpf:Text Collage.DividerTooltip}"
+                                                MouseLeftButtonDown="Divider_MouseLeftButtonDown" MouseMove="Divider_MouseMove"
+                                                MouseLeftButtonUp="Divider_MouseLeftButtonUp" LostMouseCapture="Divider_LostMouseCapture">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Cursor" Value="SizeNS"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsVertical}" Value="True">
+                                                            <Setter Property="Cursor" Value="SizeWE"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <!-- A line in the accent color under the mouse -->
+                                            <Rectangle x:Name="Line" Fill="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=AccentBrush}" Opacity="0"
+                                                       Width="3" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsVertical}" Value="False">
+                                                <Setter TargetName="Line" Property="Width" Value="NaN"/>
+                                                <Setter TargetName="Line" Property="Height" Value="3"/>
+                                                <Setter TargetName="Line" Property="HorizontalAlignment" Value="Stretch"/>
+                                                <Setter TargetName="Line" Property="VerticalAlignment" Value="Center"/>
+                                            </DataTrigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Line" Property="Opacity" Value="0.8"/>
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <!-- Zoom of the view -->
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="4" Padding="2" Opacity="0.9"
+                                Background="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BackgroundBrush}"
+                                BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}" BorderThickness="1">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource ViewButtonStyle}" Content="&#xE71F;" Click="ViewZoomOut_Click"
+                                        AutomationProperties.Name="{wpf:Text Collage.ViewZoomOut}"/>
+                                <TextBlock x:Name="ViewZoomText" MinWidth="44" TextAlignment="Center" VerticalAlignment="Center" Margin="2,0"
+                                           ToolTip="{wpf:Text Collage.ViewPanHint}"/>
+                                <Button Style="{StaticResource ViewButtonStyle}" Content="&#xE8A3;" Click="ViewZoomIn_Click"
+                                        AutomationProperties.Name="{wpf:Text Collage.ViewZoomIn}"/>
+                                <Button Style="{StaticResource ViewButtonStyle}" Content="&#xE9A6;" Click="ViewFit_Click"
+                                        AutomationProperties.Name="{wpf:Text Collage.ViewFit}"/>
+                            </StackPanel>
+                        </Border>
+                      </Grid>
+                    </Border>
+
+                    <ProgressBar Grid.Row="4" VerticalAlignment="Top" Height="4" Margin="0,2,0,0" Minimum="0" Maximum="100" Value="{Binding LoadingProgress, Mode=OneWay}"
+                                 IsIndeterminate="{Binding IsExporting}"
+                                 AutomationProperties.Name="{Binding StatusText, TargetNullValue=''}" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}"/>
+                    <TextBlock Grid.Row="4" Text="{Binding StatusText}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               wpf:LiveRegion.Mode="Polite"/>
+                </Grid>
+
+                <!-- Layout, size and look -->
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <Border Style="{StaticResource CardStyle}">
+                                <Expander Style="{StaticResource ExpanderStyle}" IsExpanded="True">
+                                    <Expander.Header>
+                                        <TextBlock x:Name="LayoutHeading" Text="{wpf:Text Collage.Layout}" Style="{StaticResource HeadingTextStyle}"/>
+                                    </Expander.Header>
+                                    <StackPanel>
+                                        <ListBox x:Name="LayoutList" ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout}" SelectionMode="Single" Margin="0,6,0,0"
+                                                 ItemTemplate="{StaticResource LayoutDrawingTemplate}"
+                                                 Style="{StaticResource ThemeListBox}" ItemContainerStyle="{StaticResource ThemeListBoxItem}"
+                                                 AutomationProperties.LabeledBy="{Binding ElementName=LayoutHeading}"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                            <ListBox.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel/>
+                                                </ItemsPanelTemplate>
+                                            </ListBox.ItemsPanel>
+                                        </ListBox>
+                                        <TextBlock Text="{Binding SelectedLayout.Name}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <Button Content="{wpf:Text Collage.Optimize}" ToolTip="{wpf:Text Collage.OptimizeTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                                HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="Optimize_Click"
+                                                Visibility="{Binding CanOptimize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <TextBlock Text="{wpf:Text Collage.FreeformHint}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                   Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <!-- The free layout starts from another layout: its drawing shows what the images get -->
+                                        <StackPanel Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}" IsEnabled="{Binding HasPlacedImages}">
+                                            <TextBlock x:Name="StartFromLayoutHeading" Text="{wpf:Text Collage.StartFromLayout}" Margin="0,8,0,4"
+                                                       ToolTip="{wpf:Text Collage.StartFromLayoutTooltip}"/>
+                                            <ItemsControl ItemsSource="{Binding StartLayouts}" Focusable="False"
+                                                          KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=StartFromLayoutHeading}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Style="{StaticResource LayoutButtonStyle}" Content="{Binding}" ContentTemplate="{StaticResource LayoutDrawingTemplate}"
+                                                                AutomationProperties.Name="{Binding Name, TargetNullValue=''}" Click="StartFromLayout_Click"/>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                        <Button Content="{wpf:Text Collage.Arrange}" ToolTip="{wpf:Text Collage.ArrangeTooltip}" Style="{StaticResource SecondaryButtonStyle}"
+                                                HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding HasPlacedImages}" Click="Arrange_Click"
+                                                Visibility="{Binding IsFreeform, Converter={StaticResource BooleanToVisibility}}"/>
+                                    </StackPanel>
+                                </Expander>
+                            </Border>
+
+                            <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0">
+                                <Expander Style="{StaticResource ExpanderStyle}" IsExpanded="True">
+                                    <Expander.Header>
+                                        <TextBlock Text="{wpf:Text Collage.Size}" Style="{StaticResource HeadingTextStyle}"/>
+                                    </Expander.Header>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <!-- What the collage is for decides the size: nobody needs to know how many pixels a screen or a print needs -->
+                                        <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.SizeFor}" Target="{Binding ElementName=SizePurposeBox}" Margin="0,0,8,0"/>
+                                        <ComboBox x:Name="SizePurposeBox" Grid.Row="0" Grid.Column="1" ItemsSource="{Binding SizePurposes}"
+                                                  DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SizePurpose}"
+                                                  ToolTip="{wpf:Text Collage.SizeForTooltip}"/>
+                                        <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Paper}" Target="{Binding ElementName=PaperBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding IsPrintSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <ComboBox x:Name="PaperBox" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding Papers}" SelectedItem="{Binding Paper}"
+                                                  Visibility="{Binding IsPrintSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.SizeShape}" Target="{Binding ElementName=SizeShapeBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding HasSizeShape, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <ComboBox x:Name="SizeShapeBox" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding SizeShapes}"
+                                                  DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SizeShape}"
+                                                  Visibility="{Binding HasSizeShape, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.Width}" Target="{Binding ElementName=WidthBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <TextBox x:Name="WidthBox" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
+                                                 Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"
+                                                 Text="{Binding CollageWidth, UpdateSourceTrigger=LostFocus}"/>
+                                        <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.Height}" Target="{Binding ElementName=HeightBox}" Margin="0,6,8,0"
+                                               Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <TextBox x:Name="HeightBox" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" KeyDown="NumberBox_KeyDown"
+                                                 Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}"
+                                                 Text="{Binding CollageHeight, UpdateSourceTrigger=LostFocus}"/>
+                                        <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{wpf:Text Collage.SwapSize}"
+                                                Visibility="{Binding IsExactSize, Converter={StaticResource BooleanToVisibility}}" Style="{StaticResource SecondaryButtonStyle}" Click="SwapSize_Click"/>
+                                        <!-- What the size costs: the pixels and about how large the file is -->
+                                        <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding SizeResult}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedTextStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsLargeSize}" Value="True">
+                                                            <Setter Property="Foreground" Value="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=WarningBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </Expander>
+                            </Border>
+
+                            <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0">
+                                <Expander Style="{StaticResource ExpanderStyle}" IsExpanded="True">
+                                    <Expander.Header>
+                                        <TextBlock Text="{wpf:Text Collage.Look}" Style="{StaticResource HeadingTextStyle}"/>
+                                    </Expander.Header>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Label Grid.Row="7" Grid.Column="0" Content="{wpf:Text Collage.CollageTitle}" Target="{Binding ElementName=TitleBox}" Margin="0,8,8,0"/>
+                                        <TextBox x:Name="TitleBox" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.CollageTitleTooltip}"
+                                                 Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <Label Grid.Row="9" Grid.Column="0" Content="{wpf:Text Collage.Shadow}" Target="{Binding ElementName=ShadowSlider}" Margin="0,8,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="ShadowSlider" Grid.Row="9" Grid.Column="1" Margin="0,8,0,0" VerticalAlignment="Center" Minimum="0" Maximum="100"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="5" Value="{Binding Shadow}" ToolTip="{wpf:Text Collage.ShadowTooltip}"/>
+                                        <wpf:SliderValueBox Grid.Row="9" Grid.Column="2" Slider="{Binding ElementName=ShadowSlider}" Margin="8,8,0,0"/>
+                                        <CheckBox Grid.Row="10" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.BlurredFill}"
+                                                  ToolTip="{wpf:Text Collage.BlurredFillTooltip}" IsChecked="{Binding BlurredFill}"/>
+                                        <Label Grid.Row="11" Grid.Column="0" Content="{wpf:Text Collage.Font}" Target="{Binding ElementName=FontBox}" Margin="0,8,8,0"/>
+                                        <ComboBox x:Name="FontBox" Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.FontTooltip}"
+                                                  ItemsSource="{Binding FontNames}" SelectedItem="{Binding Font}">
+                                            <ComboBox.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <VirtualizingStackPanel/>
+                                                </ItemsPanelTemplate>
+                                            </ComboBox.ItemsPanel>
+                                            <ComboBox.ItemTemplate>
+                                                <!-- Every font shown in itself -->
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontFamily="{Binding}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <CheckBox Grid.Row="8" Grid.ColumnSpan="3" Margin="0,8,0,0" Content="{wpf:Text Collage.StepNumbers}"
+                                                  ToolTip="{wpf:Text Collage.StepNumbersTooltip}" IsChecked="{Binding StepNumbers}"/>
+                                        <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Spacing}" Target="{Binding ElementName=SpacingSlider}" Margin="0,6,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="SpacingSlider" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="200"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding Spacing}"/>
+                                        <wpf:SliderValueBox Grid.Row="1" Grid.Column="2" Slider="{Binding ElementName=SpacingSlider}" Margin="8,6,0,0"/>
+                                        <CheckBox Grid.Row="2" Grid.ColumnSpan="3" Margin="0,6,0,0" Content="{wpf:Text Collage.SharedBorders}"
+                                                  ToolTip="{wpf:Text Collage.SharedBordersTooltip}" IsChecked="{Binding SharedBorders}" IsEnabled="{Binding CanShareBorders}"/>
+                                        <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.Margin}" Target="{Binding ElementName=MarginSlider}" Margin="0,6,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="MarginSlider" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="400"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding Margin}"/>
+                                        <wpf:SliderValueBox Grid.Row="3" Grid.Column="2" Slider="{Binding ElementName=MarginSlider}" Margin="8,6,0,0"/>
+                                        <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.CornerRadius}" Target="{Binding ElementName=RadiusSlider}" Margin="0,6,8,0"/>
+                                        <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="RadiusSlider" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center" Minimum="0" Maximum="500"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" Value="{Binding CornerRadius}"/>
+                                        <wpf:SliderValueBox Grid.Row="4" Grid.Column="2" Slider="{Binding ElementName=RadiusSlider}" Margin="8,6,0,0"/>
+                                        <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.BackgroundImage}" Target="{Binding ElementName=BackgroundImageButton}" Margin="0,8,8,0"/>
+                                        <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button x:Name="BackgroundImageButton" Content="{wpf:Text Collage.ChooseBackgroundImage}" ToolTip="{wpf:Text Collage.ChooseBackgroundImageTooltip}"
+                                                    Style="{StaticResource SecondaryButtonStyle}" Click="BackgroundImage_Click"/>
+                                            <Button Content="{wpf:Text Collage.NoBackgroundImage}" ToolTip="{wpf:Text Collage.NoBackgroundImageTooltip}" Margin="6,0,0,0"
+                                                    Style="{StaticResource SecondaryButtonStyle}" IsEnabled="{Binding HasBackgroundImage}" Click="RemoveBackgroundImage_Click"/>
+                                        </StackPanel>
+                                        <Label Grid.Row="5" Grid.Column="0" Content="{wpf:Text Collage.Background}" Target="{Binding ElementName=BackgroundButton}" Margin="0,8,8,0"/>
+                                        <Button x:Name="BackgroundButton" Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                ToolTip="{wpf:Text Collage.ChooseBackground}"
+                                                AutomationProperties.Name="{wpf:Text Collage.ChooseBackground}"
+                                                Click="Background_Click">
+                                            <Border Width="48" Height="18" BorderThickness="1" Background="{Binding BackgroundBrush}"
+                                                    BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}"/>
+                                        </Button>
+                                    </Grid>
+                                </Expander>
+                            </Border>
+                            <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0">
+                                <Expander Style="{StaticResource ExpanderStyle}" IsExpanded="True">
+                                    <Expander.Header>
+                                        <TextBlock Text="{wpf:Text Collage.SelectedPlaceholder}" Style="{StaticResource HeadingTextStyle}"/>
+                                    </Expander.Header>
+                                    <StackPanel>
+                                        <TextBlock Text="{wpf:Text Collage.NoSelectedImage}" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                   Visibility="{Binding HasNoSelectedImage, Converter={StaticResource BooleanToVisibility}}"/>
+                                        <Grid Margin="0,6,0,0" Visibility="{Binding HasSelectedImage, Converter={StaticResource BooleanToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Label Grid.Row="0" Grid.Column="0" Content="{wpf:Text Collage.Shape}" Target="{Binding ElementName=ShapeBox}" Margin="0,0,8,0"/>
+                                            <ComboBox x:Name="ShapeBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Shapes}"
+                                                      DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SelectedCell.Shape}"/>
+                                            <Label Grid.Row="1" Grid.Column="0" Content="{wpf:Text Collage.Effect}" Target="{Binding ElementName=EffectBox}" Margin="0,6,8,0"/>
+                                            <ComboBox x:Name="EffectBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0" ItemsSource="{Binding Effects}"
+                                                      DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding SelectedCell.Effect}"/>
+                                            <Label Grid.Row="2" Grid.Column="0" Content="{wpf:Text Collage.Rotation}" Target="{Binding ElementName=RotateLeftButton}" Margin="0,6,8,0"/>
+                                            <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,6,0,0">
+                                                <Button x:Name="RotateLeftButton" Content="{wpf:Text Collage.RotateLeft}" ToolTip="{wpf:Text Collage.RotateLeftTooltip}"
+                                                        Style="{StaticResource SecondaryButtonStyle}" Click="RotateLeft_Click"/>
+                                                <Button Content="{wpf:Text Collage.RotateRight}" ToolTip="{wpf:Text Collage.RotateRightTooltip}" Margin="6,0,0,0"
+                                                        Style="{StaticResource SecondaryButtonStyle}" Click="RotateRight_Click"/>
+                                            </StackPanel>
+                                            <Label Grid.Row="3" Grid.Column="0" Content="{wpf:Text Collage.BorderWidth}" Target="{Binding ElementName=BorderSlider}" Margin="0,6,8,0"/>
+                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Pixels}" x:Name="BorderSlider" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Center"
+                                                             Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="5"
+                                                             Value="{Binding SelectedCell.BorderWidth}"/>
+                                            <wpf:SliderValueBox Grid.Row="3" Grid.Column="2" Slider="{Binding ElementName=BorderSlider}" Margin="8,6,0,0"/>
+                                            <Label Grid.Row="4" Grid.Column="0" Content="{wpf:Text Collage.BorderColor}" Target="{Binding ElementName=BorderColorButton}" Margin="0,8,8,0"/>
+                                            <Button x:Name="BorderColorButton" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="2"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    ToolTip="{wpf:Text Collage.ChooseBorderColor}"
+                                                    AutomationProperties.Name="{wpf:Text Collage.ChooseBorderColor}"
+                                                    Click="BorderColor_Click">
+                                                <Border Width="48" Height="18" BorderThickness="1" Background="{Binding SelectedCell.BorderBrush}"
+                                                        BorderBrush="{Binding Source={x:Static wpf:ThemeManager.Instance}, Path=BorderBrush}"/>
+                                            </Button>
+                                            <Label Grid.Row="5" Grid.Column="0" Content="{wpf:Text Collage.Caption}" Target="{Binding ElementName=CaptionBox}" Margin="0,8,8,0"/>
+                                            <TextBox x:Name="CaptionBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ToolTip="{wpf:Text Collage.CaptionTooltip}"
+                                                     Text="{Binding SelectedCell.Caption, UpdateSourceTrigger=PropertyChanged}"/>
+                                            <!-- The size of all captions, next to the caption it changes -->
+                                            <Label Grid.Row="6" Grid.Column="0" Content="{wpf:Text Collage.CaptionSize}" Target="{Binding ElementName=CaptionSizeSlider}" Margin="0,6,8,0"/>
+                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="CaptionSizeSlider" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0"
+                                                             VerticalAlignment="Center" ToolTip="{wpf:Text Collage.CaptionSizeTooltip}"
+                                                             Minimum="50" Maximum="300" IsSnapToTickEnabled="True" TickFrequency="5" SmallChange="5" LargeChange="25"
+                                                             Value="{Binding CaptionSize}"/>
+                                            <wpf:SliderValueBox Grid.Row="6" Grid.Column="2" Slider="{Binding ElementName=CaptionSizeSlider}"
+                                                       Margin="8,6,0,0"/>
+                                            <!-- Free layout: size, tilt and which image lies on top -->
+                                            <Label Grid.Row="7" Grid.Column="0" Content="{wpf:Text Collage.FrameSize}" Target="{Binding ElementName=FrameSizeSlider}" Margin="0,6,8,0"
+                                                   Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Percent}" x:Name="FrameSizeSlider" Grid.Row="7" Grid.Column="1" Margin="0,6,0,0"
+                                                             VerticalAlignment="Center" ToolTip="{wpf:Text Collage.FrameSizeTooltip}"
+                                                             Minimum="5" Maximum="200" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10"
+                                                             Value="{Binding SelectedCell.FrameSize}"
+                                                             Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                            <wpf:SliderValueBox Grid.Row="7" Grid.Column="2" Slider="{Binding ElementName=FrameSizeSlider}"
+                                                       Margin="8,6,0,0"
+                                                       Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                            <Label Grid.Row="8" Grid.Column="0" Content="{wpf:Text Collage.Tilt}" Target="{Binding ElementName=TiltSlider}" Margin="0,6,8,0"
+                                                   Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                            <wpf:ValueSlider ValueFormat="{wpf:Text Collage.Degrees}" x:Name="TiltSlider" Grid.Row="8" Grid.Column="1" Margin="0,6,0,0"
+                                                             VerticalAlignment="Center" ToolTip="{wpf:Text Collage.TiltTooltip}"
+                                                             Minimum="-180" Maximum="180" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="15"
+                                                             Value="{Binding SelectedCell.Tilt}"
+                                                             Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                            <wpf:SliderValueBox Grid.Row="8" Grid.Column="2" Slider="{Binding ElementName=TiltSlider}"
+                                                       Margin="8,6,0,0"
+                                                       Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
+                                            <StackPanel Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0"
+                                                        Visibility="{Binding SelectedCell.IsFreeform, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}">
+                                                <Button Content="{wpf:Text Collage.BringToFront}" ToolTip="{wpf:Text Collage.BringToFrontTooltip}"
+                                                        Style="{StaticResource SecondaryButtonStyle}" Click="BringToFront_Click"/>
+                                                <Button Content="{wpf:Text Collage.SendToBack}" ToolTip="{wpf:Text Collage.SendToBackTooltip}" Margin="6,0,0,0"
+                                                        Style="{StaticResource SecondaryButtonStyle}" Click="SendToBack_Click"/>
+                                            </StackPanel>
+                                            <Button Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                                    Content="{wpf:Text Collage.ApplyToAll}" ToolTip="{wpf:Text Collage.ApplyToAllTooltip}"
+                                                    Style="{StaticResource SecondaryButtonStyle}" Click="ApplyToAll_Click"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Expander>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- What is done with the collage -->
+                    <StackPanel Grid.Row="1" Margin="0,12,0,0">
+                        <Button ToolTip="{wpf:Text Collage.OpenInEditorTooltip}" Style="{StaticResource PrimaryButtonStyle}"
+                                IsEnabled="{Binding HasPlacedImages}" Click="OpenInEditor_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static views:CollageIcons.OpenInEditor}" Style="{StaticResource ToolIconStyle}"/>
+                                <TextBlock Text="{wpf:Text Collage.OpenInEditor}" Style="{StaticResource IconTextStyle}"/>
+                            </StackPanel>
+                        </Button>
+                        <UniformGrid Columns="2" Margin="0,6,0,0">
+                            <Button ToolTip="{wpf:Text Collage.SaveTooltip}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,3,0"
+                                    Click="Save_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="{x:Static views:CollageIcons.Save}" Style="{StaticResource ToolIconStyle}"/>
+                                    <TextBlock Text="{wpf:Text Collage.Save}" Style="{StaticResource IconTextStyle}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource SecondaryButtonStyle}" Margin="3,0,0,0"
+                                    IsEnabled="{Binding HasPlacedImages}" Click="Copy_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="{x:Static views:CollageIcons.Copy}" Style="{StaticResource ToolIconStyle}"/>
+                                    <TextBlock Text="{wpf:Text Collage.Copy}" Style="{StaticResource IconTextStyle}"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                        <Button ToolTip="{wpf:Text Collage.ExportTooltip}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,0,0"
+                                IsEnabled="{Binding HasPlacedImages}" Click="Export_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{x:Static views:CollageIcons+Glyphs.Export}" Style="{StaticResource ToolGlyphStyle}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{wpf:Text Collage.Export}" Style="{StaticResource IconTextStyle}"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

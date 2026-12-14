@@ -93,7 +93,7 @@ looks the same and a change of the design is made in one place. Merge the dictio
 
 | File | What it gives you |
 |---|---|
-| `GreenshotStyles.xaml` | All shared styles in one: merges every file below and themes `Label`, `TextBox`, `PasswordBox`, `ComboBox`, `CheckBox`, `Button`, the list views, scroll bars, `GroupBox`, `TabControl` and `Slider` by default. Greenshot merges it once into the WPF application, so every window and panel gets it; merge it in your view as well, so the view also works in tests and the designer. Merge only this file, not the single ones. |
+| `GreenshotStyles.xaml` | All shared styles in one: merges every file below and themes `Label`, `TextBox`, `PasswordBox`, `ComboBox`, `CheckBox`, `Button`, the list views, scroll bars, `GroupBox`, `TabControl` and `Slider` by default, and shows tooltips above their control (below the mouse a large pointer covers them). Greenshot merges it once into the WPF application, so every window and panel gets it; merge it in your view as well, so the view also works in tests and the designer. Merge only this file, not the single ones. |
 | `CardStyles.xaml` | `CardStyle`: a framed block of content (a card) on the window background. |
 | `TextStyles.xaml` | `HeadingTextStyle` (the title of a card or section), `MutedTextStyle` (explaining text), `ValueTextStyle` (the value right of a slider). |
 | `ScrollBarStyles.xaml`, `GroupBoxStyles.xaml`, `TabStyles.xaml`, `SliderStyles.xaml`, `FocusStyles.xaml` | The default look of scroll bars (also the corner of a `ScrollViewer`), group boxes, tabs and sliders; `GreenshotFocusVisual` for a focus frame. |

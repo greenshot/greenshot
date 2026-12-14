@@ -21,9 +21,13 @@
 
 using System;
 using System.Collections.Concurrent;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using Dapplo.Windows.Common.Extensions;
+using Dapplo.Windows.DesktopWindowsManager;
+using Dapplo.Windows.DesktopWindowsManager.Enums;
+using Dapplo.Windows.User32;
+using Dapplo.Windows.User32.Enums;
 using log4net;
 
 namespace Greenshot.Base.Wpf
@@ -38,17 +42,14 @@ namespace Greenshot.Base.Wpf
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(WindowFrameTheme));
 
-        // DWMWINDOWATTRIBUTE values, see dwmapi.h
-        private const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
-        private const int DwmwaUseImmersiveDarkMode = 20;
-        private const int DwmwaWindowCornerPreference = 33;
-        private const int DwmwaNcRenderingPolicy = 2;
-        private const int DwmwaCloak = 13;
+        // Windows 10 before 20H1 used another (undocumented) number for DWMWA_USE_IMMERSIVE_DARK_MODE
+        private const DwmWindowAttributes UseImmersiveDarkModeBefore20H1 = (DwmWindowAttributes)19;
 
-        private const int DwmncrpUseWindowStyle = 0;
+        // DWMNCRP_USEWINDOWSTYLE
+        private const uint NcRenderingPolicyUseWindowStyle = 0;
 
-        private const int DwmwcpRound = 2;
-        private const int DwmwcpRoundSmall = 3;
+        private const WindowPos RedrawFrame = WindowPos.SWP_FRAMECHANGED | WindowPos.SWP_NOMOVE | WindowPos.SWP_NOSIZE | WindowPos.SWP_NOZORDER |
+                                              WindowPos.SWP_NOACTIVATE | WindowPos.SWP_NOOWNERZORDER;
 
         /// <summary>
         /// Windows 11 starts with build 22000, it is the first to round window corners
@@ -163,7 +164,7 @@ namespace Greenshot.Base.Wpf
         {
             foreach (var handle in AttachedWindows.Keys)
             {
-                if (!IsWindow(handle))
+                if (!User32Api.IsWindow(handle))
                 {
                     Detach(handle);
                     continue;
@@ -193,8 +194,7 @@ namespace Greenshot.Base.Wpf
                 return;
             }
 
-            int preference = small ? DwmwcpRoundSmall : DwmwcpRound;
-            DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref preference, sizeof(int));
+            DwmApi.SetWindowCornerPreference(handle, small ? DwmWindowCornerPreference.RoundSmall : DwmWindowCornerPreference.Round);
         }
 
         /// <summary>
@@ -211,13 +211,13 @@ namespace Greenshot.Base.Wpf
 
             // Window.IsVisible is true already when the handle is created, Windows knows whether it's on the screen
             var handle = new WindowInteropHelper(window).Handle;
-            if (handle == IntPtr.Zero || IsWindowVisible(handle))
+            if (handle == IntPtr.Zero || User32Api.IsWindowVisible(handle))
             {
                 return;
             }
 
-            int cloak = 1;
-            if (DwmSetWindowAttribute(handle, DwmwaCloak, ref cloak, sizeof(int)) != 0)
+            uint cloak = 1;
+            if (DwmApi.DwmSetWindowAttribute(handle, DwmWindowAttributes.Cloak, ref cloak, sizeof(uint)).Failed())
             {
                 // No desktop window manager: shown as before
                 return;
@@ -232,8 +232,8 @@ namespace Greenshot.Base.Wpf
                 }
 
                 uncloaked = true;
-                int value = 0;
-                DwmSetWindowAttribute(handle, DwmwaCloak, ref value, sizeof(int));
+                uint value = 0;
+                DwmApi.DwmSetWindowAttribute(handle, DwmWindowAttributes.Cloak, ref value, sizeof(uint));
             }
 
             window.ContentRendered += (s, e) => Uncloak();
@@ -267,10 +267,10 @@ namespace Greenshot.Base.Wpf
 
             try
             {
-                int policy = DwmncrpUseWindowStyle;
-                DwmSetWindowAttribute(handle, DwmwaNcRenderingPolicy, ref policy, sizeof(int));
-                SetWindowRgn(handle, IntPtr.Zero, IsWindowVisible(handle));
-                SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, SwpFrameChanged | SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder);
+                uint policy = NcRenderingPolicyUseWindowStyle;
+                DwmApi.DwmSetWindowAttribute(handle, DwmWindowAttributes.NcRenderingPolicy, ref policy, sizeof(uint));
+                User32Api.SetWindowRgn(handle, IntPtr.Zero, User32Api.IsWindowVisible(handle));
+                User32Api.SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, RedrawFrame);
             }
             catch (Exception ex)
             {
@@ -290,17 +290,16 @@ namespace Greenshot.Base.Wpf
             try
             {
                 bool isDark = AttachedWindows.TryGetValue(handle, out var ownDecision) && ownDecision != null ? ownDecision() : ThemeManager.Instance.IsDarkTheme;
-                int useDarkMode = isDark ? 1 : 0;
-                if (DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref useDarkMode, sizeof(int)) != 0)
+                uint useDarkMode = isDark ? 1u : 0u;
+                if (DwmApi.DwmSetWindowAttribute(handle, DwmWindowAttributes.UseImmersiveDarkMode, ref useDarkMode, sizeof(uint)).Failed())
                 {
-                    // Windows 10 before 20H1 used another (undocumented) number for the same attribute
-                    DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkModeBefore20H1, ref useDarkMode, sizeof(int));
+                    DwmApi.DwmSetWindowAttribute(handle, UseImmersiveDarkModeBefore20H1, ref useDarkMode, sizeof(uint));
                 }
 
-                if (redrawFrame && !HasRoundedCorners && IsWindowVisible(handle))
+                if (redrawFrame && !HasRoundedCorners && User32Api.IsWindowVisible(handle))
                 {
                     // Windows 10 only repaints the title bar of a visible window when its frame changes
-                    SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, SwpFrameChanged | SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder);
+                    User32Api.SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, RedrawFrame);
                 }
             }
             catch (Exception ex)
@@ -309,30 +308,5 @@ namespace Greenshot.Base.Wpf
                 Log.Debug("Couldn't set the title bar theme", ex);
             }
         }
-
-        private const uint SwpNoSize = 0x0001;
-        private const uint SwpNoMove = 0x0002;
-        private const uint SwpNoZOrder = 0x0004;
-        private const uint SwpNoActivate = 0x0010;
-        private const uint SwpFrameChanged = 0x0020;
-        private const uint SwpNoOwnerZOrder = 0x0200;
-
-        [DllImport("dwmapi.dll", PreserveSig = true)]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool IsWindow(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool IsWindowVisible(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
     }
 }

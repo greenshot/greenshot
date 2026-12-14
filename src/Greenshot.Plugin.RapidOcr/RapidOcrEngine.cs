@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
+using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.Common.Structs;
 using Dapplo.Windows.Kernel32;
 using Greenshot.Base.Core;
@@ -39,8 +40,8 @@ using Greenshot.Base.Languages;
 using Greenshot.Base.Wpf;
 using Greenshot.Plugin.RapidOcr.Files;
 using Greenshot.Plugin.RapidOcr.Recognition;
-using Greenshot.Plugin.RapidOcr.ViewModels;
-using Greenshot.Plugin.RapidOcr.Views;
+using Greenshot.Base.Wpf.ViewModels;
+using Greenshot.Base.Wpf.Views;
 
 namespace Greenshot.Plugin.RapidOcr;
 
@@ -51,6 +52,8 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
 {
     internal const string EngineId = "RapidOcr";
     private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(RapidOcrEngine));
+    /// <summary>The time between two reports of read lines (but the first and last of a part right away)</summary>
+    private const int ReportInterval = 150;
     private readonly RapidOcrFiles _files;
     private readonly IRapidOcrConfiguration _configuration;
     private readonly object _lock = new();
@@ -99,12 +102,25 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         // Chosen but not usable: the files were deleted or changed, the other answer is Windows OCR
         double megabytes = _files.DownloadMegabytes;
         string question = string.Format(isChosen ? Language.RepairQuestion : Language.DownloadQuestion, megabytes, Environment.NewLine, RapidOcrFiles.ModelHost, _files.Directory);
-        var viewModel = new RapidOcrDownloadViewModel(Language, question, isChosen ? Language.UseWindowsOcr : Language.DownloadLater,
-            (progress, token) => _files.DownloadAsync(HttpService.Current, progress, token), Notify, cancellationToken)
+        var texts = new DownloadTexts
+        {
+            Title = Language.DownloadTitle,
+            Question = question,
+            Download = Language.DownloadButton,
+            Decline = isChosen ? Language.UseWindowsOcr : Language.DownloadLater,
+            Running = Language.DownloadRunning,
+            Inform = Language.DownloadInform,
+            Progress = Language.DownloadProgress,
+            Ready = Language.DownloadReady,
+            Cancelled = Language.DownloadCancelled,
+            Failed = Language.DownloadFailed,
+            Close = Language.DownloadClose
+        };
+        var viewModel = new DownloadViewModel(texts, (progress, token) => _files.DownloadAsync(HttpService.Current, progress, token), Notify, cancellationToken)
         {
             DownloadMegabytes = megabytes
         };
-        var window = new RapidOcrDownloadWindow(viewModel);
+        var window = new DownloadWindow(viewModel);
         if (owner != IntPtr.Zero)
         {
             new WindowInteropHelper(window).Owner = owner;
@@ -121,7 +137,7 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         return _preparing;
     }
 
-    private async Task<bool> FinishAsync(RapidOcrDownloadViewModel viewModel)
+    private async Task<bool> FinishAsync(DownloadViewModel viewModel)
     {
         bool ready = await viewModel.Completion.ConfigureAwait(false);
         if (ready)
@@ -138,14 +154,16 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
     /// <summary>
     /// The pixels are copied before this returns; the models read every language they know, the language tag isn't used
     /// </summary>
-    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, languageTag);
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, string languageTag = null) => DoOcrAsync(image, null, null, null, null, languageTag);
 
     /// <summary>
     /// The parts one after the other with the same models (loaded once for all parts); the pixels are copied before this returns.
-    /// Boxes in areas with known text are left out before their lines are read: reading is most of the time (about 11 ms per line).
+    /// The lines are reported while they are read, a few at a time: the user sees the progress and can take finished text.
+    /// Boxes in areas with known text, or outside of the needed area, are left out before their lines are read: reading is most of the
+    /// time (about 11 ms per line).
     /// </summary>
-    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<IReadOnlyList<IOcrLineFeature>> partRead,
-        Func<IReadOnlyList<NativeRect>> knownText, string languageTag = null, CancellationToken cancellationToken = default)
+    public Task<List<IOcrLineFeature>> DoOcrAsync(Image image, IReadOnlyList<NativeRect> parts, IProgress<OcrProgress> progress,
+        Func<IReadOnlyList<NativeRect>> knownText, Func<NativeRect?> neededArea, string languageTag = null, CancellationToken cancellationToken = default)
     {
         if (image is not Bitmap bitmap) return Task.FromResult(new List<IOcrLineFeature>());
 
@@ -162,12 +180,29 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
                 try
                 {
                     var lines = new List<IOcrLineFeature>();
+                    int partsRead = 0;
                     foreach (var area in areas)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        var partLines = pipeline.Read(pixels, area, knownText);
-                        lines.AddRange(partLines);
-                        partRead?.Report(partLines);
+                        if (neededArea?.Invoke() is { } needed && !needed.IntersectsWith(area))
+                        {
+                            // Nothing of this part is needed anymore (the user took a selection elsewhere): not even detected
+                            progress?.Report(new OcrProgress(new List<IOcrLineFeature>(), ++partsRead, 0, 0));
+                            continue;
+                        }
+                        // The lines are passed on a few at a time, not with every batch: each report redraws the capture window
+                        var pending = new List<IOcrLineFeature>();
+                        var sinceReport = System.Diagnostics.Stopwatch.StartNew();
+                        int read = partsRead;
+                        lines.AddRange(pipeline.Read(pixels, area, knownText, neededArea, (newLines, linesRead, linesToRead) =>
+                        {
+                            pending.AddRange(newLines);
+                            if (linesRead > 0 && linesRead < linesToRead && sinceReport.ElapsedMilliseconds < ReportInterval) return;
+                            progress?.Report(new OcrProgress(pending, read, linesRead, linesToRead));
+                            pending = new List<IOcrLineFeature>();
+                            sinceReport.Restart();
+                        }));
+                        progress?.Report(new OcrProgress(pending, ++partsRead, 0, 0));
                     }
                     return lines;
                 }
@@ -254,12 +289,16 @@ internal sealed class RapidOcrEngine : IOcrEngine, IDisposable
         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
         {
             // Loaded with its full path; ONNX Runtime's own lookup of "onnxruntime" then finds this module
+            // Checked again and held while it is loaded: the folder is the user's, the DLL loaded is the one with the pinned hash
             string native = _files.PathOf(RapidOcrFiles.OnnxRuntimeFile);
-            if (Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+            using (var checkedFile = _files.OpenChecked(_files.Needed.First(file => file.Name == RapidOcrFiles.OnnxRuntimeFile)))
             {
-                _invalid = true;
-                Log.WarnFormat("Couldn't load {0}", native);
-                return false;
+                if (checkedFile == null || Kernel32Api.LoadLibrary(native) == IntPtr.Zero)
+                {
+                    _invalid = true;
+                    Log.WarnFormat("Couldn't load {0}", native);
+                    return false;
+                }
             }
         }
 

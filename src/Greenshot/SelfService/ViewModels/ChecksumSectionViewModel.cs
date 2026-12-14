@@ -32,6 +32,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Wpf;
 using log4net;
@@ -1038,12 +1039,12 @@ namespace Greenshot.SelfService.ViewModels
             {
                 if (File.Exists(ChecksumFilePath))
                 {
-                    ExplorerHelper.OpenInExplorer(ChecksumFilePath);
+                    Shell32Api.OpenFolderAndSelect(ChecksumFilePath);
                     StatusMessage = string.Format(Texts.SelfService.ChecksumOpenedExplorer, ChecksumFilePath);
                 }
                 else if (Directory.Exists(BaseDirectory))
                 {
-                    ExplorerHelper.OpenInExplorer(BaseDirectory);
+                    Shell32Api.OpenFolderAndSelect(BaseDirectory);
                     StatusMessage = string.Format(Texts.SelfService.ChecksumOpenedFolder, BaseDirectory);
                 }
             }

@@ -254,7 +254,7 @@ namespace Greenshot.Base.Recipes.Triggers
 
         /// <summary>
         /// The parameter of a ContextMenu trigger with the icon of its item: the name of one of the icons of the tray menu,
-        /// e.g. "contextmenu_capturearea.Image"
+        /// e.g. "contextmenu_capturearea.Image", or an icon key of the icon providers, e.g. "stock:DeviceVideoCamera" or a plugin's own key
         /// </summary>
         public const string IconParameter = "Icon";
 

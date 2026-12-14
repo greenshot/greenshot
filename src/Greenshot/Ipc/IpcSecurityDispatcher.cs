@@ -42,6 +42,7 @@ using Greenshot.Ipc.Cli;
 using Greenshot.Recipes;
 using Greenshot.Recipes.Pipeline;
 using Greenshot.SelfService.Views;
+using Greenshot.Settings;
 using Greenshot.Settings.Views;
 using log4net;
 using Greenshot.Base.Threading;
@@ -80,7 +81,8 @@ namespace Greenshot.Ipc
             "LOG_VIEWER",
             "RECIPE_EDITOR",
             "RECIPE_MANAGER",
-            "INSTALL_RECIPE"
+            "INSTALL_RECIPE",
+            "CHANGE_SETTINGS"
         };
 
         private static readonly HashSet<string> FallbackAllowedImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -270,7 +272,9 @@ namespace Greenshot.Ipc
                 "RECIPE_EDITOR",
                 "RECIPE_MANAGER",
                 // Only from the signed recipe catalog, and only what the user approves in the window
-                "INSTALL_RECIPE"
+                "INSTALL_RECIPE",
+                // Only when the user allowed settings links, and only what the user confirms in the window
+                "CHANGE_SETTINGS"
             },
             ["open_with"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -451,6 +455,10 @@ namespace Greenshot.Ipc
                     await HandleInstallRecipeAsync(context).ConfigureAwait(false);
                     break;
 #endif
+
+                case "CHANGE_SETTINGS":
+                    await HandleChangeSettingsAsync(context, shell).ConfigureAwait(false);
+                    break;
 
                 case "EXIT":
                     try
@@ -1554,6 +1562,22 @@ namespace Greenshot.Ipc
         }
 #endif
 
+        /// <summary>
+        /// CHANGE_SETTINGS (greenshot:config?Section.Key=value&amp;...): the settings of the link in the confirmation window, see
+        /// <see cref="SettingsLink"/>. The reply doesn't wait for the user.
+        /// </summary>
+        private static async Task HandleChangeSettingsAsync(IpcRequestContext context, IGreenshotShell shell)
+        {
+            var parameters = context.Envelope.Parsed?.Parameters?.ToList() ?? new List<KeyValuePair<string, string>>();
+            UserQuestions.Enqueue("Change settings from a greenshot:config link", () => SettingsLink.Ask(parameters, shell));
+            await context.ReplyAsync(new
+            {
+                status = "ok",
+                exit_code = 0,
+                stdout = $"Asking the user to change {parameters.Count} settings."
+            }).ConfigureAwait(false);
+        }
+
         private static string ParseUrlSchemeCommand(string rawUrl, out Dictionary<string, string> parameters)
         {
             parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1631,6 +1655,11 @@ namespace Greenshot.Ipc
                 if (string.Equals(pathAndAction, "install-recipe", StringComparison.OrdinalIgnoreCase))
                 {
                     return "INSTALL_RECIPE";
+                }
+
+                if (string.Equals(pathAndAction, "config", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "CHANGE_SETTINGS";
                 }
 
                 // Other paths are checked against the whitelist of the source, e.g. greenshot://exit is refused there.

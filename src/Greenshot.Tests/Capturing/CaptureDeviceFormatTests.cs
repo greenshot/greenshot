@@ -52,6 +52,32 @@ namespace Greenshot.Tests.Capturing
         };
 
         [Fact]
+        public void Choose_WithLargestSize_TakesTheBestWhichFits()
+        {
+            var chosen = CaptureDeviceFormat.Choose(CaptureCardFormats(), null, 1920, 1080);
+
+            Assert.Equal("1920x1080@60", chosen.ToString());
+            Assert.True(chosen.IsUncompressed);
+        }
+
+        [Fact]
+        public void Choose_WithLargestSize_IgnoresAWishWhichDoesNotFit()
+        {
+            // 2560x1440 only comes with 144 frames per second, more than needed
+            var chosen = CaptureDeviceFormat.Choose(CaptureCardFormats(), "3840x2160@60", 2560, 1440);
+
+            Assert.Equal("1920x1080@60", chosen.ToString());
+        }
+
+        [Fact]
+        public void Choose_WithLargestSizeNothingFits_TakesTheBestOfAll()
+        {
+            var chosen = CaptureDeviceFormat.Choose(CaptureCardFormats(), null, 640, 480);
+
+            Assert.Equal("3840x2160@30", chosen.ToString());
+        }
+
+        [Fact]
         public void Choose_WithoutWish_TakesTheLargestUncompressedPicture()
         {
             var chosen = CaptureDeviceFormat.Choose(CaptureCardFormats());

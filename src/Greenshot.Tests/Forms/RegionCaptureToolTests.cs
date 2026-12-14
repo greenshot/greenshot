@@ -123,7 +123,7 @@ public class RegionCaptureToolTests
         MoveTo(tool, host, 20, 10);
 
         Assert.True(host.IsSelectionVisible);
-        Assert.Equal(new NativeRect(20, 10, 80, 40), host.Selection);
+        Assert.Equal(new NativeRect(20, 10, 81, 41), host.Selection);
         Assert.Equal(new NativeSize(81, 41), host.LabelSize);
 
         tool.OnMouseUp();
@@ -142,6 +142,49 @@ public class RegionCaptureToolTests
         Assert.Null(host.Accepted);
         Assert.False(host.IsSelectionVisible);
         Assert.True(tool.ShowsCrosshair);
+    }
+
+    [Fact]
+    public void Drag_OnePixelWide_IsShownAndAccepted()
+    {
+        var (tool, host) = Create();
+        MoveTo(tool, host, 100, 50);
+        tool.OnMouseDown();
+        MoveTo(tool, host, 100, 10);
+
+        Assert.True(host.IsSelectionVisible);
+        Assert.Equal(new NativeRect(100, 10, 1, 41), host.Selection);
+        Assert.Equal(new NativeSize(1, 41), host.LabelSize);
+
+        tool.OnMouseUp();
+        Assert.Equal(new NativeRect(100, 10, 1, 41), host.Accepted);
+    }
+
+    [Fact]
+    public void Drag_BackToNearTheStart_AcceptsTheSmallRegion()
+    {
+        var (tool, host) = Create();
+        MoveTo(tool, host, 100, 100);
+        tool.OnMouseDown();
+        MoveTo(tool, host, 110, 110);
+        MoveTo(tool, host, 100, 104);
+        tool.OnMouseUp();
+
+        Assert.Equal(new NativeRect(100, 100, 1, 5), host.Accepted);
+    }
+
+    [Fact]
+    public void Drag_BackToAtMostFourPixels_IsAClick()
+    {
+        var (tool, host) = Create();
+        MoveTo(tool, host, 100, 100);
+        tool.OnMouseDown();
+        MoveTo(tool, host, 110, 110);
+        MoveTo(tool, host, 101, 101);
+        tool.OnMouseUp();
+
+        Assert.Null(host.Accepted);
+        Assert.False(host.IsSelectionVisible);
     }
 
     [Fact]

@@ -25,6 +25,8 @@ in the full and the custom installation.
   every editor window has its own, all show the same stamps folder, in the colors of the editor theme. Esc goes back to the
   capture. Picking the emoji tool switches to the *Selection* panel to choose the emoji, and back to the stamps once the emoji
   is placed.
+- Without the editor: other parts which use the stamps (e.g. GreenBoard) open them in a window of their own, with everything
+  of the panel except *Insert*. Esc closes it.
 - To give a stamp to another program, open an editor and copy or drag it from the panel.
 
 ### Use a stamp
@@ -81,6 +83,11 @@ which every plugin can use, so the plugin carries over to a new editor. It has n
 - **`IEditorPanel`** (`Greenshot.Base/Interfaces/Editor`, see [editor-panels.md](editor-panels.md#for-developers)): the stamps
   are a panel of the editor, with *Stamps...* in the Plugins menu and Ctrl+Shift+K (`MenuText`, `Shortcut`). The panel context
   gives the capture which is shown (`CurrentSurface`, it changes with the tabs) and `FocusCanvas()` after an insert.
+- **`IStampProvider`** (`Greenshot.Base/Interfaces`): the stamps for other parts than the editor, e.g. GreenBoard. The plugin
+  registers it for beta testers only; it gives the stamps (`StampInfo`: key, name, category) and a frozen `BitmapSource` of a
+  stamp, and `ShowManager(owner)` shows the stamps in a window of their own (`Views/StampsWindow`, the same view without
+  *Insert*), to manage them without the editor. Without the plugin there is no `IStampProvider`, so a part asks with `GetAllInstances<IStampProvider>()` and shows no
+  stamps then.
 - **`ISurface.InsertElements`**: adds elements in the middle of the visible part of the canvas, made smaller when they don't fit,
   as one undo step, and selects them instead of the selection before.
 
@@ -89,7 +96,8 @@ and `TryLoadFromStream`), so the plugin supports what Greenshot opens; a `.green
 
 | Part | What it does |
 |---|---|
-| `StampsPlugin` | Registers the editor panel only for beta testers; one `StampLibrary` for all |
+| `StampsPlugin` | Registers the editor panel and the `IStampProvider` only for beta testers; one `StampLibrary` for all |
+| `Library/StampProvider` | The `IStampProvider` on the shared library, its images come from `StampImages` |
 | `StampsPanel` | The `IEditorPanel`: a view model per editor window (`StampsViewModel`) on the shared library |
 | `Library/StampLibrary`, `Stamp` | The folder and `stamps.json`: load, search, import, add, change, move to a category, delete. No image is decoded here |
 | Clipboard | The panel follows the clipboard with `ClipboardNative.OnUpdate` of Dapplo.Windows (no extra contract needed, Greenshot.Base brings it) while it's shown. A copied stamp carries the private format `Greenshot.StampCopy`, so it isn't offered for paste |

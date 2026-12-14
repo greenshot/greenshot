@@ -1031,7 +1031,7 @@
             },
             "Icon": {
               "type": "string",
-              "description": "ContextMenu trigger in the 'Main' group: the image of the item, the name of an image of Greenshot's resources (e.g. 'contextmenu_capturearea.Image')."
+              "description": "ContextMenu trigger in the 'Main' group: the image of the item, the name of an image of Greenshot's resources (e.g. 'contextmenu_capturearea.Image'), or an icon key such as a Windows stock icon (e.g. 'stock:DeviceVideoCamera') or a plugin's own icon."
             },
             "Expand": {
               "type": "string",

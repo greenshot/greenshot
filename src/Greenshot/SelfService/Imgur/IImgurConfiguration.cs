@@ -24,6 +24,7 @@ using System.ComponentModel;
 using Dapplo.Ini.Attributes;
 using Dapplo.Ini.Interfaces;
 using Dapplo.Ini.WindowsPolicies;
+using Greenshot.Base.Core;
 
 namespace Greenshot.SelfService.Imgur
 {
@@ -34,6 +35,7 @@ namespace Greenshot.SelfService.Imgur
     // The delete keys of earlier uploads, nothing an administrator sets
     [NotAdministrable]
     [Description("Your earlier anonymous Imgur uploads, Greenshot no longer uploads to Imgur")]
+    [NotChangeableByLink]
     public interface IImgurConfiguration : IIniSection
     {
         [Description("Imgur upload history (ImgurUploadHistory.hash=deleteHash)")]

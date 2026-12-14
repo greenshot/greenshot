@@ -23,6 +23,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
+using Dapplo.Windows.Kernel32;
 using Xunit;
 
 namespace Greenshot.Tests
@@ -53,8 +54,8 @@ namespace Greenshot.Tests
             const int WtsActive = 0;
             const int WtsSessionStateLock = 0;
 
-            if (!ProcessIdToSessionId((uint)Process.GetCurrentProcess().Id, out uint sessionId) ||
-                !WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsSessionInfoEx, out IntPtr buffer, out uint bytes) ||
+            if (!Kernel32Api.ProcessIdToSessionId(Process.GetCurrentProcess().Id, out int sessionId) ||
+                !WTSQuerySessionInformation(IntPtr.Zero, (uint)sessionId, WtsSessionInfoEx, out IntPtr buffer, out uint bytes) ||
                 buffer == IntPtr.Zero)
             {
                 return true;
@@ -76,10 +77,6 @@ namespace Greenshot.Tests
                 WTSFreeMemory(buffer);
             }
         }
-
-        [DllImport("kernel32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ProcessIdToSessionId(uint processId, out uint sessionId);
 
         [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

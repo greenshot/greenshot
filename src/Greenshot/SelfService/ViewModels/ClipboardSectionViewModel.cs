@@ -25,7 +25,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Reactive.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Data;
@@ -79,10 +78,6 @@ namespace Greenshot.SelfService.ViewModels
             }
         }
         public override string Icon => "📋";
-
-        // Win32 API to find which window currently holds the clipboard open (locker detection)
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr GetOpenClipboardWindow();
 
         // State properties
         private bool _isBlocked;
@@ -303,7 +298,7 @@ namespace Greenshot.SelfService.ViewModels
             {
                 try
                 {
-                    IntPtr openHwnd = GetOpenClipboardWindow();
+                    IntPtr openHwnd = ClipboardNative.OpenClipboardWindow;
                     bool canAccess = false;
 
                     try
@@ -322,7 +317,7 @@ namespace Greenshot.SelfService.ViewModels
 
                     if (isBlocked)
                     {
-                        IntPtr targetHwnd = openHwnd != IntPtr.Zero ? openHwnd : GetOpenClipboardWindow();
+                        IntPtr targetHwnd = openHwnd != IntPtr.Zero ? openHwnd : ClipboardNative.OpenClipboardWindow;
                         ExtractProcessDetails(targetHwnd, out string procName, out int pid, out string title, out string path);
 
                         IsBlocked = true;

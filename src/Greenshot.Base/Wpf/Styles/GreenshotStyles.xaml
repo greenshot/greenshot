@@ -49,6 +49,12 @@
     <Style TargetType="{x:Type ListViewItem}" BasedOn="{StaticResource ThemeListViewItem}"/>
     <Style TargetType="{x:Type GridViewColumnHeader}" BasedOn="{StaticResource ThemeGridViewColumnHeader}"/>
 
+    <!-- Tooltips above the control: below the mouse (the default of WPF) a large mouse pointer covers them -->
+    <Style TargetType="{x:Type ToolTip}">
+        <Setter Property="Placement" Value="Top"/>
+        <Setter Property="VerticalOffset" Value="-2"/>
+    </Style>
+
     <!-- Named and then the default: a view which changes a little bases its style on the name (BasedOn="{StaticResource GreenshotLabelStyle}") -->
     <Style x:Key="GreenshotLabelStyle" TargetType="Label">
         <Setter Property="Foreground" Value="{Binding Path=(wpf:ThemeScope.Theme).ForegroundBrush, RelativeSource={RelativeSource Self}}"/>

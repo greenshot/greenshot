@@ -82,7 +82,9 @@ the recipe `Ocr` step, and for the text obfuscation of the editor. It runs at mo
 Press `T` in the capture screen (or choose *Capture text (OCR)*). Greenshot reads the text on the screen, which can take a moment
 when the mode starts (a hint next to the mouse shows it is reading). Then every line of text it found gets a thin frame.
 With several screens Greenshot reads the screen under the mouse first and shows its lines right away, then the other screens one
-by one (the hint shows which one, e.g. 2/3).
+by one (the hint shows which one, e.g. 2/3). RapidOCR shows the lines while it reads them, a few at a time, and the ring in the hint
+fills up with the lines of the screen it reads. You don't have to wait: click a line or select text which is already there, and
+Greenshot only reads what is still missing in your selection, not the rest of the screens.
 
 - **Click a line** to capture just that line. The line under the mouse is highlighted. On rotated text a click keeps only that line.
 - **Drag over the text** to select several words or lines: the words inside the rectangle are highlighted while you drag.
@@ -147,7 +149,8 @@ Without a recognition language no lines are found.
 | RapidOCR plugin settings | *Text recognition model* (`[RapidOcr] Models`) | *Accurate* (default, PP-OCRv6 small) or *Fast* (PP-OCRv6 tiny): about 3 times faster, sometimes loses a space between words or reads an icon as a character. The other model is downloaded at the next OCR. |
 | RapidOCR plugin settings | *Keep the models loaded between recognitions* (`[RapidOcr] KeepModelsLoaded`) | Faster OCR for people who read a lot of text, about 80 MB more memory. |
 | Output tab, *Details in saved images* | *Recognized text, when OCR already ran (private)* | Writes the text into saved images, so they can be found by it. |
-| greenshot.ini, `[Core]` | `ReadApplicationText` (default `True`) | `False` uses only OCR, e.g. to find out where a wrong text comes from. |
+| Expert tab | *Read the text of the programs in a capture through UI Automation* (`[Core] ReadApplicationText`, default on) | Off uses only OCR, e.g. to find out where a wrong text comes from. |
+| Expert tab | *Programs Greenshot never asks through UI Automation* (`[Core] UiAutomationExcludedProcesses`) | Process names (with or without `.exe`). Greenshot never asks these programs for their text, their areas in the window capture or snapping; their windows are still captured and OCR reads them. |
 
 ## Privacy
 
@@ -167,6 +170,8 @@ Without a recognition language no lines are found.
 - **Wrong letters in links or e-mail addresses:** try RapidOCR, it reads underlined and small text much better.
 - **A wrong text from a program:** set `ReadApplicationText=False` to see what OCR reads instead; the log says per capture how
   many lines came from the applications and how many from OCR.
+- **A program stops reacting after a capture:** some programs hang when they are asked through UI Automation. Add the program
+  to *Programs Greenshot never asks through UI Automation* on the Expert tab, or turn off reading the application text.
 - **RapidOCR files missing or changed:** Greenshot uses Windows OCR for that capture and asks once whether to download them again
   or to use Windows OCR from now on.
 
@@ -194,6 +199,8 @@ remote desktops (Citrix, Remote Desktop, Horizon, Hyper-V, VNC only show pixels 
   application text): applications often give only a part of a line, e.g. a link or a code span. Of `see the link for more` with
   only `link` from the application, the OCR keeps `see the` and `for more` as two lines.
 - Expert setting `ReadApplicationText` (Core, default true): false uses only OCR, e.g. to find out where a wrong text comes from.
+- Expert setting `UiAutomationExcludedProcesses` (Core, empty by default): process names Greenshot never asks through UI Automation,
+  not for the text, not for the areas of the window capture and not for snapping (the log says when a window is skipped).
 
 ## Details: RapidOCR
 
@@ -264,7 +271,9 @@ Greenshot runs the steps of RapidOCR 3.10 itself (ported to C#, Apache 2.0); Rap
    The lines are cut out of the capture itself (RapidOCR cuts them from the shrunk image: on captures over 2000 pixels, e.g. two
    screens, that read `https:/github.com`, `gmall.com`, `Telemedla` where the capture itself is read right).
    A capture of the whole screen in the text mode is read screen by screen, the one under the mouse first, and each screen's lines
-   are shown as soon as it is read (`IOcrProvider.DoOcrAsync` with parts, Windows OCR the same way). Other captures over 4000
+   are shown as soon as it is read (`IOcrProvider.DoOcrAsync` with parts, Windows OCR the same way). RapidOCR reports the lines of
+   each batch of the recognition (at most every 150 ms) with how many of the screen's lines are read; once the user takes a selection,
+   only the boxes touching it are still read (a clicked line: none), and screens outside it aren't detected at all. Other captures over 4000
    pixels per side are searched in overlapping tiles of at most 4000 pixels, so the detection
    never sees text at less than half its size; parts of one line from two tiles become one line. At a quarter of the size the
    detection found 22 of about 580 lines on three screens of text, in tiles all of them.

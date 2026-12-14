@@ -55,6 +55,7 @@ namespace Greenshot.Tests.Core
                 typeof(ICoreLanguage).Assembly,
                 typeof(Greenshot.Plugin.Atlassian.AtlassianPlugin).Assembly,
                 typeof(Greenshot.Plugin.Box.IBoxLanguage).Assembly,
+                typeof(Greenshot.Plugin.Collage.ICollageLanguage).Assembly,
                 typeof(Greenshot.Plugin.CustomUploader.ICustomUploaderLanguage).Assembly,
                 typeof(Greenshot.Plugin.Dropbox.IDropboxLanguage).Assembly,
                 typeof(Greenshot.Plugin.ExternalCommand.IExternalCommandLanguage).Assembly,

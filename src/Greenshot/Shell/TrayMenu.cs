@@ -155,19 +155,6 @@ namespace Greenshot.Shell
             // The captures, the Recipes menu and the other items of recipes
             AddRecipeItems(menu, conf);
 
-            // The entries of the plugins, with their own separator
-            var pluginEntries = PluginUtils.GetVisibleContextMenuEntries();
-            if (pluginEntries.Count > 0)
-            {
-                foreach (var entry in pluginEntries)
-                {
-                    var pluginEntry = entry;
-                    menu.Items.Add(ThemedMenu.CreateItem(pluginEntry.Text, ThemedMenu.ToImageSource(pluginEntry.Image), () => RunLater(pluginEntry.PerformClick)));
-                }
-
-                menu.Items.Add(ThemedMenu.CreateSeparator());
-            }
-
             bool hasSettingsBlock = false;
             if (!conf.DisableQuickSettings)
             {
@@ -291,19 +278,30 @@ namespace Greenshot.Shell
         private MenuItem CreateRecipeItem(ContextMenuTrigger trigger, CaptureRecipe recipe, TriggerManager triggerManager, ICoreConfiguration conf)
         {
             string text = trigger.MenuItemText ?? recipe.DisplayName;
-            var icon = string.IsNullOrWhiteSpace(trigger.Icon) ? null : GetIcon(trigger.Icon.Trim());
+            string iconName = trigger.Icon?.Trim();
+            // An icon key ("stock:...", a plugin's "collage:icon") comes from the icon providers, a plain name from the tray menu's own icons
+            bool isIconKey = iconName?.IndexOf(':') > 0;
+            var icon = string.IsNullOrEmpty(iconName) || isIconKey ? null : GetIcon(iconName);
 
             MenuItem item;
             if (string.Equals(trigger.Expand, TriggerConfig.ExpandWindows, StringComparison.OrdinalIgnoreCase))
             {
                 // The hotkey of the recipe captures the active window, not one of the list
                 item = CreateWindowListItem(text, icon, trigger, conf);
+                if (isIconKey)
+                {
+                    ThemedMenu.AssignIcon(item, iconName);
+                }
                 return item;
             }
 
             item = string.Equals(trigger.Expand, TriggerConfig.ExpandDisplays, StringComparison.OrdinalIgnoreCase) && DisplayInfo.AllDisplayInfos.Length > 1
                 ? CreateDisplaysItem(text, icon, trigger)
                 : ThemedMenu.CreateItem(text, icon, () => RunLater(() => trigger.Fire()));
+            if (isIconKey)
+            {
+                ThemedMenu.AssignIcon(item, iconName);
+            }
 
             var hotkeyTrigger = triggerManager.FindHotkeyTriggerForRecipe(recipe.Id);
             if (!string.IsNullOrWhiteSpace(hotkeyTrigger?.HotkeyString))

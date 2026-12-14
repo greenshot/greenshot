@@ -33,6 +33,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Data;
 using Dapplo.Windows.Clipboard;
+using Dapplo.Windows.Shell32;
 using Greenshot.Base.Core;
 using Greenshot.Base.Http;
 using Greenshot.Base.Interfaces;
@@ -58,12 +59,17 @@ public sealed class StampsViewModel : INotifyPropertyChanged, IDisposable
     private string _statusText;
 
     /// <param name="library">the stamps folder, shared by the views of all editor windows</param>
-    /// <param name="context">the editor window: the stamps are inserted into the capture it shows</param>
+    /// <param name="context">the editor window: the stamps are inserted into the capture it shows. Null in the window of its own,
+    /// which only manages the stamps</param>
     internal StampsViewModel(StampLibrary library, IEditorPanelContext context)
     {
         Library = library ?? throw new ArgumentNullException(nameof(library));
-        _context = context ?? throw new ArgumentNullException(nameof(context));
-        _context.CurrentSurfaceChanged += OnCurrentSurfaceChanged;
+        _context = context;
+        IsInEditor = context != null;
+        if (_context != null)
+        {
+            _context.CurrentSurfaceChanged += OnCurrentSurfaceChanged;
+        }
         Stamps = CollectionViewSource.GetDefaultView(_items);
         Stamps.Filter = item => ((StampViewModel)item).Stamp.Matches(_searchText) && HasFilterTagsOf(((StampViewModel)item).Stamp);
         // The stamps without category first, as "General"
@@ -248,6 +254,11 @@ public sealed class StampsViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// A stamp is selected and the editor shows a capture to insert it into
     /// </summary>
+    /// <summary>
+    /// In the panel of an editor window: there the stamps can be inserted
+    /// </summary>
+    public bool IsInEditor { get; }
+
     public bool CanInsert => _selectedStamp != null && _context?.CurrentSurface != null;
 
     /// <summary>
@@ -728,7 +739,7 @@ public sealed class StampsViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             Directory.CreateDirectory(Library.Directory);
-            ExplorerHelper.OpenInExplorer(_selectedStamp?.Stamp.FullPath ?? Library.Directory);
+            Shell32Api.OpenFolderAndSelect(_selectedStamp?.Stamp.FullPath ?? Library.Directory);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
         {

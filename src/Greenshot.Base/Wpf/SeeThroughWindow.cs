@@ -20,12 +20,14 @@
  */
 
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Dapplo.Windows.Common.Extensions;
 using Dapplo.Windows.DesktopWindowsManager;
 using Dapplo.Windows.Gdi32.SafeHandles;
+using Dapplo.Windows.Messages.Enums;
 using Dapplo.Windows.User32;
 using Dapplo.Windows.User32.Enums;
 using log4net;
@@ -45,6 +47,7 @@ namespace Greenshot.Base.Wpf
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(SeeThroughWindow));
         private readonly IntPtr _handle;
+        private HwndSource _hwndSource;
         private SafeRegionHandle _transparentRegion;
         private bool _takesNoFocus;
         private bool _isClickThrough;
@@ -85,6 +88,12 @@ namespace Greenshot.Base.Wpf
             {
                 hwndSource.CompositionTarget.BackgroundColor = Colors.Transparent;
             }
+            if (hwndSource != null)
+            {
+                // WPF removes WS_EX_LAYERED from a window which it renders with the graphics card, click-through needs it
+                seeThrough._hwndSource = hwndSource;
+                hwndSource.AddHook(seeThrough.KeepLayeredWhenClickThrough);
+            }
             seeThrough._transparentRegion = SafeRegionHandle.CreateRectRgn(0, 0, -1, -1);
             var blurBehind = new DwmBlurBehind
             {
@@ -97,6 +106,34 @@ namespace Greenshot.Base.Wpf
                 Log.Warn($"Couldn't make the window see-through: {result}");
             }
             return seeThrough;
+        }
+
+        /// <summary>
+        /// WPF's HwndTarget removes WS_EX_LAYERED in WM_STYLECHANGING from a window which it renders with the graphics card (no
+        /// AllowsTransparency). Windows only lets clicks through a layered window, so keep it while the window is click-through and don't
+        /// let WPF see the change. WPF keeps rendering with the graphics card, DWM composes the window with the layered alpha at 255.
+        /// The way to keep the style is from https://lindexi-blog.vercel.app/posts/WPF-制作支持点击穿透的高性能的透明背景异形窗口 (lindexi),
+        /// WPF enforcing WS_EX_LAYERED is described in https://learn.microsoft.com/en-us/archive/blogs/dwayneneed/transparent-windows-in-wpf
+        /// and done in HwndTarget: https://github.com/dotnet/wpf/blob/4d8df4924e8be3d2279e022346649e8f862166ab/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/InterOp/HwndTarget.cs#L1144-L1170
+        /// </summary>
+        private IntPtr KeepLayeredWhenClickThrough(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (!_isClickThrough || msg != (int)WindowsMessages.WM_STYLECHANGING || wParam.ToInt64() != (int)WindowLongIndex.GWL_EXSTYLE)
+            {
+                return IntPtr.Zero;
+            }
+            var styleStruct = Marshal.PtrToStructure<StyleStruct>(lParam);
+            styleStruct.StyleNew |= (uint)ExtendedWindowStyleFlags.WS_EX_LAYERED;
+            Marshal.StructureToPtr(styleStruct, lParam, false);
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StyleStruct
+        {
+            public uint StyleOld;
+            public uint StyleNew;
         }
 
         /// <summary>
@@ -119,6 +156,7 @@ namespace Greenshot.Base.Wpf
         /// True: the clicks go through the window to the windows below it, also of other applications (WS_EX_LAYERED | WS_EX_TRANSPARENT,
         /// with the layered alpha at 255 so the window stays as it is), e.g. a pointer or drawings which stay while the user works in the
         /// application below. False: the window gets the clicks again, e.g. to draw.
+        /// WPF removes WS_EX_LAYERED from a window which it renders with the graphics card, a hook keeps it while this is true.
         /// </summary>
         public bool IsClickThrough
         {
@@ -129,17 +167,20 @@ namespace Greenshot.Base.Wpf
                 {
                     return;
                 }
+                // Set first, the hook keeps WS_EX_LAYERED only while it is true
+                _isClickThrough = value;
                 if (!WindowStyleExtensions.SetClickThrough(_handle, value))
                 {
                     Log.Warn($"Couldn't {(value ? "let the clicks through" : "take the clicks again in")} the see-through window.");
-                    return;
+                    _isClickThrough = !value;
                 }
-                _isClickThrough = value;
             }
         }
 
         public void Dispose()
         {
+            _hwndSource?.RemoveHook(KeepLayeredWhenClickThrough);
+            _hwndSource = null;
             _transparentRegion?.Dispose();
             _transparentRegion = null;
         }

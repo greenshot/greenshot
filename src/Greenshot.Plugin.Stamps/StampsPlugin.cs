@@ -25,6 +25,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Dapplo.Ini;
 using Greenshot.Base.Core;
+using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Editor;
 using Greenshot.Base.Interfaces.Plugin;
 using Greenshot.Base.Languages;
@@ -63,6 +64,9 @@ public class StampsPlugin : IGreenshotPlugin
         // In the editor the stamps are a panel. Decided with the loaded configuration: nothing is registered for a user who isn't a beta tester
         var panel = new StampsPanel(() => Library);
         services.AddServices<IEditorPanel>(() => IsEnabled ? new IEditorPanel[] { panel } : Array.Empty<IEditorPanel>());
+        // The stamps for other parts, e.g. GreenBoard
+        var provider = new StampProvider(() => Library);
+        services.AddServices<IStampProvider>(() => IsEnabled ? new IStampProvider[] { provider } : Array.Empty<IStampProvider>());
     }
 
     public Task StartAsync(IServiceProvider services, CancellationToken cancellationToken) => Task.CompletedTask;
