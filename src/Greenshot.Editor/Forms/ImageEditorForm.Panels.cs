@@ -280,6 +280,14 @@ namespace Greenshot.Editor.Forms
             }
 
             int height = Height - contentPanel.ClientSize.Height + DpiCalculator.ScaleWithDpi(MinimumCanvasHeight, DeviceDpi);
+            // While Windows moves or rescales the window, e.g. when the screens come back after standby, the content panel can still
+            // have its old size and be larger than the window: the difference isn't the chrome, and a negative minimum size throws.
+            // The content panel is resized when the layout is done, which calls this again.
+            if (width < 0 || height < 0)
+            {
+                return;
+            }
+
             var minimumSize = new System.Drawing.Size(width, height);
             if (MinimumSize != minimumSize)
             {
