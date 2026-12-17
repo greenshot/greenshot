@@ -20,6 +20,7 @@
  */
 
 using System;
+using System.Globalization;
 using System.Runtime.Serialization;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Drawing;
@@ -83,45 +84,63 @@ namespace Greenshot.Editor.Drawing
             object fieldValue = GetFieldValue(FieldType.PREPARED_FILTER_HIGHLIGHT);
 
             // Guard against null value which can occur after undo operations
-            if (fieldValue == null)
+            if (fieldValue != null)
             {
-                return;
+                if (!TryGetPreparedFilter(fieldValue, out PreparedFilter preset))
+                {
+                    // Last-used values are persisted as objects and can come back with an
+                    // unexpected type (for example, from an older or malformed settings file).
+                    // Repair the field so both this container and the toolbar use the default.
+                    preset = PreparedFilter.TEXT_HIGHTLIGHT;
+                    SetFieldValue(FieldType.PREPARED_FILTER_HIGHLIGHT, preset);
+                }
+
+                while (Filters.Count > 0)
+                {
+                    Remove(Filters[0]);
+                }
+
+                switch (preset)
+                {
+                    case PreparedFilter.TEXT_HIGHTLIGHT:
+                        Add(new HighlightFilter(this));
+                        break;
+                    case PreparedFilter.AREA_HIGHLIGHT:
+                        var brightnessFilter = new BrightnessFilter(this)
+                        {
+                            Invert = true
+                        };
+                        Add(brightnessFilter);
+                        var blurFilter = new BlurFilter(this)
+                        {
+                            Invert = true
+                        };
+                        Add(blurFilter);
+                        break;
+                    case PreparedFilter.GRAYSCALE:
+                        AbstractFilter f = new GrayscaleFilter(this)
+                        {
+                            Invert = true
+                        };
+                        Add(f);
+                        break;
+                    case PreparedFilter.MAGNIFICATION:
+                        Add(new MagnifierFilter(this));
+                        break;
+                }
+            }
+        }
+
+        private static bool TryGetPreparedFilter(object fieldValue, out PreparedFilter preset)
+        {
+            bool isValid = Enum.TryParse(Convert.ToString(fieldValue, CultureInfo.InvariantCulture), true, out preset)
+                && Enum.IsDefined(typeof(PreparedFilter), preset);
+            if (!isValid)
+            {
+                preset = default;
             }
 
-            PreparedFilter preset = (PreparedFilter)fieldValue;
-            while (Filters.Count > 0)
-            {
-                Remove(Filters[0]);
-            }
-
-            switch (preset)
-            {
-                case PreparedFilter.TEXT_HIGHTLIGHT:
-                    Add(new HighlightFilter(this));
-                    break;
-                case PreparedFilter.AREA_HIGHLIGHT:
-                    var brightnessFilter = new BrightnessFilter(this)
-                    {
-                        Invert = true
-                    };
-                    Add(brightnessFilter);
-                    var blurFilter = new BlurFilter(this)
-                    {
-                        Invert = true
-                    };
-                    Add(blurFilter);
-                    break;
-                case PreparedFilter.GRAYSCALE:
-                    AbstractFilter f = new GrayscaleFilter(this)
-                    {
-                        Invert = true
-                    };
-                    Add(f);
-                    break;
-                case PreparedFilter.MAGNIFICATION:
-                    Add(new MagnifierFilter(this));
-                    break;
-            }
+            return isValid;
         }
     }
 }
