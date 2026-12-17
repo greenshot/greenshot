@@ -20,6 +20,7 @@
  */
 
 using System;
+using System.Globalization;
 using System.Runtime.Serialization;
 using Greenshot.Base.Interfaces;
 using Greenshot.Base.Interfaces.Drawing;
@@ -88,7 +89,15 @@ namespace Greenshot.Editor.Drawing
                 return;
             }
 
-            PreparedFilter preset = (PreparedFilter)fieldValue;
+            if (!TryGetPreparedFilter(fieldValue, out PreparedFilter preset))
+            {
+                // Last-used values are persisted as objects and can come back with an
+                // unexpected type (for example, from an older or malformed settings file).
+                // Repair the field so both this container and the toolbar use the default.
+                SetFieldValue(FieldType.PREPARED_FILTER_HIGHLIGHT, PreparedFilter.TEXT_HIGHTLIGHT);
+                return;
+            }
+
             while (Filters.Count > 0)
             {
                 Remove(Filters[0]);
@@ -122,6 +131,32 @@ namespace Greenshot.Editor.Drawing
                     Add(new MagnifierFilter(this));
                     break;
             }
+        }
+
+        private static bool TryGetPreparedFilter(object fieldValue, out PreparedFilter preset)
+        {
+            if (fieldValue is PreparedFilter preparedFilter)
+            {
+                preset = preparedFilter;
+                return true;
+            }
+
+            string value = fieldValue switch
+            {
+                string stringValue => stringValue,
+                Enum enumValue => enumValue.ToString(),
+                byte or sbyte or short or ushort or int or uint or long or ulong =>
+                    Convert.ToString(fieldValue, CultureInfo.InvariantCulture),
+                _ => null
+            };
+
+            if (Enum.TryParse(value, true, out preset) && Enum.IsDefined(typeof(PreparedFilter), preset))
+            {
+                return true;
+            }
+
+            preset = default;
+            return false;
         }
     }
 }
