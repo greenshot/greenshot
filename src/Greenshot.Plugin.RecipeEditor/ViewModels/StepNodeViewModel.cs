@@ -494,8 +494,7 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
                                     string.Equals(_type, "Text", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(_type, "Speechbubble", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(_type, "StepLabel", StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(_type, "Highlight", StringComparison.OrdinalIgnoreCase) ||
-                                    !IsKnownNonColorType;
+                                    (!IsKnownNonColorType && !IsHighlightType);
 
         public bool HasAnyStandardColor => !IsQrCodeType && (HasFillColor || HasLineColor);
 
@@ -2012,7 +2011,6 @@ namespace Greenshot.Plugin.RecipeEditor.ViewModels
             else if (string.Equals(type, "Highlight", StringComparison.OrdinalIgnoreCase))
             {
                 item.FillColor = "#FFFF00";
-                item.LineColor = "#FF0000";
                 item.Width = "150";
                 item.Height = "40";
             }

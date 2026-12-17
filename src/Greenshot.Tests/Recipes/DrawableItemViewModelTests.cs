@@ -117,6 +117,28 @@ namespace Greenshot.Tests.Recipes
             item.Type = "Emoji";
             Assert.True(item.IsEmojiType);
             Assert.False(item.HasAnyStandardColor);
+
+            // Highlight
+            item.Type = "Highlight";
+            Assert.True(item.IsHighlightType);
+            Assert.True(item.HasFillColor);
+            Assert.False(item.HasLineColor);
+            Assert.True(item.HasAnyStandardColor);
+        }
+
+        [Fact]
+        public void Highlight_DoesNotSerializeLineColor()
+        {
+            var item = new DrawableItemViewModel
+            {
+                Type = "Highlight",
+                FillColor = "#FFFF00",
+                LineColor = "#FF0000"
+            };
+
+            var dict = item.ToDictionary();
+            Assert.Equal("#FFFF00", dict["FillColor"]);
+            Assert.False(dict.ContainsKey("LineColor"));
         }
 
         [Fact]
@@ -385,6 +407,11 @@ namespace Greenshot.Tests.Recipes
             stepVm.AddAnnotation("Magnify");
             var magItem = stepVm.Annotations[6];
             Assert.Equal(2, magItem.MagnificationFactor);
+
+            stepVm.AddAnnotation("Highlight");
+            var highlightItem = stepVm.Annotations[7];
+            Assert.Equal("#FFFF00", highlightItem.FillColor);
+            Assert.False(highlightItem.HasLineColor);
         }
     }
 }
