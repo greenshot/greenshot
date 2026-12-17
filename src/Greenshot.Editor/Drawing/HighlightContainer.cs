@@ -133,28 +133,11 @@ namespace Greenshot.Editor.Drawing
 
         private static bool TryGetPreparedFilter(object fieldValue, out PreparedFilter preset)
         {
-            bool isValid;
-            if (fieldValue is PreparedFilter preparedFilter && Enum.IsDefined(typeof(PreparedFilter), preparedFilter))
+            bool isValid = Enum.TryParse(Convert.ToString(fieldValue, CultureInfo.InvariantCulture), true, out preset)
+                && Enum.IsDefined(typeof(PreparedFilter), preset);
+            if (!isValid)
             {
-                preset = preparedFilter;
-                isValid = true;
-            }
-            else
-            {
-                string value = fieldValue switch
-                {
-                    string stringValue => stringValue,
-                    Enum enumValue => enumValue.ToString(),
-                    byte or sbyte or short or ushort or int or uint or long or ulong =>
-                        Convert.ToString(fieldValue, CultureInfo.InvariantCulture),
-                    _ => null
-                };
-
-                isValid = Enum.TryParse(value, true, out preset) && Enum.IsDefined(typeof(PreparedFilter), preset);
-                if (!isValid)
-                {
-                    preset = default;
-                }
+                preset = default;
             }
 
             return isValid;
