@@ -2652,7 +2652,9 @@ namespace Greenshot.Editor.Forms
                 return;
             }
 
-            bool canUndo = _surface.CanUndo;
+            // While a crop waits for Confirm or Cancel, undo and redo stay disabled with the other tools: an undo of an earlier step,
+            // e.g. a rotation, changes the image under the crop rectangle, so Confirm would cut another area than the one which was selected
+            bool canUndo = _surface.CanUndo && !_controlsDisabledDueToConfirmable;
             btnUndo.Enabled = canUndo;
             undoToolStripMenuItem.Enabled = canUndo;
             // The text has a placeholder for the name of the action, the actions have no names (yet)
@@ -2660,7 +2662,7 @@ namespace Greenshot.Editor.Forms
             btnUndo.Text = undoText;
             undoToolStripMenuItem.Text = undoText;
 
-            bool canRedo = _surface.CanRedo;
+            bool canRedo = _surface.CanRedo && !_controlsDisabledDueToConfirmable;
             btnRedo.Enabled = canRedo;
             redoToolStripMenuItem.Enabled = canRedo;
             string redoText = string.Format(Texts.Editor.Redo, string.Empty);
